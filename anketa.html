@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ДЕТАЛЬ — анкета для прорахунку ремонту</title>
+<meta name="description" content="Заповніть коротку анкету й додайте фото — підготуємо орієнтовний кошторис ремонту. Полтава.">
+<meta property="og:title" content="ДЕТАЛЬ — прорахунок вашого ремонту">
+<meta property="og:description" content="3–5 хвилин: кілька запитань і фото — і ми підготуємо орієнтовний кошторис.">
+<meta property="og:image" content="https://konsull1987-lab.github.io/oblik/anketa-og.png">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#F6F1EA">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20x%3D%221.5%22%20y%3D%221.5%22%20width%3D%2237%22%20height%3D%2237%22%20rx%3D%223%22%20fill%3D%22none%22%20stroke%3D%22%231E1D1B%22%20stroke-width%3D%223%22/%3E%3Cpath%20d%3D%22M1.5%2020.5H38.5M20.5%201.5V38.5%22%20stroke%3D%22%231E1D1B%22%20stroke-width%3D%221.6%22%20opacity%3D%22.35%22/%3E%3Crect%20x%3D%2221.5%22%20y%3D%2221.5%22%20width%3D%2217%22%20height%3D%2217%22%20rx%3D%221.5%22%20fill%3D%22%23B8794A%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6F1EA;--card:#FFFDFA;--ink:#1E1D1B;--mut:#6F6A63;--line:#E6DED3;--acc:#B8794A;--acc2:#9C6337;--soft:#F1E7DB;--ok:#2F7D5B;--err:#B3412E;--r:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:18px 16px 120px}
+header{padding:8px 2px 18px}
+.logo{height:30px;display:block}
+h1{font-size:27px;line-height:1.15;margin:22px 0 8px;letter-spacing:-.01em;font-weight:700}
+.lead{color:var(--mut);margin:0 0 6px}
+.how{display:flex;gap:8px;margin:16px 0 4px;flex-wrap:wrap}
+.how span{background:var(--soft);border-radius:999px;padding:6px 12px;font-size:13.5px;color:#5a4636}
+.prog{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 8px;margin:0 -2px}
+.bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.prog small{display:block;color:var(--mut);font-size:12.5px;margin-top:5px}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 16px 14px;margin:12px 0}
+section h2{display:flex;align-items:center;gap:10px;font-size:18px;margin:0 0 4px;font-weight:700}
+section h2 b{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg);font-size:14px}
+.hint{color:var(--mut);font-size:13.5px;margin:0 0 12px}
+label.f{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+label.f em{font-style:normal;color:var(--acc2)}
+input[type=text],input[type=tel],input[type=number],textarea{width:100%;font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:12px 13px;outline:none;transition:border-color .15s}
+input:focus,textarea:focus{border-color:var(--acc)}
+textarea{min-height:96px;resize:vertical}
+.row{display:flex;gap:10px}.row>div{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:14.5px;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:9px 14px;cursor:pointer;line-height:1.2;transition:all .15s}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.big{border-radius:14px;padding:12px 14px;text-align:left;width:100%}
+.chip.big small{display:block;opacity:.7;font-size:12.5px;margin-top:2px}
+.ph{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.ph div{position:relative}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.ph button{position:absolute;top:-7px;right:-7px;width:26px;height:26px;border-radius:50%;border:0;background:var(--err);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+.pbtn{display:flex;gap:8px}.pbtn label{flex:1;text-align:center;border:1.5px dashed var(--acc);color:var(--acc2);background:#fff;border-radius:14px;padding:14px 8px;font-weight:600;cursor:pointer}
+.pbtn input{display:none}
+.tips{font-size:13px;color:var(--mut);margin:10px 0 0;padding-left:18px}.tips li{margin:2px 0}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--mut);margin:14px 2px 0}
+.consent input{width:22px;height:22px;flex:none;accent-color:var(--acc);margin-top:1px}
+.send{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(246,241,234,0),var(--bg) 30%);padding:18px 16px calc(14px + env(safe-area-inset-bottom));z-index:6}
+.send button{display:block;width:100%;max-width:608px;margin:0 auto;font:inherit;font-weight:700;font-size:17px;border:0;border-radius:14px;padding:16px;background:var(--ink);color:#fff;cursor:pointer;box-shadow:0 6px 20px rgba(30,29,27,.18)}
+.send button:disabled{opacity:.6}
+.err{color:var(--err);font-size:13px;margin-top:6px;display:none}
+.done{text-align:center;padding:40px 8px}
+.done .ic{width:68px;height:68px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:34px;margin:0 auto 14px}
+.done h2{font-size:24px;margin:0 0 8px}
+.alt{margin-top:14px;display:none}.alt button{font:inherit;font-weight:600;border:1.5px solid var(--ink);background:#fff;border-radius:12px;padding:12px;width:100%;cursor:pointer}
+footer{color:var(--mut);font-size:12.5px;text-align:center;margin:22px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+<header>
+  <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 -1 251.5 42" role="img" aria-label="ДЕТАЛЬ"><rect x="1.5" y="1.5" width="37" height="37" rx="3" fill="none" stroke="#1E1D1B" stroke-width="3"/><path d="M1.5 20.5H38.5M20.5 1.5V38.5" stroke="#1E1D1B" stroke-width="1.6" opacity=".35"/><rect x="21.5" y="21.5" width="17" height="17" rx="1.5" fill="#B8794A"/><g transform="translate(52,34)" fill="#1E1D1B"><path d="M0.8984375 6.25H5.859375V0.0H25.9375V6.25H30.8984375V-4.47265625H27.75390625V-29.1015625H8.26171875L7.265625 -16.81640625C6.62109375 -8.88671875 5.1171875 -6.03515625 3.14453125 -4.47265625H0.8984375ZM9.00390625 -4.47265625C10.68359375 -6.640625 11.8359375 -10.80078125 12.34375 -16.81640625L13.0078125 -24.62890625H22.578125V-4.47265625Z M41.23828125 0.0H61.453125V-4.47265625H46.39453125V-12.578125H60.3203125V-16.97265625H46.39453125V-24.62890625H61.453125V-29.1015625H41.23828125Z M70.66015625 -24.62890625H79.72265625V0.0H84.8984375V-24.62890625H93.921875V-29.1015625H70.66015625Z M102.09375 0.0H107.640625L110.0234375 -6.953125H121.3125L123.63671875 0.0H129.3203125L118.96875 -29.1015625H112.484375ZM111.46875 -11.19140625 112.875 -15.29296875C113.75390625 -17.96875 114.6328125 -20.76171875 115.7265625 -24.43359375C116.8203125 -20.76171875 117.6796875 -17.96875 118.5390625 -15.29296875L119.90625 -11.19140625Z M137.47265625 0.0H138.46875C144.11328125 0.0 146.69140625 -2.96875 147.4140625 -11.1328125L148.546875 -24.62890625H157.6875V0.0H162.86328125V-29.1015625H143.80078125L142.375 -11.93359375C141.8671875 -5.76171875 141.06640625 -4.47265625 138.25390625 -4.47265625H137.47265625Z M179.86328125 -18.3203125V-29.1015625H174.70703125V0.0H186.2890625C192.5 0.0 196.30859375 -3.57421875 196.30859375 -9.27734375C196.30859375 -14.82421875 192.3828125 -18.3203125 185.95703125 -18.3203125ZM179.86328125 -14.0234375H185.68359375C189.08203125 -14.0234375 191.23046875 -12.20703125 191.23046875 -9.296875C191.23046875 -6.26953125 189.08203125 -4.375 185.68359375 -4.375H179.86328125Z"/></g></svg>
+  <h1>Прорахуємо ваш ремонт</h1>
+  <p class="lead">Дайте відповідь на кілька запитань і додайте фото приміщень — підготуємо орієнтовний кошторис і зв'яжемося, щоб уточнити деталі.</p>
+  <div class="how"><span>⏱ 3–5 хвилин</span><span>📷 фото з телефона</span><span>📝 можна частково</span></div>
+</header>
+<div class="prog"><div class="bar"><i id="pb"></i></div><small id="pt">Заповнено 0%</small></div>
+
+<form id="f" novalidate>
+<section>
+  <h2><b>1</b>Як з вами зв'язатися</h2>
+  <label class="f">Ваше ім'я <em>*</em></label><input type="text" name="name" autocomplete="name" placeholder="Як до вас звертатися">
+  <div class="err" id="eName">Вкажіть, як до вас звертатися</div>
+  <label class="f">Телефон <em>*</em></label><input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+380 __ ___ __ __">
+  <div class="err" id="ePhone">Вкажіть номер телефону</div>
+  <label class="f">Де зручніше спілкуватися</label>
+  <div class="chips" data-g="contact" data-multi><button type="button" class="chip">📞 Дзвінок</button><button type="button" class="chip">💜 Viber</button><button type="button" class="chip">✈️ Telegram</button><button type="button" class="chip">📸 Instagram</button></div>
+  <label class="f">Instagram (якщо зручно там)</label><input type="text" name="insta" placeholder="@ваш_нік">
+</section>
+
+<section>
+  <h2><b>2</b>Об'єкт</h2>
+  <label class="f">Що ремонтуємо</label>
+  <div class="chips" data-g="type"><button type="button" class="chip">Квартира в новобудові</button><button type="button" class="chip">Квартира — вторинне житло</button><button type="button" class="chip">Приватний будинок</button><button type="button" class="chip">Комерційне приміщення</button><button type="button" class="chip">Інше</button></div>
+  <label class="f">Місто, район або адреса</label><input type="text" name="addr" placeholder="напр.: Полтава, Подільський р-н">
+  <div class="row"><div><label class="f">Площа, м²</label><input type="number" name="area" inputmode="decimal" min="1" placeholder="напр. 64"></div><div><label class="f">Висота стель, м</label><input type="number" name="height" inputmode="decimal" step="0.05" placeholder="напр. 2,7"></div></div>
+  <label class="f">Кімнат</label>
+  <div class="chips" data-g="rooms"><button type="button" class="chip">1</button><button type="button" class="chip">2</button><button type="button" class="chip">3</button><button type="button" class="chip">4+</button><button type="button" class="chip">Студія</button></div>
+  <label class="f">Стан зараз</label>
+  <div class="chips" data-g="state"><button type="button" class="chip big">Голі стіни<small>від забудовника, без оздоблення</small></button><button type="button" class="chip big">Старий ремонт<small>потрібен демонтаж</small></button><button type="button" class="chip big">Оновлення<small>частковий ремонт, без великого демонтажу</small></button></div>
+</section>
+
+<section>
+  <h2><b>3</b>Що потрібно зробити</h2>
+  <p class="hint">Позначте все, що підходить — точний перелік уточнимо разом.</p>
+  <label class="f">Приміщення</label>
+  <div class="chips" data-g="spaces" data-multi><button type="button" class="chip">Увесь об'єкт</button><button type="button" class="chip">Кухня</button><button type="button" class="chip">Вітальня</button><button type="button" class="chip">Спальня</button><button type="button" class="chip">Дитяча</button><button type="button" class="chip">Ванна кімната</button><button type="button" class="chip">Туалет</button><button type="button" class="chip">Коридор</button><button type="button" class="chip">Балкон / лоджія</button><button type="button" class="chip">Фасад / покрівля</button></div>
+  <label class="f">Роботи</label>
+  <div class="chips" data-g="works" data-multi><button type="button" class="chip">Демонтаж</button><button type="button" class="chip">Електрика</button><button type="button" class="chip">Сантехніка</button><button type="button" class="chip">Вирівнювання стін</button><button type="button" class="chip">Шпаклівка й фарбування</button><button type="button" class="chip">Шпалери</button><button type="button" class="chip">Стеля: фарбування / ГКЛ</button><button type="button" class="chip">Натяжна стеля</button><button type="button" class="chip">Стяжка / наливна підлога</button><button type="button" class="chip">Тепла підлога</button><button type="button" class="chip">Плитка</button><button type="button" class="chip">Ламінат / вініл / паркет</button><button type="button" class="chip">Двері</button><button type="button" class="chip">Відкоси / вікна</button><button type="button" class="chip">Утеплення / фасад</button><button type="button" class="chip">Покрівля</button></div>
+  <label class="f">Своїми словами</label><textarea name="comment" placeholder="Що хочете змінити, що лишити, що турбує. Напр.: «у ванній — плитка до стелі, душ замість ванни; у кімнатах фарбування стін і ламінат»"></textarea>
+</section>
+
+<section>
+  <h2><b>4</b>Рівень і матеріали</h2>
+  <label class="f">Який ремонт хочете</label>
+  <div class="chips" data-g="level"><button type="button" class="chip big">Практичний<small>акуратно, надійно, без зайвого</small></button><button type="button" class="chip big">Стандарт<small>якісні матеріали, сучасні рішення</small></button><button type="button" class="chip big">Дизайнерський<small>за дизайн-проєктом, складні рішення й деталі</small></button></div>
+  <label class="f">Дизайн-проєкт</label>
+  <div class="chips" data-g="design"><button type="button" class="chip">Вже є</button><button type="button" class="chip">Немає — потрібен</button><button type="button" class="chip">Не потрібен</button></div>
+  <label class="f">Хто купує матеріали</label>
+  <div class="chips" data-g="mat"><button type="button" class="chip">Ви — під ключ</button><button type="button" class="chip">Ми самі</button><button type="button" class="chip">Обговоримо</button></div>
+</section>
+
+<section>
+  <h2><b>5</b>Терміни й бюджет</h2>
+  <label class="f">Коли плануєте почати</label>
+  <div class="chips" data-g="start"><button type="button" class="chip">Якнайшвидше</button><button type="button" class="chip">Протягом місяця</button><button type="button" class="chip">Через 1–3 місяці</button><button type="button" class="chip">Поки що лише прорахунок</button></div>
+  <label class="f">Орієнтовний бюджет на роботи</label>
+  <div class="chips" data-g="budget"><button type="button" class="chip">до 150 тис. ₴</button><button type="button" class="chip">150–400 тис. ₴</button><button type="button" class="chip">400 тис. – 1 млн ₴</button><button type="button" class="chip">понад 1 млн ₴</button><button type="button" class="chip">Ще не знаю</button></div>
+</section>
+
+<section>
+  <h2><b>6</b>Фото й план</h2>
+  <p class="hint">Що більше фото — то точніший прорахунок. Можна до 12.</p>
+  <div class="pbtn"><label>📷 Зняти зараз<input type="file" id="cam" accept="image/*" capture="environment"></label><label>🖼 З галереї<input type="file" id="gal" accept="image/*" multiple></label></div>
+  <div class="ph" id="ph"></div>
+  <ul class="tips"><li>кожну кімнату — з кута, щоб було видно стіни, підлогу й стелю</li><li>санвузол, кухню, проблемні місця — окремо й ближче</li><li>план квартири з документів, якщо є — теж сфотографуйте</li></ul>
+  <label class="f">Коли вам зручно, щоб ми зателефонували</label><input type="text" name="when" placeholder="напр.: будні після 18:00">
+</section>
+
+<label class="consent"><input type="checkbox" id="ok"><span>Погоджуюсь, щоб мої відповіді й фото використали для прорахунку ремонту та зв'язку зі мною.</span></label>
+<div class="err" id="eOk" style="margin-left:34px">Поставте, будь ласка, позначку</div>
+</form>
+<div class="alt" id="alt"><p class="hint" id="altT"></p><button type="button" id="altB">📤 Надіслати через Viber / Telegram / Instagram</button></div>
+<footer>ДЕТАЛЬ · ремонт, у якому важлива кожна деталь · Полтава</footer>
+</div>
+<div class="send" id="sendBar"><button type="button" id="go">Надіслати анкету</button></div>
+
+<script type="module">
+import * as CFG from "./firebase-config.js";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const KEY="detalAnketa1", MAXPH=12;
+let imgs=[]; // {f, d}
+// ---- вибір «чипами» ----
+$$(".chips").forEach(g=>g.addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(!b) return; const on=b.getAttribute("aria-pressed")==="true";
+  if(!g.hasAttribute("data-multi")) g.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed","false"));
+  b.setAttribute("aria-pressed",String(!on)); save(); prog() }));
+$$(".chip").forEach(b=>b.setAttribute("aria-pressed","false"));
+const chipVal=g=>[...document.querySelectorAll(`[data-g="${g}"] .chip[aria-pressed=true]`)].map(b=>b.childNodes[0].textContent.trim());
+const F=n=>$(`#f [name="${n}"]`);
+// ---- чернетка: відповіді лишаються, якщо закрили сторінку ----
+function save(){ try{ const o={v:{},c:{}}; $$("#f input[name],#f textarea[name]").forEach(i=>o.v[i.name]=i.value); $$(".chips").forEach(g=>o.c[g.dataset.g]=chipVal(g.dataset.g)); o.ok=$("#ok").checked; localStorage.setItem(KEY,JSON.stringify(o)) }catch(_){} }
+function load(){ try{ const o=JSON.parse(localStorage.getItem(KEY)||"null"); if(!o) return; for(const [k,v] of Object.entries(o.v||{})) if(F(k)) F(k).value=v;
+  for(const [g,l] of Object.entries(o.c||{})) document.querySelectorAll(`[data-g="${g}"] .chip`).forEach(b=>b.setAttribute("aria-pressed",String(l.includes(b.childNodes[0].textContent.trim()))));
+  $("#ok").checked=!!o.ok }catch(_){} }
+load();
+$("#f").addEventListener("input",()=>{ save(); prog() }); $("#ok").addEventListener("change",()=>{ save(); prog() });
+// ---- прогрес ----
+function prog(){ const parts=[F("name").value.trim()&&F("phone").value.replace(/\D/g,"").length>=9, chipVal("type").length||F("addr").value.trim()||F("area").value, chipVal("spaces").length||chipVal("works").length||F("comment").value.trim(), chipVal("level").length||chipVal("mat").length||chipVal("design").length, chipVal("start").length||chipVal("budget").length, imgs.length];
+  const p=Math.round(parts.filter(Boolean).length/parts.length*100); $("#pb").style.width=p+"%"; $("#pt").textContent=p<100?`Заповнено ${p}%`:"Усе заповнено — можна надсилати ✨" }
+prog();
+// ---- фото ----
+const shrink=(file,max,qual)=>new Promise((ok,bad)=>{ const u=URL.createObjectURL(file), i=new Image(); i.onload=()=>{ const k=Math.min(1,max/Math.max(i.width,i.height)), c=document.createElement("canvas"); c.width=Math.round(i.width*k); c.height=Math.round(i.height*k); c.getContext("2d").drawImage(i,0,0,c.width,c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg",qual)) }; i.onerror=()=>{ URL.revokeObjectURL(u); bad() }; i.src=u });
+const draw=()=>{ $("#ph").innerHTML=imgs.map((x,i)=>`<div><img src="${x.d}" alt=""><button type="button" data-i="${i}" aria-label="Прибрати">×</button></div>`).join(""); prog() };
+$("#ph").onclick=e=>{ const b=e.target.closest("[data-i]"); if(!b) return; imgs.splice(+b.dataset.i,1); draw() };
+const add=async fl=>{ fl=[...(fl||[])]; const room=MAXPH-imgs.length; if(fl.length>room) alert(room>0?`Можна ще ${room} фото (усього до ${MAXPH}).`:`Уже ${MAXPH} фото — цього достатньо.`);
+  for(const f of fl.slice(0,Math.max(0,room))){ try{ imgs.push({f,d:await shrink(f,1280,.62)}); draw() }catch(_){} } };
+["#cam","#gal"].forEach(s=>$(s).onchange=e=>{ const fl=[...e.target.files]; e.target.value=""; add(fl) });
+// ---- текст заявки ----
+function summary(){ const L=[], put=(k,v)=>{ v=Array.isArray(v)?v.join(", "):String(v||"").trim(); if(v) L.push(`${k}: ${v}`) };
+  put("Ім'я",F("name").value); put("Телефон",F("phone").value); put("Зв'язок",chipVal("contact")); put("Instagram",F("insta").value);
+  L.push(""); put("Об'єкт",chipVal("type")); put("Адреса",F("addr").value); put("Площа",F("area").value?F("area").value+" м²":""); put("Висота стель",F("height").value?F("height").value+" м":""); put("Кімнат",chipVal("rooms")); put("Стан",chipVal("state"));
+  L.push(""); put("Приміщення",chipVal("spaces")); put("Роботи",chipVal("works")); put("Побажання",F("comment").value);
+  L.push(""); put("Рівень",chipVal("level")); put("Дизайн-проєкт",chipVal("design")); put("Матеріали",chipVal("mat")); put("Початок",chipVal("start")); put("Бюджет",chipVal("budget")); put("Коли дзвонити",F("when").value);
+  if(imgs.length) put("Фото",imgs.length+" шт.");
+  return L.join("\n").replace(/\n{3,}/g,"\n\n").trim() }
+function lead(){ return {type:chipVal("type")[0]||"",addr:F("addr").value.trim().slice(0,200),area:F("area").value,height:F("height").value,rooms:chipVal("rooms")[0]||"",state:chipVal("state")[0]||"",spaces:chipVal("spaces"),works:chipVal("works"),comment:F("comment").value.trim().slice(0,3000),level:chipVal("level")[0]||"",design:chipVal("design")[0]||"",mat:chipVal("mat")[0]||"",start:chipVal("start")[0]||"",budget:chipVal("budget")[0]||"",contact:chipVal("contact"),insta:F("insta").value.trim().slice(0,60),when:F("when").value.trim().slice(0,120)} }
+// ---- перевірка ----
+function check(){ let ok=true; const show=(id,v)=>{ $(id).style.display=v?"block":"none"; if(v) ok=false };
+  show("#eName",!F("name").value.trim()); show("#ePhone",F("phone").value.replace(/\D/g,"").length<9); show("#eOk",!$("#ok").checked);
+  if(!ok){ const first=[...document.querySelectorAll(".err")].find(x=>x.style.display==="block"); first?.scrollIntoView({behavior:"smooth",block:"center"}) } return ok }
+// ---- надсилання: прямо в застосунок фірми; якщо не вийшло — через месенджер ----
+let fb=null;
+async function firebase(){ if(fb) return fb;
+  const [{initializeApp},{getFirestore,collection,addDoc},{getAuth,signInAnonymously}]=await Promise.all([import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js"),import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js")]);
+  const app=initializeApp(CFG.firebaseConfig);
+  if(CFG.RECAPTCHA_KEY){ try{ const {initializeAppCheck,ReCaptchaEnterpriseProvider}=await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js"); initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(CFG.RECAPTCHA_KEY),isTokenAutoRefreshEnabled:true}) }catch(_){} }
+  const auth=getAuth(app); auth.languageCode="uk"; if(!auth.currentUser) await signInAnonymously(auth);
+  fb={fs:getFirestore(app),collection,addDoc,uid:auth.currentUser?.uid||""}; return fb }
+$("#go").onclick=async()=>{ if(!check()) return; const b=$("#go"); b.disabled=true; b.textContent="⏳ Надсилаю…";
+  try{ const {fs,collection,addDoc,uid}=await firebase();
+    let photos=imgs.map(x=>x.d), max=1280, qual=.62; // документ до 1 МБ — стискаємо фото, поки влізе
+    while(photos.join("").length>850000&&max>400){ max-=160; qual=Math.max(.4,qual-.05); photos=[]; for(const x of imgs) photos.push(await shrink(x.f,max,qual)) }
+    await addDoc(collection(fs,"inbox"),{site:"",siteName:"",kind:"lead",text:summary().slice(0,4000),photos,from:F("name").value.trim().slice(0,80),phone:F("phone").value.trim().slice(0,30),lead:lead(),src:"anketa",uid,dev:navigator.userAgent.slice(0,120),at:Date.now(),status:"new"});
+    try{ localStorage.removeItem(KEY) }catch(_){}
+    $("#sendBar").style.display="none";
+    $("#app").innerHTML=`<header>${$("header .logo").outerHTML}</header><div class="done"><div class="ic">✓</div><h2>Дякуємо, ${F("name")?.value?.trim()||""}!</h2><p class="lead">Анкету отримали. Подивимося фото й відповіді, підготуємо орієнтовний розрахунок і зв'яжемося з вами.</p></div><footer>ДЕТАЛЬ · ремонт, у якому важлива кожна деталь · Полтава</footer>`;
+    window.scrollTo(0,0) }
+  catch(e){ console.warn(e); b.disabled=false; b.textContent="Надіслати анкету";
+    $("#altT").textContent="Не вдалося надіслати напряму (перевірте інтернет). Можна надіслати відповіді й фото нам у месенджер:"; $("#alt").style.display="block"; $("#alt").scrollIntoView({behavior:"smooth",block:"center"}) } };
+$("#altB").onclick=async()=>{ const text="Анкета для прорахунку ремонту — ДЕТАЛЬ\n\n"+summary(); const files=imgs.map((x,i)=>new File([x.f],x.f.name||`foto-${i+1}.jpg`,{type:x.f.type||"image/jpeg"}));
+  try{ if(navigator.canShare&&files.length&&navigator.canShare({files})){ await navigator.share({text,files}); return } if(navigator.share){ await navigator.share({text}); return } }catch(e){ if(e?.name==="AbortError") return }
+  try{ await navigator.clipboard.writeText(text); alert("Текст анкети скопійовано — вставте його нам у повідомлення й додайте фото.") }catch(_){ prompt("Скопіюйте текст анкети:",text) } };
+</script>
+</body>
+</html>

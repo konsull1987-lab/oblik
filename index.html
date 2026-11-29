@@ -2003,7 +2003,7 @@ const skillsOf=p=>{ const l=Array.isArray(p?.skills)&&p.skills.length?p.skills:s
 function skillsFromInbox(){ if(S.canWrite===false) return; for(const m of S.inbox||[]){ if(!Array.isArray(m.skills)||!m.skills.length) continue; const p=inboxPerson(m); if(!p) continue;
   const sk=m.skills.filter(k=>SKILL[k]); if(+p.skillsAt>=+m.at||S._skIb?.[m.id]) continue; (S._skIb=S._skIb||{})[m.id]=1;
   S.db?.collection("people").doc(p.id).update({skills:sk,skillsAt:+m.at||Date.now()}).catch(()=>{}) } }
-const INBOX_KIND={key:"💰 Запит розрахунку",skills:"🛠 Вміння",join:"🆕 Анкета",need:"🧱 Що привезти",tools:"🧰 Інструмент на об'єкті",done:"📋 Що зроблено",other:"💬 Інше"};
+const INBOX_KIND={lead:"🧾 Заявка на ремонт",key:"💰 Запит розрахунку",skills:"🛠 Вміння",join:"🆕 Анкета",need:"🧱 Що привезти",tools:"🧰 Інструмент на об'єкті",done:"📋 Що зроблено",other:"💬 Інше"};
 const inboxNew=()=>(S.inbox||[]).filter(m=>m.status==="new");
 const imgFromData=d=>({mime:"image/jpeg",b64:String(d).split(",")[1]||"",thumb:d});
 function inboxSheet(){ const td=dISO(), oldDone=m=>m.status!=="new"&&dISO(new Date(+m.doneAt||+m.at||0))<td; // опрацьовані до сьогодні ховаємо (у базі лишаються)
@@ -2064,6 +2064,18 @@ function inviteVia(p,ph,text,url){ const enc=encodeURIComponent(text);
     else { try{ if(navigator.share){ await navigator.share({text}); return } }catch(e){ if(e?.name==="AbortError") return } try{ await navigator.clipboard.writeText(text); toast("Скопійовано") }catch(_){ prompt("Скопіюйте:",url) } } }) }
 const digits=x=>String(x||"").replace(/\D/g,"").slice(-9);
 const inboxPerson=m=>{ if(m.pid&&person(m.pid)) return person(m.pid); const d=digits(m.phone); return [...S.people.values()].find(p=>d&&[p.phone,...(p.phones||[]).map(x=>x.tel)].some(t=>digits(t)===d))||[...S.people.values()].find(p=>normName(p.name)===normName(m.from||"")) };
+// 🧾 заявка клієнта з анкети (anketa.html): одразу — об'єкт, кошторис, фото в об'єкт, зв'язок
+const leadName=m=>{ const L=m.lead||{}; return [m.from,L.addr||L.type].filter(Boolean).join(" — ").slice(0,80) };
+function leadHTML(m){ const L=m.lead||{}, tel=intlPhone(m.phone||""), n=tel.replace(/^\+/,"");
+  return `<div class="banner" style="margin-bottom:8px">🧾 Заявка з анкети «ДЕТАЛЬ»${L.contact?.length?` · зручно: ${esc(L.contact.join(", "))}`:""}${L.when?` · дзвонити: ${esc(L.when)}`:""}
+    <div class="actions" style="flex-wrap:wrap;margin:8px 0 0">${tel?`<a class="btn sm" href="tel:${tel}" style="text-decoration:none">📞 Подзвонити</a><a class="btn ghost sm" href="viber://chat?number=%2B${n}" style="text-decoration:none">💜 Viber</a><a class="btn ghost sm" href="https://t.me/+${n}" target="_blank" rel="noopener" style="text-decoration:none">✈️ Telegram</a>`:""}${L.insta?`<a class="btn ghost sm" href="https://instagram.com/${encodeURIComponent(String(L.insta).replace(/^@/,""))}" target="_blank" rel="noopener" style="text-decoration:none">📸 ${esc(L.insta)}</a>`:""}</div>
+    ${S.canWrite?`<div class="actions" style="flex-wrap:wrap;margin:6px 0 0"><button type="button" class="btn sm" id="ldSite">🏗️ Створити об'єкт</button><button type="button" class="btn ghost sm" id="ldKp">📄 Кошторис (КП)</button></div>
+      ${m.photos?.length?`<div style="display:flex;gap:6px;margin-top:8px;align-items:center"><select id="ldS" style="flex:1;min-width:0">${siteOptions("","— фото в який об'єкт")}</select><button type="button" class="btn ghost sm" id="ldPh">📷 Зберегти фото</button></div>`:""}`:""}</div>` }
+function leadBind(m){ const L=m.lead||{};
+  $("#ldSite")?.addEventListener("click",()=>siteForm(null,{name:leadName(m),customer:m.from||"",custPhone:m.phone||"",note:[L.addr,L.area?L.area+" м²":"",L.type,L.state].filter(Boolean).join(", ")}));
+  $("#ldKp")?.addEventListener("click",()=>kpFlow(null,{client:m.from||"",object:L.addr||L.type||"",text:[L.works?.length?"Роботи: "+L.works.join(", "):"",L.spaces?.length?"Приміщення: "+L.spaces.join(", "):"",L.area?"Площа: "+L.area+" м²":"",L.height?"Висота стель: "+L.height+" м":"",L.comment||""].filter(Boolean).join("\n")}));
+  $("#ldPh")?.addEventListener("click",async e=>{ const sid=$("#ldS")?.value; if(!sid||/^__/.test(sid)){ toast("Виберіть об'єкт"); return } const b=e.currentTarget; b.disabled=true; b.textContent="⏳…";
+    const n=await inboxPhotosToSite(m,sid); b.disabled=false; b.textContent="📷 Зберегти фото"; toast(`📷 Збережено ${n} фото в «${site(sid)?.name||""}»`) }) }
 function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
   // об'єкт з посилання належить общаку на двох → одразу відкриваємо в ньому
   if(S.duoOk&&m.site&&!isDuo()&&!S.sites.get(m.site)&&S.B.duo.sites?.get(m.site)) setBase("duo"); else if(S.duoOk&&m.site&&isDuo()&&!S.sites.get(m.site)&&S.B.trio.sites?.get(m.site)) setBase("trio");
@@ -2072,16 +2084,18 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
     <div class="m" style="margin-bottom:8px">${m.phone?`📞 <a href="${telHref(m.phone)}">${esc(m.phone)}</a>`:""}${m.trade?" · "+esc(m.trade):""}${Array.isArray(m.skills)&&m.skills.length?`<div style="margin-top:4px">🛠 ${m.skills.filter(k=>SKILL[k]).map(k=>esc(SKILL[k])).join(" · ")}</div>`:""}${m.exp?" · досвід "+esc(m.exp):""}${m.city?" · "+esc(m.city):""}${m.crew?" · "+esc(m.crew):""}${who?` · ✅ у «Людях»: <b>${esc(who.name)}</b>`:S.canWrite&&m.from?` · <a href="#" id="ibAddP" onclick="return false">👤 Додати в «Люди»</a>`:""}</div>
     ${m.text?`<div class="card" style="display:block;cursor:default;white-space:pre-line;margin-bottom:8px">${esc(m.text)}</div>`:""}
     ${m.photos?.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${m.photos.map((p,i)=>`<img src="${p}" data-ph="${i}" style="width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:pointer">`).join("")}</div>`:""}
-    ${S.canWrite&&m.kind!=="join"&&S.duoOk?`<div class="m" style="margin:4px 0 4px">Вносимо в базу:</div><div id="ibBase">${baseSwitch()}</div>`:""}
-    ${!st&&m.kind!=="join"?`<div class="field"><label>Об'єкт</label><select id="ibSite">${siteOptions("","— виберіть")}</select></div>`:""}
+    ${m.kind==="lead"?leadHTML(m):""}
+    ${S.canWrite&&!["join","lead"].includes(m.kind)&&S.duoOk?`<div class="m" style="margin:4px 0 4px">Вносимо в базу:</div><div id="ibBase">${baseSwitch()}</div>`:""}
+    ${!st&&!["join","lead"].includes(m.kind)?`<div class="field"><label>Об'єкт</label><select id="ibSite">${siteOptions("","— виберіть")}</select></div>`:""}
     ${m.kind==="join"&&S.canWrite?`<div class="banner" style="margin-bottom:8px">🆕 Анкета нової людини. ${who?"Вже є в «Людях».":`<button class="btn sm" id="ibAddP2">👤 Додати в «Люди»</button>`}</div>`:""}
-    ${S.canWrite&&m.kind!=="join"?`<div class="m" style="margin:4px 0 6px">Куди це перенести (застосунок розбере через ШІ, ви перевірите перед збереженням):</div>
+    ${S.canWrite&&!["join","lead"].includes(m.kind)?`<div class="m" style="margin:4px 0 6px">Куди це перенести (застосунок розбере через ШІ, ви перевірите перед збереженням):</div>
     <div class="actions" style="flex-wrap:wrap;margin-top:0"><button class="btn ${m.kind==="need"?"":"ghost "}sm" data-ia="need">🧱 У «Потрібно»</button><button class="btn ${m.kind==="tools"?"":"ghost "}sm" data-ia="tools">🧰 Інструмент на об'єкті</button><button class="btn ${m.kind==="done"?"":"ghost "}sm" data-ia="done">📋 Звіт робіт</button>${m.photos?.length?`<button class="btn ghost sm" id="ibPh">📷 Фото → в об'єкт</button>`:""}</div>`:""}
     ${S.canWrite?`<div class="actions"><button class="btn danger sm" id="ibDel">🗑 Видалити</button><button class="btn ghost sm" id="ibDone">${m.status==="new"?"✓ Опрацьовано":"↩️ Нове"}</button></div>`:""}
     <div class="actions"><button class="btn ghost" id="ibBack">Назад</button></div>`);
   $("#ibBack").onclick=inboxSheet;
   $("#ibBase")?.querySelectorAll("[data-base]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if((isDuo()?"duo":"trio")!==b.dataset.base){ setBase(b.dataset.base); toast(b.dataset.base==="duo"?"🤝 Вносимо в «Общак на двох»":"👥 Вносимо в «На трьох»") } inboxMsg(id) });
   $("#ibAddP2")?.addEventListener("click",()=>$("#ibAddP")?.click());
+  if(m.kind==="lead") leadBind(m);
   $("#ibAddP")?.addEventListener("click",async()=>{ const data={name:m.from,role:"worker",phone:m.phone||"",phones:m.phone?[{tel:m.phone,label:""}]:[],trade:m.trade||"",...(Array.isArray(m.skills)&&m.skills.length?{skills:m.skills.filter(k=>SKILL[k]),skillsAt:+m.at||Date.now(),...(m.skills.length===1&&m.skills[0]==="helper"?{helper:true}:{})}:{}),note:[m.crew,m.exp&&"досвід "+m.exp,m.city,m.kind==="join"?"з анкети":"додано з повідомлення"].filter(Boolean).join(" · "),since:todayISO(),active:true};
     if(await write(db=>db.collection("people").add(data))){ toast("Додано в «Люди»"); setTimeout(()=>inboxMsg(id),400) } });
   $("#modal").querySelectorAll("[data-ph]").forEach(i=>i.onclick=()=>{ const w=window.open(); if(w) w.document.write(`<img src="${m.photos[+i.dataset.ph]}" style="max-width:100%">`) });
@@ -2435,7 +2449,7 @@ function notifyNew(kind,map,base){ const key=kind+base, seen=S.seen[key]; S.seen
     if(mv.length&&c.mv) notify(`🚚 ${uaName(mv[0].byName||"")||"Хтось"} перемістив інструмент (${mv.length})`,mv.slice(0,4).map(m=>`${m.toolName||"?"}${m.qty>1?" ×"+m.qty:""} → ${site(m.toSite)?.name||person(m.toHolder)?.name||"?"}`).join("\n"),"mv"); return }
   if(kind==="photos"){ if(!c.ph) return; const l=fresh.filter(p=>p.by&&p.by!==S.uid&&(+p.at||0)>Date.now()-15*60e3); if(!l.length) return;
     S._phQ=(S._phQ||[]).concat(l.map(p=>({...p,base}))); clearTimeout(S._phT); S._phT=setTimeout(phNotifyFlush,20000); return } // фото йдуть по одному — чекаємо, поки людина дознімає, і шлемо одне сповіщення
-  if(kind==="inbox"&&c.inbox){ const l=fresh.filter(m=>m.status==="new"&&c["i_"+(m.kind||"other")]!==false); if(l.length) notify(`📨 ${l.length>1?l.length+" нові повідомлення":"Нове повідомлення"} від працівників`,l.map(m=>`${m.from||"?"}: ${INBOX_KIND[m.kind]||""}${m.text?" — "+String(m.text).slice(0,60):""}${m.photos?.length?" · 📷"+m.photos.length:""}`).join("\n"),"inbox") }
+  if(kind==="inbox"&&c.inbox){ const l=fresh.filter(m=>m.status==="new"&&c["i_"+(m.kind||"other")]!==false); if(l.length) notify(l.every(m=>m.kind==="lead")?`🧾 ${l.length>1?l.length+" нові заявки":"Нова заявка"} на ремонт`:`📨 ${l.length>1?l.length+" нові повідомлення":"Нове повідомлення"} від працівників`,l.map(m=>`${m.from||"?"}: ${INBOX_KIND[m.kind]||""}${m.text?" — "+String(m.text).slice(0,60):""}${m.photos?.length?" · 📷"+m.photos.length:""}`).join("\n"),"inbox") }
   if(kind==="fin"&&c.fin){ const l=fresh.filter(f=>f.by&&f.by!==S.uid&&!String(f.id).endsWith("_tax")&&(+f.createdAt||0)>Date.now()-15*60e3&&c["f_"+f.type]!==false&&(+f.amount||0)>=(+c.f_min||0)&&(!c.f_from||f.by===c.f_from||normName(uaName(f.byName||"")).startsWith(normName(c.f_from)))); if(!l.length) return;
     const who=f=>uaName(f.byName||"")||"Хтось", T={in:"➕ прихід",out:"➖ витрата",accrual:"🔧 нарахування",xfer:"⇄ залік"};
     notify(`💰 ${base==="duo"?"🤝 ":""}${l.length>1?l.length+" нові записи":"Новий запис"} від ${who(l[0])}`,l.slice(0,4).map(f=>`${T[f.type]||f.type} ${money(f.amount)}${site(f.site)?" · "+site(f.site).name:""}${f.worker&&person(f.worker)?" · "+person(f.worker).name:""}`).join("\n"),"fin"+base) } }
@@ -2452,7 +2466,7 @@ function notifSheet(){ const c=notifCfg(), perm=window.Notification?Notification
     ${sw("off","🔕 Вимкнути всі","нічого не надсилати","")}
     <div class="section-t">✅ Справи</div>${sw("tasks","Мені доручили справу","коли інший власник призначає вас виконавцем")}
     <div class="section-t">📨 Від працівників</div>${sw("inbox","Повідомлення бригад","")}
-      <div data-dep="inbox">${sw("i_need","🧱 Що привезти","",1)}${sw("i_tools","🧰 Інструмент на об'єкті","",1)}${sw("i_done","📋 Що зроблено","",1)}${sw("i_other","💬 Інше","",1)}${sw("i_join","🆕 Анкети нових людей","",1)}</div>
+      <div data-dep="inbox">${sw("i_need","🧱 Що привезти","",1)}${sw("i_tools","🧰 Інструмент на об'єкті","",1)}${sw("i_done","📋 Що зроблено","",1)}${sw("i_other","💬 Інше","",1)}${sw("i_join","🆕 Анкети нових людей","",1)}${sw("i_lead","🧾 Заявки клієнтів з анкети","",1)}</div>
     <div class="section-t">📷 Фото з об'єктів</div>${sw("ph","Інший власник додав фото","з «＋ → 📷 Фото з об'єкта»; дотик — відкрити фото об'єкта")}
     <div class="section-t">💰 Записи інших власників</div>${sw("fin","Гроші","")}
       <div data-dep="fin">${sw("f_in","➕ Прихід","",1)}${sw("f_out","➖ Витрати","",1)}${sw("f_accrual","🔧 Нарахування","",1)}${sw("f_xfer","⇄ Заліки","",1)}
@@ -4219,7 +4233,7 @@ function kpList(){
 }
 function kpFlow(saved,opts){
   const items=priceList(); const n2=v=>Math.round((+v||0)*100)/100; loadMatCat(); loadMatPrices();
-  let st=saved?{...saved,rows:(saved.rows||[]).map(r=>({...r})),text:"",fileParts:[],file:null}:{id:"",withMat:false,site:opts?.site||"",no:String(new Date().getFullYear()).slice(2)+"-"+String(Date.now()).slice(-4),date:todayISO(),client:opts?.client||site(opts?.site)?.customer||"",object:opts?.object||site(opts?.site)?.name||"",tender:opts?.tender||"",fop:[...S.fops.values()][0]?.id||"",disc:0,valid:14,note:MAT_NOTE[0],text:"",fileParts:[],file:null,rows:[]};
+  let st=saved?{...saved,rows:(saved.rows||[]).map(r=>({...r})),text:"",fileParts:[],file:null}:{id:"",withMat:false,site:opts?.site||"",no:String(new Date().getFullYear()).slice(2)+"-"+String(Date.now()).slice(-4),date:todayISO(),client:opts?.client||site(opts?.site)?.customer||"",object:opts?.object||site(opts?.site)?.name||"",tender:opts?.tender||"",fop:[...S.fops.values()][0]?.id||"",disc:0,valid:14,note:MAT_NOTE[0],text:opts?.text||"",fileParts:[],file:null,rows:[]};
   const tot=()=>n2(st.rows.filter(r=>r.on!==false&&!r.rec&&(st.withMat||!r.mat)).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0));
   const kpSig=()=>JSON.stringify([st.rows.filter(r=>r.on!==false).map(r=>[r.name||"",+r.qty||0,r.unit||"",+r.price||0,!!r.mat,!!r.rec]),+st.disc||0,!!st.withMat]);
   if(saved) st._sig=kpSig();
@@ -5239,7 +5253,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v260"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v261"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
