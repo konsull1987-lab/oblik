@@ -345,7 +345,7 @@ async function init(){
     let f1=0,f2=0;
     db.collection("duo_sites").onSnapshot(s=>{mk("sites")(s);if(!s.metadata.fromCache&&!f1++)done()},()=>{});
     db.collection("duo_fin").onSnapshot(s=>{mk("fin")(s);if(!s.metadata.fromCache&&!f2++)done()},()=>{});
-    try{ db.collection("duo_tasks").orderBy("date","desc").limit(300).onSnapshot(s=>{ S.tasksD=s.docs.map(d=>({id:d.id,...d.data()})); render() },()=>{}) }catch(_){}
+    try{ db.collection("duo_tasks").orderBy("date","desc").limit(300).onSnapshot(s=>{ S.tasksD=s.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); render() },()=>{}) }catch(_){}
     phSub(db,"duo_photos","duo");
     for(const c of ["docs","contracts"]) db.collection("duo_"+c).onSnapshot(s=>{ S.B.duo[c]=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}])); applyBase(); render() },()=>{});
     applyBase(); render();
@@ -367,7 +367,7 @@ async function init(){
   setTimeout(()=>{ loadSugg().then(render); if(navigator.onLine!==false) setTimeout(()=>tzScan(),8000) },6000);
   phSub(db,"photos","trio");
   try{ db.collection("inbox").orderBy("at","desc").limit(150).onSnapshot(snap=>{ S.inbox=snap.docs.map(d=>({id:d.id,...d.data()})); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
-  try{ db.collection("tasks").orderBy("date","desc").limit(300).onSnapshot(snap=>{ S.tasksT=snap.docs.map(d=>({id:d.id,...d.data()})); tasksNotify(); setTimeout(taskNeedsFix,1500); render() },()=>{}) }catch(_){}
+  try{ db.collection("tasks").orderBy("date","desc").limit(300).onSnapshot(snap=>{ S.tasksT=snap.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); tasksNotify(); setTimeout(taskNeedsFix,1500); render() },()=>{}) }catch(_){}
   sub("moves",db.collection("moves").orderBy("at","desc").limit(500),snap=>{S.moves=snap.docs.map(d=>({id:d.id,...d.data()})); notifyNew("moves",new Map(S.moves.map(m=>[m.id,m])),""); setTimeout(toolSiteFix,1500)});
 }
 function sitePhotosSoon(id,n=0){ if(site(id)||S.duoOk&&S.B.duo.sites?.has(id)){ closeSheet(); openSitePhotos(id) } else if(n<20) setTimeout(()=>sitePhotosSoon(id,n+1),500) }
@@ -5253,7 +5253,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v261"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v262"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -5321,7 +5321,7 @@ function tasksHTML(){ const td=dISO(), tm=dISO(new Date(Date.now()+864e5)), me=m
   const row=t=>{ const p=person(t.who), late=taskLate(t), tt=taskTime(t);
     return `<div class="card" data-task="${t.id}" style="gap:10px;${t.done?"opacity:.55;":""}${late?"border-color:#ef4444;":""}">
       <input type="checkbox" data-tdone="${t.id}" ${t.done?"checked":""} style="width:24px;height:24px;flex:none" ${S.canWrite?"":"disabled"}>
-      <div class="main"><div class="t" style="${t.done?"text-decoration:line-through":""}">${esc(t.title)}</div>
+      <div class="main"><div class="t" style="${t.done?"text-decoration:line-through":""}">${t.priv?"🔒 ":""}${esc(t.title)}</div>
         <div class="m">${tt?`<span style="color:${late?"#ef4444":"var(--accent)"}">${late?"⏰ ":"🕒 "}${tt}</span>`:""}${t.date<td&&!t.done?` <span style="color:#ef4444">· з ${fmtDay(t.date)}</span>`:""}${site(t.site)?` · 🏗️ ${esc(site(t.site).name)}`:""}${t.done&&t.doneByName?` · ✅ ${esc(uaName(t.doneByName))}`:""}</div>${t.tools?`<div class="m" style="font-size:12.5px">🧰 ${esc(t.tools.replace(/\n+/g,", "))}${t.moved?" · 🚚 переїхав ✓":""}</div>`:""}${t.mats?`<div class="m" style="font-size:12.5px">🧱 ${esc(t.mats.replace(/\n+/g,", "))}${t.done?" · привезено ✓":""}</div>`:""}${t.done&&t.tools&&!t.moved&&S.canWrite&&!isDuo()?`<button class="btn ghost sm" data-tmove="${t.id}" style="margin-top:4px">🚚 Записати переїзд інструменту</button>`:""}${!t.done&&t.tools&&!t.moved&&site(t.site)&&S.canWrite&&!isDuo()?(t.picked?`<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><span class="m">🚐 у машині: ${esc(person(t.pickedBy)?.name||"")}</span><button class="btn sm" data-tunl="${t.id}">⬇️ Вивантажив на об'єкті</button></div>`:`<button class="btn ghost sm" data-tpick="${t.id}" style="margin-top:4px">🚐 Взяти в машину</button>`):""}</div>
       ${p?`<span style="font-size:12.5px;padding:2px 8px;border-radius:10px;border:1px solid var(--line,#2a2f38);white-space:nowrap">${t.who===me?"✋ я":"👤 "+esc(uaName(p.name)||p.name)}</span>`:(!t.done&&S.canWrite&&me?`<button class="btn ghost" data-ttake="${t.id}" style="padding:4px 8px;font-size:12.5px;white-space:nowrap">✋ Візьму</button>`:"")}
     </div>` };
@@ -5344,6 +5344,7 @@ function tasksBind(){ const v=$("#view");
 const tkToolLines=txt=>String(txt||"").split(/\n|,|;/).map(x=>x.trim()).filter(Boolean).map(line=>{ const m=line.match(/^(.*?)[\s,—–-]*(?:[xх×]\s*)?(\d+)\s*(?:шт\.?|штук[и]?)?\s*$/i); return m&&m[1].trim()?{name:m[1].trim(),qty:+m[2]}:{name:line,qty:1} });
 const tkMatLines=txt=>String(txt||"").split(/\n|;/).map(x=>x.trim()).filter(Boolean).map(line=>{ const m=line.match(/^(.*?)[\s,—–-]+(\d+(?:[.,]\d+)?)\s*([a-zа-яіїєґ²³.]*)\s*$/i);
   if(!m||!m[1].trim()) return {name:line,qty:1,unit:"шт",kind:"material"}; const u=(m[3]||"шт").replace(/\.$/,"").toLowerCase(); return {name:m[1].trim(),qty:+m[2].replace(",","."),unit:/^міш/.test(u)?"мішок":/^шт|^штук/.test(u)||!u?"шт":u,qtySet:true,kind:"material"} });
+const tkMine=t=>!t.priv||t.priv===S.uid; // особиста справа — бачить лише той, хто її створив
 async function taskNeedsSync(tid,d,oldSite){ const ids=[...new Set([oldSite,d?.site].filter(Boolean))]; if(!ids.length) return;
   await write(async db=>{ for(const sid of ids){ const st=S.sites.get(sid); if(!st) continue; let l=(st.needs||[]).map(({_here,...x})=>({...x}));
     const keep=l.filter(n=>n.tid===tid&&n.done), kT=keep.some(n=>n.kind!=="material"), kM=keep.some(n=>n.kind==="material"); l=l.filter(n=>n.tid!==tid||n.done);
@@ -5353,7 +5354,7 @@ async function taskNeedsSync(tid,d,oldSite){ const ids=[...new Set([oldSite,d?.s
     if(JSON.stringify(l)!==JSON.stringify((st.needs||[]).map(({_here,...x})=>x))){ await db.doc("sites/"+sid).update({needs:l}); st.needs=l } } }) }
 // справи з інструментом, створені до зв'язку з «Потрібно», — доносимо один раз
 function taskNeedsFix(){ if(S.canWrite===false||!S.sites?.size) return; S._tnf=S._tnf||{};
-  for(const t of S.tasksT||[]){ if(!(t.tools||t.mats)||!t.site||t.done||S._tnf[t.id]) continue; S._tnf[t.id]=1; const st=S.sites.get(t.site); if(st&&!(st.needs||[]).some(n=>n.tid===t.id)) taskNeedsSync(t.id,t,t.site) } }
+  for(const t of S.tasksT||[]){ if(!(t.tools||t.mats)||!t.site||t.done||t.priv||S._tnf[t.id]) continue; S._tnf[t.id]=1; const st=S.sites.get(t.site); if(st&&!(st.needs||[]).some(n=>n.tid===t.id)) taskNeedsSync(t.id,t,t.site) } }
 function taskMove(t){ if(!site(t.site)){ toast("Об'єкт справи не знайдено"); return }
   if(t.picked){ tkUnload(t); return } { const {pick,miss}=tkMatch(t); if(Object.keys(pick).length){ moveTo(Object.keys(pick),{qty:pick,dest:"s:"+t.site,info:tkInfo(t,miss),onDone:d=>tkAfter(t,d)}); return } }
   const lines=String(t.tools).split(/\n|,|;/).map(x=>x.trim()).filter(Boolean).map(x=>/\d\s*(шт|од)?\.?$/.test(x)?x:x+" 1 шт").join("\n");
@@ -5382,6 +5383,7 @@ function taskForm(t){ t=t||{}; const isNew=!t.id, td=dISO(), tm=dISO(new Date(Da
     <div class="field"><label>Хто виконує</label><div style="display:flex;gap:6px">${me?`<button type="button" class="btn ghost" id="tkMe" style="white-space:nowrap">✋ Я</button>`:""}<select id="tkW" style="flex:1"><option value="">— не призначено</option><optgroup label="👤 Власники">${own.map(opt).join("")}</optgroup>${wk.length?`<optgroup label="🔧 Виконавці">${wk.map(opt).join("")}</optgroup>`:""}</select></div></div>
 ${`    <div class="field"><label>🧰 Привезти інструмент (необов'язково)</label><textarea id="tkTl" rows="2" placeholder="напр.: бадья&#10;міксер 2">${esc(t.tools||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Коли справу позначите виконаною — інструмент переїде на вибраний об'єкт.</div></div>
     <div class="field"><label>🧱 Привезти матеріали (необов'язково)</label><textarea id="tkMt" rows="2" placeholder="напр.: стяжка 30 мішків&#10;маяки 8 шт">${esc(t.mats||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Кожен матеріал — з нового рядка. Потрапить у «📝 Потрібно» об'єкта; галочка «виконано» = привезено.</div></div>`}
+    ${S.uid&&(isNew||!t.priv||t.priv===S.uid)?`<label class="m" style="display:flex;gap:8px;align-items:center;margin:2px 0 10px;cursor:pointer"><input type="checkbox" id="tkPv" ${t.priv?"checked":""} style="width:22px;height:22px;flex:none"> 🔒 Лише для мене — інші власники цю справу не бачать</label>`:""}
     <div class="field"><label>Об'єкт <span id="tkSreq">(необов'язково)</span></label><select id="tkS" data-sites="1"><option value="">—</option>${sites.map(x=>`<option value="${x.id}" ${t.site===x.id?"selected":""}>${x.type==="warehouse"?"🏬":"🏗️"} ${esc(x.name)}</option>`).join("")}</select></div>
     ${!isNew&&t.byName?`<div class="m" style="color:var(--muted);margin:4px 0">Записав: ${esc(uaName(t.byName))}${t.done&&t.doneAt?` · виконано ${fmtDate(t.doneAt)}`:""}</div>`:""}
     <div class="actions">${!isNew&&S.canWrite?`<button class="btn ghost" id="tkDel" style="color:#ef4444">🗑</button>`:""}<button class="btn ghost" data-close>Скасувати</button>${S.canWrite?`<button class="btn" id="tkOk">${isNew?"Додати":"Зберегти"}</button>`:""}</div>`);
@@ -5389,6 +5391,7 @@ ${`    <div class="field"><label>🧰 Привезти інструмент (н�
   $("#tkM").onchange=sync; sync();
   $("#modal").querySelectorAll("[data-tkd]").forEach(b=>b.onclick=()=>{ $("#tkD").value=b.dataset.tkd; $("#modal").querySelectorAll("[data-tkd]").forEach(x=>{ const on=x===b; x.style.borderColor=on?"var(--accent)":""; x.style.color=on?"var(--accent)":"" }) });
   $("#tkMe")?.addEventListener("click",()=>{ $("#tkW").value=me; toast("✋ Виконавець — ви") });
+  const pvSync=()=>{ const on=!!$("#tkPv")?.checked; if(on&&me) $("#tkW").value=me; $("#tkW").disabled=on; if($("#tkMe")) $("#tkMe").disabled=on }; $("#tkPv")?.addEventListener("change",pvSync); pvSync();
   if(isNew&&!t.site) setTimeout(()=>geoFill($("#tkS")),0);
   $("#tkDel")?.addEventListener("click",async()=>{ if(!confirm("Видалити справу?")) return; if(await write(db=>db.collection(R("tasks")).doc(t.id).delete())){ tkDraftClear(); closeSheet(); toast("Видалено"); if(t.tools||t.mats) taskNeedsSync(t.id,null,t.site) } });
   $("#tkOk")?.addEventListener("click",async()=>{ let title=$("#tkT").value.trim(); const _tl=($("#tkTl")?.value||"").trim(), _mt=($("#tkMt")?.value||"").trim();
@@ -5397,11 +5400,12 @@ ${`    <div class="field"><label>🧰 Привезти інструмент (н�
     const m=$("#tkM").value, f=$("#tkF").value, to=$("#tkTo").value;
     if(m==="range"&&f&&to&&f>=to){ toast("Час «з» має бути раніше за «до»"); return }
     const tools=($("#tkTl")?.value||"").trim(), mats=($("#tkMt")?.value||"").trim(); if((tools||mats)&&!$("#tkS").value){ toast("Виберіть об'єкт, куди везти"); $("#tkS").focus(); return }
-    const d={title, tools, mats, date:$("#tkD").value||td, from:m==="range"||m==="from"?f:"", to:m==="range"||m==="till"?to:"", who:$("#tkW").value, site:$("#tkS").value, updatedAt:Date.now()};
+    const pv=!!$("#tkPv")?.checked&&!!S.uid;
+    const d={title, tools, mats, date:$("#tkD").value||td, from:m==="range"||m==="from"?f:"", to:m==="range"||m==="till"?to:"", who:pv?(me||""):$("#tkW").value, site:$("#tkS").value, priv:pv?S.uid:"", updatedAt:Date.now()};
     let nid=t.id; const ok=await write(async db=>{ if(isNew){ const r=await db.collection(R("tasks")).add({...d,done:false,by:S.uid||"",byName:S.meName||"",createdAt:Date.now()}); nid=r?.id } else await db.collection(R("tasks")).doc(t.id).update(d) });
     if(ok&&nid&&t._needIdx){ const st=S.sites.get(d.site); if(st){ const l=(st.needs||[]).map(({_here,...n},i)=>t._needIdx.includes(i)?{...n,tid:nid,...(d.who?{who:d.who}:{})}:n); await write(db=>db.doc("sites/"+st.id).update({needs:l})); st.needs=l } }
-    else if(ok&&nid&&(d.tools||t.tools||d.mats||t.mats)) taskNeedsSync(nid,{...t,...d},t.site);
-    if(ok){ tkDraftClear(); closeSheet(); toast(isNew?"✅ Справу додано":"Збережено") } });
+    else if(ok&&nid&&(d.tools||t.tools||d.mats||t.mats)) taskNeedsSync(nid,pv?null:{...t,...d},pv?(t.site||d.site):t.site); // особиста — не показуємо в «Потрібно» об'єкта
+    if(ok){ tkDraftClear(); closeSheet(); toast(isNew?(pv?"🔒 Особисту справу додано — бачите лише ви":"✅ Справу додано"):"Збережено") } });
 }
 // 👷 Кабінет працівника: власники (Андрій, Сергій) публікують кожному його завдання і розрахунок у duo_wpub/{секретний ключ}.
 // Дмитро цю колекцію не читає (правила), працівник бачить лише свій документ за ключем із посилання.
