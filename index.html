@@ -271,7 +271,7 @@ const wrapLogged=(db,c,d,id0)=>{ const id=()=>id0||d.id; return {...d,
   delete:async()=>{ const b=localOf(c,id()); await d.delete(); await logChange(db,c,id(),"del",b,null) } } };
 function setBase(b){ S.base=b; try{localStorage.setItem("oblikBase",b)}catch(_){}; applyBase(); Object.assign(S,{mSite:"",mOwner:"",mKind:"",mMonth:"",mType:"",sq:""});
   render(); }
-function baseSwitch(){ if(!S.duoOk) return ""; return `<div class="seg" style="margin-bottom:8px">${[["trio","👥 На трьох"],["duo","🤝 Общак на двох"]].map(([k,l])=>`<button type="button" data-base="${k}" class="${(isDuo()?"duo":"trio")===k?"on":""}">${l}</button>`).join("")}</div>`; }
+function baseSwitch(cur){ if(!S.duoOk) return ""; const c=cur||(isDuo()?"duo":"trio"); return `<div class="seg" style="margin-bottom:8px">${[["trio","👥 На трьох"],["duo","🤝 Общак на двох"]].map(([k,l])=>`<button type="button" data-base="${k}" class="${c===k?"on":""}">${l}</button>`).join("")}</div>`; }
 const $ = s=>document.querySelector(s);
 const esc = s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const byName = (a,b)=>(a.name||"").localeCompare(b.name||"","uk");
@@ -3377,8 +3377,12 @@ function finForm(f,preset){
   const from=f.kind==="Взаємозалік"?(f.type==="out"?f:pair):null, to=f.kind==="Взаємозалік"?(f.type==="in"?f:pair):null;
   const ownOpts=sel=>owners().map(o=>`<option value="${o.id}" ${sel===o.id?"selected":""}>${esc(o.name)}</option>`).join("");
   const workers=[...S.people.values()].filter(p=>p.role==="worker").sort(byName);
+  // куди записати: «на трьох» чи «общак на двох» (лише Андрій і Сергій); готовий запис можна перенести в іншу базу
+  const mvOk=S.duoOk&&S.duoLoaded&&S.canWrite!==false&&(isNew||(f.type==="out"||f.type==="accrual")&&!f.grp&&!f.pair&&!f.taxOf&&f.kind!=="Взаємозалік");
+  const curB=f._to||(isNew?(isDuo()?"duo":"trio"):finBase(f));
   openSheet(`<h2>${isNew?"Новий запис":"Редагувати запис"}</h2>
     <form id="finForm">
+      ${mvOk?`<div class="field" id="ffBase" style="margin-bottom:2px"><label>${isNew?"Куди записати":"База запису"}</label>${baseSwitch(curB)}${!isNew&&f._to&&f._to!==finBase(f)?`<div class="m" style="margin-top:-4px;font-size:12.5px">↪️ Після «Зберегти» запис перейде в «${f._to==="duo"?"Общак на двох":"На трьох"}»</div>`:""}</div>`:""}
       <div class="field"><div class="seg" id="segM"><button type="button" data-v="in">➕ Прихід</button><button type="button" data-v="out">➖ Витрата</button><button type="button" data-v="xfer">⇄ Залік</button><button type="button" data-v="accrual">🔧 Нарахув.</button></div></div>
       <div data-m="out accrual"><div class="field" id="rcBox">
         ${f.receipt?`<button type="button" class="btn ghost sm" id="rcOpen">🧾 Переглянути чек</button> <button type="button" class="btn ghost sm" id="rcDel" title="Прибрати чек">✕</button>`:""}
@@ -3510,6 +3514,14 @@ function finForm(f,preset){
   if(rcImg) $("#rcInfo").innerHTML=`<img src="${rcImg.thumb}" style="height:56px;border-radius:6px;vertical-align:middle;margin-right:8px">${rcRes&&+rcRes.total?"🤖 Розібрано у фоні — перевірте суму, дату й вид":"Фото чека збережеться з записом"}`;
   $("#rcCam").onchange=e=>{rcPick(e.target.files[0]);e.target.value=""}; $("#rcGal").onchange=e=>{rcPick(e.target.files[0]);e.target.value=""};
   $("#rcOpen")?.addEventListener("click",()=>viewFile(f.receipt));
+  $("#ffBase")?.querySelectorAll("[data-base]").forEach(b=>b.onclick=()=>{ const k=b.dataset.base; if(k===curB) return;
+    const v=Object.fromEntries(new FormData($("#finForm"))); let a=sumExpr(v.amount); if(!(a>0)) a=f.amount; else if(mode==="accrual"&&$("#accNeg")?.checked) a=-a;
+    const x={...f,date:v.date||f.date,amount:a,note:v.note??f.note,type:mode==="xfer"?"out":mode};
+    if(mode==="xfer"){ x.kind="Взаємозалік"; x.owner=v.from||f.owner }
+    else { if(v.owner) x.owner=v.owner; if(mode==="out"&&v.kind) x.kind=v.kind; else if(x.kind==="Взаємозалік") x.kind=""; x.worker=v.worker||""; x.partner=v.partner||"" }
+    x.site=v.site&&S.B[k]?.sites?.has(v.site)?v.site:"";
+    setBase(k); toast(k==="duo"?"🤝 Записуємо в «Общак на двох»":"👥 Записуємо в «На трьох»");
+    if(isNew){ delete x.id; delete x._to; finForm(null,x) } else finForm({...x,_to:k}) });
   $("#rcDel")?.addEventListener("click",()=>{ rcDrop=true; $("#rcOpen")?.remove(); $("#rcDel")?.remove(); $("#rcInfo").textContent="Чек буде прибрано після збереження" });
   const taxDoc=!isNew&&f.type==="in"?S.fin.get(f.id+"_tax"):null, td=TAX_DEF();
   $("#taxOn").checked=isNew?false:!!taxDoc; $("#taxRate").value=taxDoc?.taxRate||td.rate||7;
@@ -3542,6 +3554,7 @@ function finForm(f,preset){
     const btn=e.target.querySelector("[type=submit]"); btn.disabled=true;
     let byName=f.byName||""; if(isNew){ try{byName=(await S.user?.me?.())?.name||""}catch(_){} }
     const now=Date.now(), base={date:v.date,amount,note:v.note.trim(),updatedAt:now,by:f.by||S.uid||"",byName};
+    const mv=!isNew&&f._to&&f._to!==finBase(f); // перенос запису в іншу базу: новий документ там, старий — видаляємо
     let ok;
     if(mode==="xfer"){
       if(v.from===v.to){toast("Виберіть різних людей");btn.disabled=false;return}
@@ -3560,6 +3573,7 @@ function finForm(f,preset){
       ok=await write(async db=>{
         if(isNew){ await db.collection("fin").add(data);
           if(payNow) await db.collection("fin").add({...base,type:"out",owner:payOwn,site:v.site||"",kind:"Зарплата",worker:v.worker,note:(v.note.trim()?v.note.trim()+" · ":"")+"виплата одразу",createdAt:now+1}) }
+        else if(mv){ await db.batchSet([["fin@"+f._to+"/"+db.newId(),data]]); await db.doc("fin/"+f.id).delete() }
         else { await db.doc("fin/"+f.id).set(data); if(pair) await db.doc("fin/"+pair.id).delete(); }
       }); if(ok&&payNow) toast(`Нараховано і виплачено ${money(amount)}`);
     } else {
@@ -3570,7 +3584,7 @@ function finForm(f,preset){
           if(f.receipt) deleteFile(f.receipt).catch(()=>{}) }catch(e){ toast("Чек не збережено: "+String(e?.message||e).slice(0,60)) } }
         else if(rcDrop&&f.receipt){ deleteFile(f.receipt).catch(()=>{}) } }
       const taxOn=mode==="in"&&$("#taxOn").checked, rate=parseFloat(String($("#taxRate").value).replace(",","."))||0;
-      splCalc(); const sp=mode==="out"&&!data.site&&spl?.on?spl:null;
+      splCalc(); const sp=mode==="out"&&!data.site&&spl?.on&&!mv?spl:null;
       if(sp&&sp.rest<0){ toast("Розкладено більше, ніж сума — поправте"); btn.disabled=false; return }
       if(sp&&sp.parts.some(x=>x.v>0)){ const grp="g"+now, my=finBase(f), nt=v.note.trim(), list=sp.parts.filter(x=>x.v>0).map(x=>({sid:x.sid,b:x.b,v:x.v}));
         if(sp.rest>0) list.push({sid:"",b:isNew?(isDuo()?"duo":"trio"):my,v:sp.rest});
@@ -3583,6 +3597,7 @@ function finForm(f,preset){
       ok=await write(async db=>{
         let id=f.id;
         if(isNew){ const r=await db.collection("fin").add(data); id=r.id }
+        else if(mv){ await db.batchSet([["fin@"+f._to+"/"+db.newId(),data]]); await db.doc("fin/"+f.id).delete() }
         else { await db.doc("fin/"+f.id).set(data); if(pair) await db.doc("fin/"+pair.id).delete(); }
         const tid=id+"_tax", had=S.fin.get(tid);
         if(taxOn&&rate>0){ const ta=Math.round(amount*rate)/100;
@@ -3593,7 +3608,7 @@ function finForm(f,preset){
       if(ok&&mode==="in"&&data.site&&$("#closeSite")?.checked){ closeSheet(); toast(`Збережено. Об'єкт «${site(data.site)?.name||""}» закрито, прибуток поділено`); setTimeout(()=>toolsLeftPrompt(data.site),400); return }
       if(ok&&taxOn&&rate>0){ closeSheet(); toast(`Збережено: прихід ${money(amount)}, податок ${money(Math.round(amount*rate)/100)}`); return }
     }
-    if(ok){closeSheet();toast("Збережено")} else btn.disabled=false;
+    if(ok){closeSheet();toast(mv?`↪️ Перенесено в «${f._to==="duo"?"Общак на двох":"На трьох"}»`:"Збережено")} else btn.disabled=false;
   });
   $("#delF")?.addEventListener("click",()=>{
     openSheet(`<h2>Видалити запис?</h2><p>${esc(fmtDay(f.date))} · ${money(f.amount)}${pair?" (обидві частини взаємозаліку)":""}</p><div class="actions"><button class="btn ghost" data-close>Ні</button><button class="btn danger" id="yesDelF">Видалити</button></div>`);
@@ -4783,7 +4798,7 @@ async function saveFile(file){
   await write(async db=>{ for(let i=0;i<n;i++) await db.doc("files/"+id+"_"+i).set({d:b64.slice(i*CHUNK,(i+1)*CHUNK)}); await db.doc("files/"+id).set({name:file.name,type:file.type||"application/octet-stream",size:file.size,chunks:n}); });
   return {id,name:file.name};
 }
-async function fileBlob(id){ const F=R("files"); const m=await S.db.doc(F+"/"+id).get(); if(!m.exists) return null; const meta=m.data(); let b64="";
+async function fileBlob(id){ let F=R("files"), m=await S.db.doc(F+"/"+id).get(); if(!m.exists&&S.duoOk){ F=F==="files"?"duo_files":"files"; m=await S.db.doc(F+"/"+id).get() } if(!m.exists) return null; const meta=m.data(); let b64="";
   for(let i=0;i<meta.chunks;i++){const c=await S.db.doc(F+"/"+id+"_"+i).get(); b64+=c.data().d}
   const bin=atob(b64),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i); return {meta,blob:new Blob([arr],{type:meta.type})} }
 async function viewFile(id){
@@ -5253,7 +5268,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v262"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v263"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
