@@ -2205,7 +2205,7 @@ function matListDoc(s){
         <div class="card" style="display:block;cursor:default">${l.map(r=>`<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:14px"><span style="flex:1">${esc(r.name)}</span><span>${r.qty} ${esc(r.unit)}</span>${st.prices?`<b style="min-width:80px;text-align:right">${r.price?money(r.sum):"—"}</b>`:""}</div>`).join("")}
           ${st.prices?`<div style="text-align:right;margin-top:6px">Разом: <b>${money(Math.round(tot))}</b></div>`:""}</div>
         ${st.prices&&S.canWrite?`<button class="btn ghost sm" id="mlEpi" style="width:100%;margin-bottom:6px">💲 ${noP?`Знайти ціни ринку (без ціни: ${noP})`:"Оновити ціни (макс. ринку)"}</button>`:""}
-        <div class="actions"><button class="btn ghost" id="mlCopy">📋 Копіювати</button><button class="btn ghost" id="mlShare">📤 Надіслати</button><button class="btn" id="mlPrint">🖨️ PDF</button></div>
+        <div class="actions"><button class="btn ghost" id="mlCopy">📋 Копіювати</button><button class="btn ghost" id="mlShare">📤 Надіслати</button><button class="btn" id="mlPrint">📄 PDF</button></div>
         <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`);
       $("#mlTo").onclick=e=>{const b=e.target.closest("button");if(b){st.to=b.dataset.v; if(st.to==="mgr"){st.onlyMiss=true;st.mk=0} draw()}};
       $("#mlP").onchange=e=>{st.prices=e.target.checked;draw()};
@@ -2216,7 +2216,7 @@ function matListDoc(s){
       $("#mlCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(txt()); toast("Скопійовано") }catch(_){ toast("Не вдалося скопіювати") } };
       $("#mlShare").onclick=async()=>{ const t=txt(); try{ if(navigator.share){ await navigator.share({text:t}); return } }catch(e){ if(e?.name==="AbortError") return } location.href="https://t.me/share/url?url=%20&text="+encodeURIComponent(t) };
       $("#mlPrint").onclick=()=>{ const l=rowsOf(), tot=l.reduce((a,r)=>a+r.sum,0);
-        printDoc(`<div class="doc"><h3>${st.to==="client"?"СПИСОК МАТЕРІАЛІВ":"ЗАЯВКА НА ЗАКУПІВЛЮ МАТЕРІАЛІВ"}<br>від ${dLong(todayISO())}</h3><p><b>Об'єкт:</b> ${esc(s.name)}</p>${st.to==="client"&&s.customer?`<p><b>Замовник:</b> ${esc(s.customer)}</p>`:""}
+        savePdf(`<div class="doc"><h3>${st.to==="client"?"СПИСОК МАТЕРІАЛІВ":"ЗАЯВКА НА ЗАКУПІВЛЮ МАТЕРІАЛІВ"}<br>від ${dLong(todayISO())}</h3><p><b>Об'єкт:</b> ${esc(s.name)}</p>${st.to==="client"&&s.customer?`<p><b>Замовник:</b> ${esc(s.customer)}</p>`:""}
           <table class="items"><tr><th>№</th><th>Найменування</th><th>Од.</th><th>К-сть</th>${st.prices?"<th>Ціна, грн</th><th>Сума, грн</th>":""}</tr>
           ${l.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td class="r">${r.qty}</td>${st.prices?`<td class="r">${r.price?r.price.toFixed(2):"—"}</td><td class="r">${r.price?r.sum.toFixed(2):"—"}</td>`:""}</tr>`).join("")}
           ${st.prices?`<tr class="tot"><td colspan="5" class="r b">Разом:</td><td class="r b box">${tot.toFixed(2)}</td></tr>`:""}</table>
@@ -4414,7 +4414,7 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       ${miss?`<div class="banner">Без ціни: ${miss} поз. — впишіть ціну або виберіть роботу з прайсу.</div>`:""}
       <div class="field"><label>Примітка в кошторисі</label><input id="kpNote" value="${esc(st.note)}"></div>
       <div class="m" style="color:var(--muted);font-size:12px;margin-top:6px">Просто отримати й переслати:</div>
-      <div class="actions" style="margin-top:4px"><button class="btn" id="kpShare">📤 Надіслати</button><button class="btn ghost" id="kpPrint">🖨️ PDF</button>${st.id&&S.canWrite?`<button class="btn ghost" id="kpAp">✅ Погоджено${st.site?"":" → в об'єкт"}</button><button class="btn danger" id="kpDel">🗑 Видалити</button>`:""}</div>
+      <div class="actions" style="margin-top:4px"><button class="btn" id="kpShare">📤 Надіслати</button><button class="btn ghost" id="kpPrint">📄 PDF</button>${st.id&&S.canWrite?`<button class="btn ghost" id="kpAp">✅ Погоджено${st.site?"":" → в об'єкт"}</button><button class="btn danger" id="kpDel">🗑 Видалити</button>`:""}</div>
       ${S.canWrite?(()=>{ const c=st.rows.filter(r=>r.on!==false&&+r.price>0&&(()=>{ const lp=rowListPrice(r); return lp==null||Math.abs(lp-(+r.price))>=0.01 })()); return c.length?`<label class="m" style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="kpTpAll" ${c.every(r=>r.toPrice)?"checked":""} style="width:20px;height:20px"> 📌 Зберегти ціни з цього кошторису в основний прайс (${c.length} поз. відрізняються або нові)</label>`:"" })():""}
       ${S.canWrite?`<button class="btn" id="kpSave" style="width:100%;margin-top:6px">💾 ${st.id?"Зберегти зміни":"Зберегти"}${st.site?" в об'єкті":""} + PDF</button>`:""}`;
     $("#kpRes").onchange=e=>{const i=e.target.dataset.i,k=e.target.dataset.k; if(e.target.id==="kpNote"){st.note=e.target.value;return}
@@ -4519,7 +4519,7 @@ ${matCatFor(text).map(m=>m.name+" | "+m.unit).join("\n")}
       }catch(e){ b.disabled=false; b.textContent="🔍 Спробувати ще раз"; toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
     $("#kpAdd").onclick=()=>{st.rows.push({on:true,name:"",qty:1,unit:"м²",price:0,p:-1,cat:"Інші роботи"});drawRows()};
     const ckGo=()=>{ const n=kpChecks().length; return !n||confirm(`У кошторисі ${n} зауважень (картка «⚠️ Перевірте»). Все одно продовжити?`) };
-    $("#kpPrint").onclick=()=>{ if(ckGo()) printDoc(kpHTML(st),"Кошторис "+st.no) };
+    $("#kpPrint").onclick=()=>{ if(ckGo()) savePdf(kpHTML(st),`Кошторис ${st.no}${st.client?" — "+st.client:""}`) };
     $("#kpShare").onclick=()=>{ if(!ckGo()) return; const c=$("#kpC")?.value; if(c) st.client=c; sharePdf(kpHTML(st),`Кошторис ${st.no}${st.client?" — "+st.client:""}`,`Комерційна пропозиція № ${st.no}${st.object?" · "+st.object:""}`) };
     $("#kpAp")?.addEventListener("click",async()=>{ const r=await kpPersist(); if(!r) return; if(r.nv) toast(`Зміни збережено новою редакцією № ${st.no}`);
       await approveOffer({id:st.id,kind:"kp",site:st.site,no:st.no,object:st.object,client:st.client,prev:st.prev||"",rows:st.rows.filter(x=>x.on!==false&&(st.withMat||!x.mat))}); if($("#kpRes")) draw() });
@@ -4622,7 +4622,7 @@ function smetaFlow(siteId){
           <button type="button" class="btn sm" id="smMAddB" style="width:100%;margin-top:6px">➕ Додати в акт</button></div>`:""}
       <div class="sum">Замовнику: <b>${money(tot)}</b> · собівартість ${money(cost)} · різниця <b class="in">${money(n2(tot-cost))}</b></div>
       <div class="m" style="color:var(--muted);font-size:12px;margin-top:6px">Просто отримати й переслати:</div>
-      <div class="actions" style="margin-top:4px"><button class="btn" id="smShare">📤 Надіслати</button><button class="btn ghost" id="smXls">⬇️ Excel</button><button class="btn ghost" id="smPrint">🖨️ PDF</button></div>
+      <div class="actions" style="margin-top:4px"><button class="btn" id="smShare">📤 Надіслати</button><button class="btn ghost" id="smXls">⬇️ Excel</button><button class="btn ghost" id="smPrint">📄 PDF</button></div>
       ${S.canWrite&&[...st.rows,...(st.withMat?st.mrows:[])].some(r=>r.toPrice)?`<button class="btn ghost" id="smPin" style="width:100%;margin-top:6px">📌 Зберегти позначені ціни в прайс (${[...st.rows,...(st.withMat?st.mrows:[])].filter(r=>r.toPrice).length})</button>`:""}
       ${S.canWrite?`<button class="btn" id="smSave" style="width:100%;margin-top:6px">💾 Зберегти в об'єкті + PDF</button><button type="button" class="btn ghost" id="smAp" style="width:100%;margin-top:6px">✅ Погоджено замовником</button>`:""}
       ${S.canWrite?`<button class="btn ghost" id="smMark" style="width:100%;margin-top:6px">✅ Позначити як виставлене (по ${fmtDay(st.to)})</button>`:""}`
@@ -4639,7 +4639,7 @@ function smetaFlow(siteId){
     document.querySelectorAll("#modal [data-mi]").forEach(el=>el.onchange=e=>{const r=st.mrows[e.target.dataset.mi],k=e.target.dataset.k; if(k==="on") r.on=e.target.checked; else if(k==="unit") r.unit=e.target.value; else r[k]=parseFloat(String(e.target.value).replace(",","."))||0; draw()}); $("#smNo").onchange=e=>st.no=e.target.value;
     document.querySelectorAll("#modal [data-i]").forEach(el=>el.onchange=e=>{const r=st.rows[e.target.dataset.i],k=e.target.dataset.k;
       if(k==="on") r.on=e.target.checked; else if(k==="name"||k==="unit") r[k]=e.target.value; else r[k]=parseFloat(String(e.target.value).replace(",","."))||0; draw()});
-    $("#smPrint")?.addEventListener("click",()=>printDoc(smetaHTML(s,st),"Акт "+st.no));
+    $("#smPrint")?.addEventListener("click",()=>savePdf(smetaHTML(s,st),"Акт "+st.no));
     $("#smShare")?.addEventListener("click",()=>sharePdf(smetaHTML(s,st),`Акт ${st.no} — ${s.name||""}`,`Акт виконаних робіт № ${st.no} · ${s.name||""}`));
     document.querySelectorAll("#modal [data-pw]").forEach(b=>b.onclick=()=>{ const r=st.rows[+b.dataset.pw]; r.toPrice=!r.toPrice; draw() });
     document.querySelectorAll("#modal [data-pm]").forEach(b=>b.onclick=()=>{ const r=st.mrows[+b.dataset.pm]; r.toPrice=!r.toPrice; draw() });
@@ -4707,14 +4707,25 @@ function printDoc(html,title){
 // 📤 Надіслати документ одразу (PDF-файлом через Viber/Telegram/пошту), без збереження й друку
 function loadPDFLib(){ if(window.html2pdf) return Promise.resolve(window.html2pdf);
   return new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"; s.onload=()=>ok(window.html2pdf); s.onerror=()=>bad(new Error("Немає інтернету для PDF")); document.head.appendChild(s) }) }
+// PDF-файл із документа. Сторінку за модальним вікном могли прокрутити — html2canvas тоді зсуває знімок
+// і частина таблиці (роботи) зникає; тому знімаємо з нульовим зсувом і на час знімка повертаємо прокрутку на початок.
+async function pdfFile(html,title){
+  const H=await loadPDFLib(); const css=`.pdfwrap{background:#fff;color:#000;width:690px;box-sizing:border-box}.pdfwrap .doc{font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#000}.pdfwrap .doc h3{text-align:center;font-size:12pt;margin:18px 0 12px}.pdfwrap .doc table{width:100%;border-collapse:collapse}.pdfwrap .doc .hdr td{vertical-align:top;padding:3px 6px}.pdfwrap .doc .hdr .lbl{width:120px;font-weight:bold}.pdfwrap .doc .items th{background:#ccc;border:1px solid #000;padding:2px 4px;font-size:9.5pt}.pdfwrap .doc .items td{border:1px solid #000;padding:2px 4px}.pdfwrap .doc .items .tot td{border:none}.pdfwrap .doc .items .tot td.box{border:1px solid #000}.pdfwrap .doc .r{text-align:right}.pdfwrap .doc .b{font-weight:bold}.pdfwrap tr{page-break-inside:avoid}`;
+  const box=document.createElement("div"); box.style.cssText="position:absolute;left:-10000px;top:0;z-index:-1"; box.innerHTML=`<style>${css}</style><div class="pdfwrap">${html}</div>`; document.body.appendChild(box);
+  const name=String(title||"документ").replace(/[\\/:*?"<>|]/g,"")+".pdf", sx=window.scrollX, sy=window.scrollY;
+  try{ window.scrollTo(0,0);
+    const blob=await H().set({margin:[12,12,12,12],filename:name,image:{type:"jpeg",quality:.88},html2canvas:{scale:2,backgroundColor:"#fff",scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4"},pagebreak:{mode:["css","legacy"]}}).from(box.querySelector(".pdfwrap")).outputPdf("blob");
+    return new File([blob],name,{type:"application/pdf"}) }
+  finally{ box.remove(); window.scrollTo(sx,sy) } }
+function pdfDownload(file){ const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove() },4000) }
 async function sharePdf(html,title,text){ toast("⏳ Готую PDF…");
-  try{ const H=await loadPDFLib(); const css=`.pdfwrap{background:#fff;color:#000;width:690px;box-sizing:border-box}.pdfwrap .doc{font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#000}.pdfwrap .doc h3{text-align:center;font-size:12pt;margin:18px 0 12px}.pdfwrap .doc table{width:100%;border-collapse:collapse}.pdfwrap .doc .hdr td{vertical-align:top;padding:3px 6px}.pdfwrap .doc .hdr .lbl{width:120px;font-weight:bold}.pdfwrap .doc .items th{background:#ccc;border:1px solid #000;padding:2px 4px;font-size:9.5pt}.pdfwrap .doc .items td{border:1px solid #000;padding:2px 4px}.pdfwrap .doc .items .tot td{border:none}.pdfwrap .doc .items .tot td.box{border:1px solid #000}.pdfwrap .doc .r{text-align:right}.pdfwrap .doc .b{font-weight:bold}.pdfwrap tr{page-break-inside:avoid}`;
-    const box=document.createElement("div"); box.style.cssText="position:fixed;left:-10000px;top:0;z-index:-1"; box.innerHTML=`<style>${css}</style><div class="pdfwrap">${html}</div>`; document.body.appendChild(box);
-    const name=String(title||"документ").replace(/[\\/:*?"<>|]/g,"")+".pdf";
-    const blob=await H().set({margin:[12,12,12,12],filename:name,image:{type:"jpeg",quality:.88},html2canvas:{scale:2,backgroundColor:"#fff"},jsPDF:{unit:"mm",format:"a4"},pagebreak:{mode:["css","legacy"]}}).from(box.querySelector(".pdfwrap")).outputPdf("blob");
-    box.remove(); const file=new File([blob],name,{type:"application/pdf"});
-    try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file],title:name,text:text||""}); return } }catch(e){ if(e?.name==="AbortError") return }
-    const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove() },4000); toast("PDF завантажено — надішліть з «Завантажень»") }
+  try{ const file=await pdfFile(html,title);
+    try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file],title:file.name,text:text||""}); return } }catch(e){ if(e?.name==="AbortError") return }
+    pdfDownload(file); toast("PDF завантажено — надішліть з «Завантажень»") }
+  catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
+// «📄 PDF»: готовий файл у «Завантаження» (друк через window.print працює не на всіх пристроях — напр., екран авто)
+async function savePdf(html,title){ toast("⏳ Готую PDF…");
+  try{ const file=await pdfFile(html,title); pdfDownload(file); toast("📄 PDF збережено в «Завантаження»") }
   catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
 
 // ---------- Імпорт кошторису з Excel/CSV ----------
@@ -5268,7 +5279,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v263"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v264"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -5640,7 +5651,7 @@ function approvedHTML(s){ const ap=s.approved; if(!ap) return `<div class="empty
     ${mode==="client"&&S.canWrite?`<button class="btn" id="apBill" style="width:100%;margin:6px 0">📑 Виставити замовнику — акт і видаткова</button>`:""}
     ${mode==="client"?billsHTML(s):""}
     <div class="m" style="color:var(--muted);font-size:12px;margin:4px 0 6px">Галочки ставляться самі, коли звіти робіт закривають обсяг; можна ставити й вручну. На гроші й зарплати не впливають.</div>
-    <div class="actions" style="margin-top:0"><button class="btn ghost sm" id="apPrint">🖨️ PDF ${mode==="crew"?"для людей":"для замовника"}</button>${S.canWrite?`<button class="btn ghost sm" id="apUn" style="color:#ef4444">✖ Зняти погодження</button>`:""}</div>` }
+    <div class="actions" style="margin-top:0"><button class="btn ghost sm" id="apPrint">📄 PDF ${mode==="crew"?"для людей":"для замовника"}</button>${S.canWrite?`<button class="btn ghost sm" id="apUn" style="color:#ef4444">✖ Зняти погодження</button>`:""}</div>` }
 function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{ box.innerHTML=approvedHTML(s); bindApproved(s) };
   box.querySelector("#apUn")?.addEventListener("click",async()=>{ const u=unapproveUpd(s); if(!confirm(`Зняти погоджений кошторис № ${s.approved?.no||""} з об'єкта?${u.contract===0?`\nСума договору ${money(s.contract)} теж обнулиться.`:""}\n\nСама смета залишиться в «📁 Документи».`)) return;
     if(await write(db=>db.doc("sites/"+s.id).update(u))){ Object.assign(s,u); re(); toast("Погодження знято") } });
@@ -5651,7 +5662,7 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
   box.querySelectorAll("[data-apd]").forEach(c=>c.onchange=async()=>{ const d=new Set(s.approvedDone||[]), i=+c.dataset.apd; c.checked?d.add(i):d.delete(i); s.approvedDone=[...d]; re(); if(S.canWrite) write(db=>db.doc("sites/"+s.id).update({approvedDone:s.approvedDone})).catch(()=>{}) });
   $("#apPrint")?.addEventListener("click",()=>{ const crew=(S.apMode||"client")==="crew", pct=(()=>{ try{ const v=parseFloat(localStorage.getItem("wrPct")); return isFinite(v)?v:40 }catch(_){ return 40 } })();
     const ap=s.approved, l=ap.items.filter(r=>!crew||!r.mat), pr=r=>crew?Math.ceil(r.price*(1-pct/100)/10-1e-9)*10:r.price, tot=l.reduce((a,r)=>a+r.qty*pr(r),0);
-    printDoc(`<div class="doc"><h3>${crew?"СМЕТА РОБІТ ДЛЯ ВИКОНАВЦІВ":"СМЕТА"} (погоджена № ${esc(ap.no)})</h3><p><b>Об'єкт:</b> ${esc(s.name)}</p>
+    savePdf(`<div class="doc"><h3>${crew?"СМЕТА РОБІТ ДЛЯ ВИКОНАВЦІВ":"СМЕТА"} (погоджена № ${esc(ap.no)})</h3><p><b>Об'єкт:</b> ${esc(s.name)}</p>
       <table class="items"><tr><th>№</th><th>Найменування</th><th>Од.</th><th>К-сть</th><th>Ціна, грн</th><th>Сума, грн</th></tr>${l.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td class="r">${+r.qty}</td><td class="r">${pr(r).toFixed(2)}</td><td class="r">${(r.qty*pr(r)).toFixed(2)}</td></tr>`).join("")}
       <tr class="tot"><td colspan="5" class="r b">Разом:</td><td class="r b box">${tot.toFixed(2)}</td></tr></table></div>`,(crew?"Для людей ":"Кошторис ")+s.name) });
 }
@@ -5923,9 +5934,9 @@ function smetaSavedView(o){ const s=site(o.site)||{name:o.object,customer:o.clie
   openSheet(`<h2>📋 Акт № ${esc(o.no)}</h2><div class="m" style="color:var(--muted);margin-bottom:8px">${esc(s.name||"")} · ${fmtDay(o.from)} – ${fmtDay(o.to)} · ${o.withMat?"роботи + матеріали":"тільки роботи"}</div>
     <div class="card" style="display:block;cursor:default">${[...st.rows,...st.mrows].map(r=>`<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:14px"><span style="flex:1">${esc(r.name)}</span><span>${+r.qty} ${esc(r.unit)}</span><b style="min-width:80px;text-align:right">${money(Math.round(r.qty*r.price))}</b></div>`).join("")}
       <div style="text-align:right;margin-top:6px">Разом: <b>${money(o.total)}</b></div></div>
-    <div class="actions"><button class="btn ghost" id="svPrint">🖨️ PDF</button>${S.canWrite?`<button class="btn" id="svAp">✅ Погоджено замовником</button><button class="btn danger" id="svDel">Видалити</button>`:""}</div>
+    <div class="actions"><button class="btn ghost" id="svPrint">📄 PDF</button>${S.canWrite?`<button class="btn" id="svAp">✅ Погоджено замовником</button><button class="btn danger" id="svDel">Видалити</button>`:""}</div>
     <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`);
-  $("#svPrint").onclick=()=>printDoc(smetaHTML(s,st),"Акт "+o.no);
+  $("#svPrint").onclick=()=>savePdf(smetaHTML(s,st),"Акт "+o.no);
   $("#svAp")?.addEventListener("click",()=>approveOffer(o));
   $("#svDel")?.addEventListener("click",async()=>{ if(!confirm("Видалити акт № "+o.no+"?")) return; if(await write(db=>db.doc(R("offers")+"/"+o.id).delete())){ unapproveOffer(o.id); toast("Видалено"); sheetBack() } });
 }
