@@ -5407,7 +5407,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v268"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v269"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -5472,11 +5472,11 @@ function tasksHTML(){ const td=dISO(), tm=dISO(new Date(Date.now()+864e5)), me=m
   const all=tasksNow(), cut=Date.now()-36e5*12;
   const l=all.filter(t=>t.date<=td&&(!t.done||(t.date===td||(+t.doneAt||0)>cut))).sort((a,b)=>(a.done-b.done)||(taskLate(b)-taskLate(a))||String(a.to||a.from||"99").localeCompare(String(b.to||b.from||"99"))||(+a.createdAt||0)-(+b.createdAt||0));
   const lTm=all.filter(t=>t.date===tm).sort((a,b)=>(a.done-b.done)||String(a.to||a.from||"99").localeCompare(String(b.to||b.from||"99"))), nOpen=l.filter(t=>!t.done).length;
-  const row=t=>{ const p=person(t.who), late=taskLate(t), tt=taskTime(t);
+  const row=t=>{ const p=person(t.who), late=taskLate(t), tt=taskTime(t), it=tkItems(t), L=it.length>1, nd=it.filter(x=>x.done).length;
     return `<div class="card" data-task="${t.id}" style="gap:10px;${t.done?"opacity:.55;":""}${late?"border-color:#ef4444;":""}">
       <input type="checkbox" data-tdone="${t.id}" ${t.done?"checked":""} style="width:24px;height:24px;flex:none" ${S.canWrite?"":"disabled"}>
-      <div class="main"><div class="t" style="${t.done?"text-decoration:line-through":""}">${t.priv?"🔒 ":""}${esc(t.title)}</div>
-        <div class="m">${tt?`<span style="color:${late?"#ef4444":"var(--accent)"}">${late?"⏰ ":"🕒 "}${tt}</span>`:""}${t.date<td&&!t.done?` <span style="color:#ef4444">· з ${fmtDay(t.date)}</span>`:""}${site(t.site)?` · 🏗️ ${esc(site(t.site).name)}`:""}${t.done&&t.doneByName?` · ✅ ${esc(uaName(t.doneByName))}`:""}</div>${t.tools?`<div class="m" style="font-size:12.5px">🧰 ${esc(t.tools.replace(/\n+/g,", "))}${t.moved?" · 🚚 переїхав ✓":""}</div>`:""}${t.mats?`<div class="m" style="font-size:12.5px">🧱 ${esc(t.mats.replace(/\n+/g,", "))}${t.done?" · привезено ✓":""}</div>`:""}${t.done&&t.tools&&!t.moved&&S.canWrite&&!isDuo()?`<button class="btn ghost sm" data-tmove="${t.id}" style="margin-top:4px">🚚 Записати переїзд інструменту</button>`:""}${!t.done&&t.tools&&!t.moved&&site(t.site)&&S.canWrite&&!isDuo()?(t.picked?`<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><span class="m">🚐 у машині: ${esc(person(t.pickedBy)?.name||"")}</span><button class="btn sm" data-tunl="${t.id}">⬇️ Вивантажив на об'єкті</button></div>`:`<button class="btn ghost sm" data-tpick="${t.id}" style="margin-top:4px">🚐 Взяти в машину</button>`):""}</div>
+      <div class="main"><div class="t" style="${t.done?"text-decoration:line-through":""}">${t.priv?"🔒 ":""}${esc(L?it.head:t.title)}${L?` <span class="m" style="font-weight:600;color:${nd===it.length?"var(--accent)":"var(--muted)"}">${nd}/${it.length}</span>`:""}</div>
+        <div class="m">${tt?`<span style="color:${late?"#ef4444":"var(--accent)"}">${late?"⏰ ":"🕒 "}${tt}</span>`:""}${t.date<td&&!t.done?` <span style="color:#ef4444">· з ${fmtDay(t.date)}</span>`:""}${site(t.site)?` · 🏗️ ${esc(site(t.site).name)}`:""}${t.done&&t.doneByName?` · ✅ ${esc(uaName(t.doneByName))}`:""}</div>${L?`<div style="margin-top:4px">${it.map((x,i)=>`<label data-tki="${t.id}" data-i="${i}" style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:13.5px;cursor:pointer;border-top:1px solid var(--line,#2a2f38)"><input type="checkbox" ${x.done?"checked":""} ${S.canWrite?"":"disabled"} style="width:20px;height:20px;flex:none;margin:0"><span style="${x.done?"text-decoration:line-through;opacity:.55":""}">${x.k==="tool"?"🧰 ":x.k==="mat"?"🧱 ":""}${esc(x.s)}</span></label>`).join("")}${t.moved?`<div class="m" style="font-size:12.5px">🚚 інструмент переїхав ✓</div>`:""}</div>`:""}${t.tools&&!L?`<div class="m" style="font-size:12.5px">🧰 ${esc(t.tools.replace(/\n+/g,", "))}${t.moved?" · 🚚 переїхав ✓":""}</div>`:""}${t.mats&&!L?`<div class="m" style="font-size:12.5px">🧱 ${esc(t.mats.replace(/\n+/g,", "))}${t.done?" · привезено ✓":""}</div>`:""}${t.done&&t.tools&&!t.moved&&S.canWrite&&!isDuo()?`<button class="btn ghost sm" data-tmove="${t.id}" style="margin-top:4px">🚚 Записати переїзд інструменту</button>`:""}${!t.done&&t.tools&&!t.moved&&site(t.site)&&S.canWrite&&!isDuo()?(t.picked?`<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><span class="m">🚐 у машині: ${esc(person(t.pickedBy)?.name||"")}</span><button class="btn sm" data-tunl="${t.id}">⬇️ Вивантажив на об'єкті</button></div>`:`<button class="btn ghost sm" data-tpick="${t.id}" style="margin-top:4px">🚐 Взяти в машину</button>`):""}</div>
       ${p?`<span style="font-size:12.5px;padding:2px 8px;border-radius:10px;border:1px solid var(--line,#2a2f38);white-space:nowrap">${t.who===me?"✋ я":"👤 "+esc(uaName(p.name)||p.name)}</span>`:(!t.done&&S.canWrite&&me?`<button class="btn ghost" data-ttake="${t.id}" style="padding:4px 8px;font-size:12.5px;white-space:nowrap">✋ Візьму</button>`:"")}
     </div>` };
   return `<div class="section-t" style="display:flex;align-items:center">✅ Справи на сьогодні<span class="count">${nOpen||""}</span>${S.canWrite?`<button class="btn ghost" id="tkAdd" style="margin-left:auto;padding:4px 10px">＋ Справа</button>`:""}</div>
@@ -5484,11 +5484,9 @@ function tasksHTML(){ const td=dISO(), tm=dISO(new Date(Date.now()+864e5)), me=m
     ${lTm.length?`<div class="m" style="padding:6px 2px 2px;font-weight:600">📅 Завтра</div>`+lTm.map(row).join(""):""}</div>` }
 function tasksBind(){ const v=$("#view");
   $("#tkAdd")?.addEventListener("click",()=>taskForm());
-  v.querySelectorAll("[data-task]").forEach(c=>c.onclick=e=>{ if(e.target.closest("[data-tdone],[data-ttake],[data-tpick],[data-tunl],[data-tmove]")) return; taskForm(tasksNow().find(t=>t.id===c.dataset.task)) });
-  v.querySelectorAll("[data-tdone]").forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const d=b.checked, t=tasksNow().find(x=>x.id===b.dataset.tdone);
-    const ok=await write(db=>db.collection(R("tasks")).doc(b.dataset.tdone).update(d?{done:true,doneAt:Date.now(),doneBy:S.uid||"",doneByName:S.meName||""}:{done:false,doneAt:null,doneBy:null,doneByName:null}));
-    if(ok&&t?.mats&&t.site){ const st=S.sites.get(t.site); if(st?.needs?.some(n=>n.tid===t.id&&n.kind==="material")){ const l=st.needs.map(({_here,...n})=>n.tid===t.id&&n.kind==="material"?(d?{...n,done:true,got:+n.qty||1}:{...n,done:false,got:0}):n); write(db=>db.doc("sites/"+st.id).update({needs:l})).then(o=>{ if(o) st.needs=l }) } }
-    if(ok&&d&&t?.tools&&!t.moved&&t.site) taskMove(t) });
+  v.querySelectorAll("[data-task]").forEach(c=>c.onclick=e=>{ if(e.target.closest("[data-tdone],[data-ttake],[data-tpick],[data-tunl],[data-tmove],[data-tki]")) return; taskForm(tasksNow().find(t=>t.id===c.dataset.task)) });
+  v.querySelectorAll("[data-tdone]").forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const t=tasksNow().find(x=>x.id===b.dataset.tdone); if(t) tkSetDone(t,b.checked) });
+  v.querySelectorAll("[data-tki]").forEach(l=>l.onclick=e=>{ e.stopPropagation(); if(e.target.tagName!=="INPUT") return; const t=tasksNow().find(x=>x.id===l.dataset.tki); if(t&&S.canWrite) tkItemToggle(t,+l.dataset.i,e.target.checked) });
   v.querySelectorAll("[data-tpick],[data-tunl]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const t=tasksNow().find(x=>x.id===(b.dataset.tpick||b.dataset.tunl)); if(t) (b.dataset.tpick?tkPick:tkUnload)(t) });
   v.querySelectorAll("[data-tmove]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const t=tasksNow().find(x=>x.id===b.dataset.tmove); if(t) taskMove(t) });
   v.querySelectorAll("[data-ttake]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); write(db=>db.collection(R("tasks")).doc(b.dataset.ttake).update({who:meId(),updatedAt:Date.now()})).then(ok=>ok&&toast("✋ Справа ваша")) });
@@ -5496,15 +5494,40 @@ function tasksBind(){ const v=$("#view");
 // 🚚 справа «привезти інструмент» виконана → переміщення на об'єкт (звичне вікно перевірки: що саме, скільки, звідки)
 // 🧰 справа з інструментом ↔ «📝 Потрібно» об'єкта: позиції з міткою tid (одна справа — свої рядки)
 const tkToolLines=txt=>String(txt||"").split(/\n|,|;/).map(x=>x.trim()).filter(Boolean).map(line=>{ const m=line.match(/^(.*?)[\s,—–-]*(?:[xх×]\s*)?(\d+)\s*(?:шт\.?|штук[и]?)?\s*$/i); return m&&m[1].trim()?{name:m[1].trim(),qty:+m[2]}:{name:line,qty:1} });
-const tkMatLines=txt=>String(txt||"").split(/\n|;/).map(x=>x.trim()).filter(Boolean).map(line=>{ const m=line.match(/^(.*?)[\s,—–-]+(\d+(?:[.,]\d+)?)\s*([a-zа-яіїєґ²³.]*)\s*$/i);
+const tkMatSplit=txt=>String(txt||"").split(/\n|;|,\s+(?=[^\d\s])/).map(x=>x.trim()).filter(Boolean);
+const tkMatLines=txt=>tkMatSplit(txt).map(x=>x.trim()).filter(Boolean).map(line=>{ const m=line.match(/^(.*?)[\s,—–-]+(\d+(?:[.,]\d+)?)\s*([a-zа-яіїєґ²³.]*)\s*$/i);
   if(!m||!m[1].trim()) return {name:line,qty:1,unit:"шт",kind:"material"}; const u=(m[3]||"шт").replace(/\.$/,"").toLowerCase(); return {name:m[1].trim(),qty:+m[2].replace(",","."),unit:/^міш/.test(u)?"мішок":/^шт|^штук/.test(u)||!u?"шт":u,qtySet:true,kind:"material"} });
+// ☑️ справа-список: кожен рядок «що зробити» (коли їх кілька), кожен інструмент і матеріал — окрема галочка
+const tkKey=(k,x)=>k+":"+normW(x);
+function tkItems(t){ const tl=String(t.title||"").split(/\n/).map(x=>x.trim()).filter(Boolean), out=[]; let head=tl.join(" "), dl=[];
+  if(tl.length>1){ if(/:$/.test(tl[0])){ head=tl[0].slice(0,-1).trim(); dl=tl.slice(1) } else { head="📋 Список справ"; dl=tl } } else head=head.replace(/^(Привезти[^:]*?):\s[\s\S]*$/,"$1");
+  dl.forEach(x=>out.push({k:"do",s:x}));
+  String(t.tools||"").split(/\n|,|;/).map(x=>x.trim()).filter(Boolean).forEach(x=>out.push({k:"tool",s:x}));
+  tkMatSplit(t.mats).forEach(x=>out.push({k:"mat",s:x}));
+  const ck=new Set(t.ck||[]); out.forEach(x=>{ x.key=tkKey(x.k,x.s); x.done=!!t.done||ck.has(x.key) }); out.head=head; return out }
+// галочки ↔ «📝 Потрібно» об'єкта: all=true/false — усі рядки справи (як раніше); інакше — лише рядки з назвою пункту
+function tkNeedsMark(t,it,ck,all){ const st=S.sites.get(t.site); if(!st?.needs?.some(n=>n.tid===t.id)) return;
+  const nm=y=>(y.k==="mat"?"m:":"t:")+normW((y.k==="mat"?tkMatLines(y.s):tkToolLines(y.s))[0]?.name||y.s), has=new Set(it.filter(y=>y.k!=="do").map(nm)), dn=new Set(it.filter(y=>y.k!=="do"&&ck.has(y.key)).map(nm));
+  const l=st.needs.map(({_here,...n})=>{ if(n.tid!==t.id||(n.kind!=="material"&&t.moved)) return n; const k=(n.kind==="material"?"m:":"t:")+normW(n.name);
+    const d=all!==undefined?all:has.has(k)?dn.has(k):!!n.done; return d===!!n.done?n:d?{...n,done:true,got:+n.qty||1}:{...n,done:false,got:0} });
+  if(JSON.stringify(l)!==JSON.stringify(st.needs.map(({_here,...n})=>n))) write(db=>db.doc("sites/"+st.id).update({needs:l})).then(o=>{ if(o) st.needs=l }) }
+async function tkSetDone(t,d){ const it=tkItems({...t,done:false,ck:[]});
+  const ok=await write(db=>db.collection(R("tasks")).doc(t.id).update(d?{done:true,doneAt:Date.now(),doneBy:S.uid||"",doneByName:S.meName||"",ck:it.map(x=>x.key)}:{done:false,doneAt:null,doneBy:null,doneByName:null,ck:[]}));
+  if(ok&&t.site&&(t.mats||t.tools)) tkNeedsMark(t,it,new Set(),!!d);
+  if(ok&&d&&t.tools&&!t.moved&&t.site) taskMove(t); return ok }
+async function tkItemToggle(t,i,on){ const it=tkItems(t), x=it[i]; if(!x) return;
+  const ck=new Set(it.filter(y=>y.done).map(y=>y.key)); on?ck.add(x.key):ck.delete(x.key);
+  if(it.every(y=>ck.has(y.key))){ if(!t.done&&await tkSetDone(t,true)) toast("✅ Усі пункти виконано — справу закрито"); return }
+  const ok=await write(db=>db.collection(R("tasks")).doc(t.id).update({ck:[...ck],updatedAt:Date.now(),...(t.done?{done:false,doneAt:null,doneBy:null,doneByName:null}:{})}));
+  if(ok&&x.k!=="do"&&t.site) tkNeedsMark(t,it,ck) }
 const tkMine=t=>!t.priv||t.priv===S.uid; // особиста справа — бачить лише той, хто її створив
 async function taskNeedsSync(tid,d,oldSite){ const ids=[...new Set([oldSite,d?.site].filter(Boolean))]; if(!ids.length) return;
   await write(async db=>{ for(const sid of ids){ const st=S.sites.get(sid); if(!st) continue; let l=(st.needs||[]).map(({_here,...x})=>({...x}));
     const keep=l.filter(n=>n.tid===tid&&n.done), kT=keep.some(n=>n.kind!=="material"), kM=keep.some(n=>n.kind==="material"); l=l.filter(n=>n.tid!==tid||n.done);
     const ex={tid,req:1,...(d?.who?{who:d.who}:{}),note:"зі справи"};
-    if(d&&d.site===sid&&d.tools&&!d.moved&&!kT) l.push(...tkToolLines(d.tools).map(x=>({...x,kind:"tool",...ex})));
-    if(d&&d.site===sid&&d.mats&&!kM) l.push(...tkMatLines(d.mats).map(x=>({...x,...ex,...(d.done?{done:true,got:x.qty}:{})})));
+    const kept=(x,m)=>keep.some(n=>(n.kind==="material")===m&&normW(n.name)===normW(x.name));
+    if(d&&d.site===sid&&d.tools&&!d.moved&&!(kT&&d.done)) l.push(...tkToolLines(d.tools).filter(x=>!kept(x,false)).map(x=>({...x,kind:"tool",...ex})));
+    if(d&&d.site===sid&&d.mats&&!(kM&&d.done)) l.push(...tkMatLines(d.mats).filter(x=>!kept(x,true)).map(x=>({...x,...ex,...(d.done?{done:true,got:x.qty}:{})})));
     if(JSON.stringify(l)!==JSON.stringify((st.needs||[]).map(({_here,...x})=>x))){ await db.doc("sites/"+sid).update({needs:l}); st.needs=l } } }) }
 // справи з інструментом, створені до зв'язку з «Потрібно», — доносимо один раз
 function taskNeedsFix(){ if(S.canWrite===false||!S.sites?.size) return; S._tnf=S._tnf||{};
@@ -5530,19 +5553,31 @@ function taskForm(t){ t=t||{}; const isNew=!t.id, td=dISO(), tm=dISO(new Date(Da
   const sites=[...S.sites.values()].filter(x=>x.active!==false||x.id===t.site).sort(byName);
   const chip=(d,l)=>`<button type="button" class="btn ghost" data-tkd="${d}" style="padding:5px 10px;${date===d?"border-color:var(--accent);color:var(--accent)":""}">${l}</button>`;
   openSheet(`<h2>${isNew?"＋ Нова справа":"✏️ Справа"}</h2>
-    <div class="field"><label>Що зробити <span class="m">(можна не писати, якщо нижче вказано, що привезти)</span></label><textarea id="tkT" rows="2" placeholder="Напр.: забрати плитку з Епіцентру">${esc(t.title||"")}</textarea></div>
+    <div class="field"><label>Що зробити <span class="m">(можна не писати, якщо нижче вказано, що привезти)</span></label><textarea id="tkT" rows="2" placeholder="Напр.: забрати плитку з Епіцентру">${esc(t.title||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Кілька справ — кожна з нового рядка: у справі будуть окремі галочки.</div><div data-tksp="tkT"></div></div>
     <div class="field"><label>Коли</label><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${chip(td,"Сьогодні")}${chip(tm,"Завтра")}<input type="date" id="tkD" value="${date}" style="flex:1;min-width:130px"></div></div>
     <div class="field"><label>Час</label><select id="tkM"><option value="none" ${mode==="none"?"selected":""}>— без часу</option><option value="till" ${mode==="till"?"selected":""}>до певної години</option><option value="range" ${mode==="range"?"selected":""}>з … до …</option><option value="from" ${mode==="from"?"selected":""}>з певної години</option></select></div>
     <div class="row" id="tkTimes"><div class="field" id="tkFw"><label>з</label><input type="time" id="tkF" value="${t.from||"09:00"}"></div><div class="field" id="tkTw"><label>до</label><input type="time" id="tkTo" value="${t.to||"12:00"}"></div></div>
     <div class="field"><label>Хто виконує</label><div style="display:flex;gap:6px">${me?`<button type="button" class="btn ghost" id="tkMe" style="white-space:nowrap">✋ Я</button>`:""}<select id="tkW" style="flex:1"><option value="">— не призначено</option><optgroup label="👤 Власники">${own.map(opt).join("")}</optgroup>${wk.length?`<optgroup label="🔧 Виконавці">${wk.map(opt).join("")}</optgroup>`:""}</select></div></div>
-${`    <div class="field"><label>🧰 Привезти інструмент (необов'язково)</label><textarea id="tkTl" rows="2" placeholder="напр.: бадья&#10;міксер 2">${esc(t.tools||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Коли справу позначите виконаною — інструмент переїде на вибраний об'єкт.</div></div>
-    <div class="field"><label>🧱 Привезти матеріали (необов'язково)</label><textarea id="tkMt" rows="2" placeholder="напр.: стяжка 30 мішків&#10;маяки 8 шт">${esc(t.mats||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Кожен матеріал — з нового рядка. Потрапить у «📝 Потрібно» об'єкта; галочка «виконано» = привезено.</div></div>`}
+${`    <div class="field"><label>🧰 Привезти інструмент (необов'язково)</label><textarea id="tkTl" rows="2" placeholder="напр.: бадья&#10;міксер 2">${esc(t.tools||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Кожен інструмент — окрема галочка. Коли все привезено — інструмент переїде на вибраний об'єкт.</div><div data-tksp="tkTl"></div></div>
+    <div class="field"><label>🧱 Привезти матеріали (необов'язково)</label><textarea id="tkMt" rows="2" placeholder="напр.: стяжка 30 мішків&#10;маяки 8 шт">${esc(t.mats||"")}</textarea><div class="m" style="font-size:12px;margin-top:3px">Кожен матеріал — окрема галочка (з нового рядка або через кому). Потрапить у «📝 Потрібно» об'єкта; галочка = привезено.</div><div data-tksp="tkMt"></div></div>`}
     ${S.uid&&(isNew||!t.priv||t.priv===S.uid)?`<label class="m" style="display:flex;gap:8px;align-items:center;margin:2px 0 10px;cursor:pointer"><input type="checkbox" id="tkPv" ${t.priv?"checked":""} style="width:22px;height:22px;flex:none"> 🔒 Лише для мене — інші власники цю справу не бачать</label>`:""}
     <div class="field"><label>Об'єкт <span id="tkSreq">(необов'язково)</span></label><select id="tkS" data-sites="1"><option value="">—</option>${sites.map(x=>`<option value="${x.id}" ${t.site===x.id?"selected":""}>${x.type==="warehouse"?"🏬":"🏗️"} ${esc(x.name)}</option>`).join("")}</select></div>
     ${!isNew&&t.byName?`<div class="m" style="color:var(--muted);margin:4px 0">Записав: ${esc(uaName(t.byName))}${t.done&&t.doneAt?` · виконано ${fmtDate(t.doneAt)}`:""}</div>`:""}
     <div class="actions">${!isNew&&S.canWrite?`<button class="btn ghost" id="tkDel" style="color:#ef4444">🗑</button>`:""}<button class="btn ghost" data-close>Скасувати</button>${S.canWrite?`<button class="btn" id="tkOk">${isNew?"Додати":"Зберегти"}</button>`:""}</div>`);
   const sync=()=>{ const m=$("#tkM").value; $("#tkTimes").style.display=m==="none"?"none":""; $("#tkFw").style.display=m==="range"||m==="from"?"":"none"; $("#tkTw").style.display=m==="range"||m==="till"?"":"none" };
   $("#tkM").onchange=sync; sync();
+  // ✂️ надиктували одним рядком — розбити на пункти (кома / «і» — самі; без розділових знаків — ШІ)
+  $("#modal").querySelectorAll("[data-tksp]").forEach(box=>{ const ta=$("#"+box.dataset.tksp); if(!ta) return;
+    const parts=v=>v.split(/\s*(?:[,;]\s+|,(?=\D)|;|\s+(?:і|й|та|ще)\s+)\s*/i).map(x=>x.trim()).filter(Boolean);
+    const upd=()=>{ const v=ta.value.trim(), one=v&&!v.includes("\n"), n=one?parts(v).length:0, w=one?v.split(/\s+/).length:0;
+      box.innerHTML=one&&(n>1||(w>=(box.dataset.tksp==="tkT"?6:3)&&window.__fbAI))?`<button type="button" class="chip" style="margin-top:6px;font:inherit;font-size:12.5px">✂️ Розбити на пункти${n>1?` (${n})`:""}</button>`:"" };
+    ta.addEventListener("input",upd); ta.addEventListener("change",upd); upd();
+    box.addEventListener("click",async e=>{ const b=e.target.closest("button"); if(!b) return; const v=ta.value.trim(); let l=parts(v);
+      if(l.length<2&&window.__fbAI){ b.disabled=true; b.textContent="⏳ Розбиваю…";
+        try{ const r=await window.__fbAI([],`Це надиктований одним рядком перелік (${box.dataset.tksp==="tkT"?"справ":box.dataset.tksp==="tkTl"?"інструментів":"матеріалів"}), без розділових знаків: «${v}». Розбий на окремі пункти, як їх мав на увазі автор; кількість лиши біля свого пункту (напр. «міксер 2», «стяжка 30 мішків»). Нічого не додавай і не перекладай. Відповідь — лише JSON {"items":["…"]}.`);
+          const j=JSON.parse(String(r?.text||r).replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/,"$1")); l=(j.items||[]).map(x=>String(x).trim()).filter(Boolean) }catch(_){ l=[] } }
+      if(l.length<2){ toast("Не вийшло розбити — поставте кожен пункт з нового рядка"); upd(); return }
+      ta.value=l.join("\n"); ta.rows=Math.min(8,l.length+1); ta.dispatchEvent(new Event("input",{bubbles:true})); toast(`✂️ ${l.length} ${l.length%10>=2&&l.length%10<=4&&(l.length%100<12||l.length%100>14)?"пункти":"пунктів"} — кожен буде окремою галочкою`) }) });
   $("#modal").querySelectorAll("[data-tkd]").forEach(b=>b.onclick=()=>{ $("#tkD").value=b.dataset.tkd; $("#modal").querySelectorAll("[data-tkd]").forEach(x=>{ const on=x===b; x.style.borderColor=on?"var(--accent)":""; x.style.color=on?"var(--accent)":"" }) });
   $("#tkMe")?.addEventListener("click",()=>{ $("#tkW").value=me; toast("✋ Виконавець — ви") });
   const pvSync=()=>{ const on=!!$("#tkPv")?.checked; if(on&&me) $("#tkW").value=me; $("#tkW").disabled=on; if($("#tkMe")) $("#tkMe").disabled=on }; $("#tkPv")?.addEventListener("change",pvSync); pvSync();
