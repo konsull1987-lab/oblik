@@ -4197,7 +4197,7 @@ function parseRoom(t){ const s=" "+String(t||"").toLowerCase().replace(/,(\d)/g,
   if((m=s.match(new RegExp("(?:вікн|вікон)\\S*(?:\\s*"+num+by+num+")?")))){ o.wn=cnt("(?:вікн|вікон)"); if(m[1]){ o.ww=+m[1]; o.wh=+m[2] } }
   if((m=s.match(new RegExp("двер\\S*(?:\\s*"+num+by+num+")?")))){ o.dn=cnt("двер"); if(m[1]){ o.dw=+m[1]; o.dh=+m[2] } }
   return o }
-function roomForm(rm,cb,onDel){ rm={h:(()=>{ try{ return +localStorage.getItem("roomH")||2.7 }catch(_){ return 2.7 } })(),wn:0,dn:1,...rm};
+function roomForm(rm,cb,onDel,opt){ rm={h:(()=>{ try{ return +localStorage.getItem("roomH")||2.7 }catch(_){ return 2.7 } })(),wn:0,dn:1,...rm};
   const f=(k,l,ph)=>`<div class="field"><label>${l}</label><input name="${k}" inputmode="decimal" value="${rm[k]??""}" placeholder="${ph||""}"></div>`;
   const ov=document.createElement("div"); ov.className="overlay"; ov.style.zIndex="1100"; const Q=q=>ov.querySelector(q), close=()=>ov.remove();
   ov.innerHTML=`<div class="sheet" style="max-height:92vh;overflow:auto"><h2>🏠 ${rm.id?"Приміщення":"Нове приміщення"}</h2>
@@ -4210,7 +4210,8 @@ function roomForm(rm,cb,onDel){ rm={h:(()=>{ try{ return +localStorage.getItem("
     <div class="m" id="rmSum" style="margin-bottom:8px"></div>
     <div class="actions">${onDel?`<button type="button" class="btn danger" id="rmDel">🗑</button>`:""}<button type="button" class="btn ghost" id="rmX">Скасувати</button><button class="btn" type="submit">Зберегти</button></div></form></div>`;
   document.body.appendChild(ov); ov.addEventListener("click",e=>{ if(e.target===ov) close() }); Q("#rmX").onclick=close;
-  const F=Q("#rmF"), read=()=>{ const v=Object.fromEntries(new FormData(F)), o={...rm,name:String(v.name||"").trim()||"Приміщення"}; for(const k of ["l","w","h","wn","ww","wh","dn","dw","dh","area","perim"]){ const x=parseFloat(String(v[k]||"").replace(",",".")); if(x>0) o[k]=x; else delete o[k] } return o };
+  if(opt?.sec){ Q("h2").textContent=rm.id?"📑 Розділ кошторису":"📑 Новий розділ кошторису"; Q("#rmT").closest(".field").style.display="none"; ov.querySelectorAll("#rmF .row,#rmF details,#rmSum").forEach(x=>x.style.display="none"); const nI=Q("#rmF [name=name]"); nI.placeholder="Монтаж сендвіч-панелей"; nI.removeAttribute("list") }
+  const F=Q("#rmF"), read=()=>{ const v=Object.fromEntries(new FormData(F)), o={...rm,name:String(v.name||"").trim()||(opt?.sec?"Розділ":"Приміщення")}; for(const k of ["l","w","h","wn","ww","wh","dn","dw","dh","area","perim"]){ const x=parseFloat(String(v[k]||"").replace(",",".")); if(x>0) o[k]=x; else delete o[k] } return o };
   const sum=()=>{ Q("#rmSum").textContent=roomLine(read())||"Вкажіть довжину і ширину (або площу й периметр)" }; F.addEventListener("input",sum); sum();
   const fill=quiet=>{ const o=parseRoom(Q("#rmT").value); for(const [k,v] of Object.entries(o)){ const el=F.querySelector(`[name=${k}]`); if(el) el.value=String(v).replace(".",",") } sum(); if(!quiet&&!Object.keys(o).length) toast("Не зрозумів — впишіть цифри в поля") };
   Q("#rmP").onclick=()=>fill(false); let ft=null; Q("#rmT").addEventListener("input",()=>{ clearTimeout(ft); ft=setTimeout(()=>fill(true),500) }); Q("#rmT").addEventListener("change",()=>fill(true)); // голос: заповнюємо, щойно договорили
@@ -4259,9 +4260,10 @@ function kpList(){
 }
 function kpFlow(saved,opts){
   const items=priceList(); const n2=v=>Math.round((+v||0)*100)/100; loadMatCat(); loadMatPrices();
-  let st=saved?{nm:"price",...saved,rows:(saved.rows||[]).map(r=>({...r})),text:"",fileParts:[],file:null}:{id:"",nm:"orig",withMat:false,site:opts?.site||"",no:String(new Date().getFullYear()).slice(2)+"-"+String(Date.now()).slice(-4),date:todayISO(),client:opts?.client||site(opts?.site)?.customer||"",object:opts?.object||site(opts?.site)?.name||"",tender:opts?.tender||"",fop:[...S.fops.values()][0]?.id||"",disc:0,valid:14,note:MAT_NOTE[0],text:opts?.text||"",fileParts:[],file:null,rows:[]};
-  const tot=()=>n2(st.rows.filter(r=>r.on!==false&&!r.rec&&(st.withMat||!r.mat)).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0));
-  const kpSig=()=>JSON.stringify([st.rows.filter(r=>r.on!==false).map(r=>[kpName(st,r)||"",+r.qty||0,r.unit||"",+r.price||0,!!r.mat,!!r.rec]),+st.disc||0,!!st.withMat]);
+  let st=saved?{nm:"price",...saved,rows:(saved.rows||[]).filter(r=>!r.tr&&!(saved.fmt==="posad"&&!r.mat&&/^Транспортні витрати [\d.,]+%$/.test(r.name||""))).map(r=>({...r})),text:"",fileParts:[],file:null}:{id:"",nm:"orig",withMat:false,site:opts?.site||"",no:String(new Date().getFullYear()).slice(2)+"-"+String(Date.now()).slice(-4),date:todayISO(),client:opts?.client||site(opts?.site)?.customer||"",object:opts?.object||site(opts?.site)?.name||"",tender:opts?.tender||"",fop:[...S.fops.values()][0]?.id||"",disc:0,valid:14,note:MAT_NOTE[0],text:opts?.text||"",fileParts:[],file:null,rows:[]};
+  if(!saved){ const fm=kpFmtFor(st.client); if(fm?.fmt==="posad") Object.assign(st,fm,{withMat:true,note:MAT_NOTE[1]}) }
+  const tot=()=>n2(st.rows.filter(r=>r.on!==false&&!r.rec&&(st.withMat||!r.mat)).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0)+(kpTrRow(st)?.price||0));
+  const kpSig=()=>JSON.stringify([st.rows.filter(r=>r.on!==false).map(r=>[kpName(st,r)||"",+r.qty||0,r.unit||"",+r.price||0,!!r.mat,!!r.rec]),+st.disc||0,!!st.withMat,...(isPosad(st)?[+st.trPct||0]:[])]);
   if(saved) st._sig=kpSig();
   // ➕ під рядком — супутні роботи з пакета; 💡 рядок «Рекомендуємо також» (не в сумі)
   // 🗂 група роботи має відповідати її назві: «Бетонування порогу» не може лежати в «Демонтаж»
@@ -4321,20 +4323,23 @@ function kpFlow(saved,opts){
     if(!c.length) return `<div class="m" style="margin-bottom:8px">✅ Перевірка: зауважень немає</div>`;
     return `<div class="card" style="display:block;cursor:default;margin-bottom:8px;border:1px solid #f59e0b"><b>⚠️ Перевірте перед відправкою (${c.length})</b>${c.slice(0,15).map((x,j)=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line,#2a2f38);font-size:13px"><span style="flex:1 1 60%">${esc(x.t)}</span>${x.a.jump!=null?`<button type="button" class="btn ghost sm" data-ckj="${x.a.jump}" style="padding:3px 8px">Показати</button>`:""}${x.a.set!=null?`<button type="button" class="btn ghost sm" data-cks="${j}" style="padding:3px 8px">= ${x.a.v}</button>`:""}${x.a.addRx?`<button type="button" class="btn ghost sm" data-cka="${j}" style="padding:3px 8px">➕ Додати</button>`:""}${x.a.edit?`<button type="button" class="btn ghost sm" data-rmed="${x.a.edit}" style="padding:3px 8px">Розміри</button>`:""}<button type="button" class="btn ghost sm" data-ckok="${j}" style="padding:3px 8px">Так і треба</button></div>`).join("")}${c.length>15?`<div class="m">… ще ${c.length-15}</div>`:""}</div>` };
   // групи: кожне приміщення з його розмірами, далі — загальні роботи й матеріали
-  const kpGroups=()=>{ const rooms=st.rooms||[], all=st.rows.map((_,i)=>i); if(!rooms.length) return [{h:"",ids:all}];
-    const has=id=>rooms.some(r=>r.id===id), out=rooms.map(rm=>({h:`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap">🏠 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">✏️ Розміри</button><div class="m" style="flex-basis:100%;text-transform:none;letter-spacing:0;font-weight:400;font-size:12px">${esc(roomLine(rm))||"розміри не вказані — натисніть «Розміри»"}</div></div>`,ids:all.filter(i=>st.rows[i].room===rm.id)}));
-    const rest=all.filter(i=>!has(st.rows[i].room)); if(rest.length) out.push({h:`<div class="section-t" style="margin-top:12px">Загальні роботи${st.withMat?" і матеріали":""}</div>`,ids:rest}); return out };
+  const kpGroups=()=>{ const rooms=st.rooms||[], all=st.rows.map((_,i)=>i), P=isPosad(st); if(!rooms.length) return [{h:"",ids:all}];
+    const has=id=>rooms.some(r=>r.id===id), out=rooms.map(rm=>({h:P?`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px">📑 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">✏️</button></div>`:`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap">🏠 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">✏️ Розміри</button><div class="m" style="flex-basis:100%;text-transform:none;letter-spacing:0;font-weight:400;font-size:12px">${esc(roomLine(rm))||"розміри не вказані — натисніть «Розміри»"}</div></div>`,ids:all.filter(i=>st.rows[i].room===rm.id)}));
+    const rest=all.filter(i=>!has(st.rows[i].room)); if(rest.length) out.push({h:`<div class="section-t" style="margin-top:12px">${P?"Без розділу":"Загальні роботи"+(st.withMat?" і матеріали":"")}</div>`,ids:rest}); return out };
   // підставити обсяг з розмірів кімнати одним дотиком
   const surfChips=(r,i)=>{ if(r.mat||r.on===false||!r.room) return ""; const m=roomM((st.rooms||[]).find(x=>x.id===r.room)); const ks=Object.keys(SURF).filter(k=>m[k]>0&&(!/^w[fc]$/.test(k)||r.surf===k)&&(SURF_U[k]===(r.unit||"").replace("м2","м²")||(SURF_U[k]==="м.п."&&/м\.?п|пог/.test(r.unit||"")))); if(!ks.length) return "";
     return `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 8px">${ks.map(k=>`<button type="button" class="chip ${r.surf===k?"on":""}" data-sq="${i}:${k}" style="font:inherit;font-size:12px;padding:3px 8px">${SURF[k]} ${m[k]}</button>`).join("")}</div>` };
   const recBar=(r,i)=>r.rec&&r.on!==false?`<div class="m" style="font-size:12px;margin:-2px 0 6px;display:flex;gap:6px;align-items:center">💡 «Рекомендуємо також» — не входить у суму<button type="button" class="btn ghost sm" data-recin="${i}" style="margin-left:auto;padding:3px 8px">➕ У суму</button></div>`:(!r.mat&&r.on!==false&&r.of?`<div style="text-align:right;margin:-4px 0 6px"><button type="button" class="btn ghost sm" data-recout="${i}" style="padding:3px 8px;font-size:12px">💡 У «Рекомендуємо»</button></div>`:"");
   const draw=()=>{
-    openSheet(`<h2>📄 Кошторис${st.id&&[...S.sites.values()].some(x=>x.approved?.id===st.id)?" · ✅ погоджено":""}</h2><div class="m" style="margin:-6px 0 8px;font-size:12.5px">До погодження друкується як «Комерційна пропозиція», після — як «Кошторис».</div>
+    openSheet(`<h2>📄 Кошторис${st.id&&[...S.sites.values()].some(x=>x.approved?.id===st.id)?" · ✅ погоджено":""}</h2><div class="seg" id="kpFmt" style="margin-bottom:6px"><button type="button" data-v="" class="${isPosad(st)?"":"on"}">📄 Звичайна КП</button><button type="button" data-v="posad" class="${isPosad(st)?"on":""}">📊 Формат «Посад»</button></div><div class="m" style="margin:0 0 8px;font-size:12.5px">${isPosad(st)?"Як кошторис «Посаду»: Додаток, розділи, роботи й матеріали окремими колонками, транспортні витрати. Є вивантаження в Excel.":"До погодження друкується як «Комерційна пропозиція», після — як «Кошторис»."}</div>
       <div class="row"><div class="field"><label>№</label><input id="kpNo" value="${esc(st.no)}"></div><div class="field"><label>Дата</label><input type="date" id="kpD" value="${st.date}"></div></div>
       <div class="field"><label>Замовник</label><input id="kpC" list="kpCl" value="${esc(st.client)}" placeholder="ПІБ або організація"><datalist id="kpCl">${[...S.clients.values()].map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist></div>
-      <div class="row"><div class="field"><label>Прив'язати до об'єкта</label><select id="kpS">${siteOptions(st.site||"","— новий / без об'єкта")}</select></div><div class="field"><label>Об'єкт / адреса в документі</label><input id="kpO" value="${esc(st.object)}"></div></div>
-      <div class="seg" id="kpMat" style="margin-bottom:8px"><button type="button" data-v="0" class="${st.withMat?"":"on"}">Матеріали не входять</button><button type="button" data-v="1" class="${st.withMat?"on":""}">Матеріали входять</button></div>
-      <div class="row"><div class="field"><label>Від кого</label><select id="kpF"><option value="">— назва фірми</option>${[...S.fops.values()].map(f=>`<option value="${f.id}" ${st.fop===f.id?"selected":""}>${esc(f.short||f.name)}</option>`).join("")}</select></div>
+      <div class="row"><div class="field"><label>Прив'язати до об'єкта</label><select id="kpS">${siteOptions(st.site||"","— новий / без об'єкта")}</select></div><div class="field"><label>${isPosad(st)?"Адреса місця робіт":"Об'єкт / адреса в документі"}</label><input id="kpO" value="${esc(st.object)}"></div></div>
+      ${isPosad(st)?`<div class="row"><div class="field" style="flex:0 0 84px"><label>Додаток №</label><input id="kpApp" value="${esc(st.app??"1")}"></div><div class="field"><label>Транспортні, % від матеріалів</label><input id="kpTr" inputmode="decimal" value="${esc(String(st.trPct??3))}"></div></div>
+      <div class="field"><label>Строк виконання робіт</label><input id="kpTerm" value="${esc(st.term||"")}" placeholder="35 календарних днів з моменту оплати авансового платежу"></div>
+      <div class="field"><label>Номер відділення / підрозділу замовника</label><input id="kpDept" value="${esc(st.dept||"")}"></div>`
+      :`<div class="seg" id="kpMat" style="margin-bottom:8px"><button type="button" data-v="0" class="${st.withMat?"":"on"}">Матеріали не входять</button><button type="button" data-v="1" class="${st.withMat?"on":""}">Матеріали входять</button></div>`}
+      <div class="row"><div class="field"><label>${isPosad(st)?"Підрядник":"Від кого"}</label><select id="kpF"><option value="">— назва фірми</option>${[...S.fops.values()].map(f=>`<option value="${f.id}" ${st.fop===f.id?"selected":""}>${esc(f.short||f.name)}</option>`).join("")}</select></div>
         <div class="field"><label>Знижка, %</label><input id="kpDisc" inputmode="decimal" value="${st.disc||0}"></div><div class="field"><label>Діє, днів</label><input id="kpV" inputmode="numeric" value="${st.valid}"></div></div>
       <div class="field"><label>Перелік робіт від замовника (текст)</label><textarea id="kpT" rows="4" placeholder="Вставте перелік: роботи й обсяги…">${esc(st.text)}</textarea></div>
       <div class="row" style="margin-bottom:8px"><label class="btn ghost sm" style="flex:1;text-align:center">📎 Файл (Excel, PDF)<input type="file" id="kpFile" accept="application/*,text/*" style="display:none"></label><label class="btn ghost sm" style="flex:1;text-align:center">📷 Фото<input type="file" id="kpCam" accept="image/*" capture="environment" style="display:none"></label></div><div class="m" style="text-align:center;font-size:12px;color:var(--muted);margin:-4px 0 8px">Файл не видно? У «Мої файли» довго натисніть на нього → «Поділитися» → «Облік»</div>
@@ -4346,8 +4351,13 @@ function kpFlow(saved,opts){
     const bind=(id,k,num)=>{$(id).onchange=e=>{st[k]=num?(parseFloat(String(e.target.value).replace(",","."))||0):e.target.value;if(st.rows.length)drawRows()}};
     $("#kpS").onchange=e=>{ st.site=e.target.value; const x=site(st.site); if(x){ if(!st.object) st.object=x.name; if(!st.client&&x.customer) st.client=x.customer } draw() };
     $("#kpRes").addEventListener("click",e=>{ const b=e.target.closest("#kpNm button"); if(!b) return; st.nm=b.dataset.v; drawRows() });
-    $("#kpMat").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; st.withMat=b.dataset.v==="1"; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[st.withMat?1:0]; draw() };
+    if($("#kpMat")) $("#kpMat").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; st.withMat=b.dataset.v==="1"; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[st.withMat?1:0]; draw() };
+    $("#kpFmt").onclick=e=>{ const b=e.target.closest("button"); if(!b||(st.fmt||"")===b.dataset.v) return; st.fmt=b.dataset.v; st._fmtSet=true;
+      if(isPosad(st)){ const fm=kpFmtFor(st.client)||{}, dv={app:"1",trPct:3,term:"",dept:""}; for(const k in dv) if(st[k]==null||st[k]==="") st[k]=fm[k]!=null&&fm[k]!==""?fm[k]:dv[k]; st.withMat=true; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[1] } draw() };
     bind("#kpNo","no");bind("#kpD","date");bind("#kpC","client");bind("#kpO","object");bind("#kpF","fop");bind("#kpDisc","disc",1);bind("#kpV","valid",1);
+    if($("#kpApp")){ bind("#kpApp","app");bind("#kpTerm","term");bind("#kpDept","dept");bind("#kpTr","trPct",1) }
+    { const cOn=$("#kpC").onchange; $("#kpC").onchange=e=>{ cOn(e); if(st.id||st._fmtSet) return; const fm=kpFmtFor(st.client), v=fm?.fmt||""; if(v===(st.fmt||"")) return;
+      if(v) Object.assign(st,fm,{withMat:true,note:MAT_NOTE[1]}); else st.fmt=""; draw(); toast(v?"📊 Для цього замовника — формат «Посад»":"📄 Звичайна КП") } }
     $("#kpT").oninput=e=>st.text=e.target.value;
     const pick=async file=>{ if(!file) return; st.file=file; st.fileParts=[];
       try{ if(/\.(xlsx|xls|xlsm|csv|ods)$/i.test(file.name)){ const X=await loadXLSX(); const wb=X.read(await file.arrayBuffer(),{type:"array"}); st.fileParts=wb.SheetNames.map(n=>({text:"Аркуш "+n+":\n"+X.utils.sheet_to_csv(wb.Sheets[n]).slice(0,30000)})) }
@@ -4378,22 +4388,24 @@ function kpFlow(saved,opts){
   function rowOf(x,p){ const it=p>=0?items[p]:null, room=x.roomId||st.room||"", unit=it?it.unit:String(x.unit||""), name=it?it.name:String(x.name).trim(); let qty=+x.qty||0, surf="";
     if(!(qty>0)&&room){ const sf=surfOf(name,unit), m=roomM((st.rooms||[]).find(r=>r.id===room)); if(sf&&m[sf]>0){ qty=m[sf]; surf=sf } }
     return {on:true,name,orig:String(x.name).trim(),qty:qty||1,unit,price:it?it.price:0,p,cat:it?it.cat:"Інші роботи",...(room?{room}:{}),...(surf?{surf}:{})} }
+  function matRowOf(x){ const room=x.roomId||st.room||"", name=String(x.name).trim(), unit=String(x.unit||""), pr=matPriceOf({name,unit,price:+x.price>0?+x.price:0,priceSrc:"з переліку замовника"});
+    return {on:true,mat:true,name,qty:+x.qty>0?+x.qty:1,unit,price:pr?.price||0,p:-1,cat:"Матеріали",priceSrc:pr?(pr.src||"")+(pr.title?": "+pr.title:""):"",...(room?{room}:{})} }
   const roomQty=(name,unit)=>{ const sf=surfOf(name,unit), m=roomM((st.rooms||[]).find(r=>r.id===st.room)); return sf&&m[sf]>0?{qty:m[sf],surf:sf}:{qty:1} };
   async function go(){
     if(!st.text.trim()&&!st.fileParts.length){toast("Вставте перелік або додайте файл — або додавайте роботи кнопкою «🔍 Додати роботу з прайсу»");return}
     if(!window.__fbAI){toast("Розпізнавання недоступне");return}
     const b=$("#kpGo"); b.disabled=true; const t0=Date.now(); const tick=setInterval(()=>{const el=$("#kpGo");if(el)el.textContent=`⏳ Підбираю… ${Math.round((Date.now()-t0)/1000)} с`},1000);
-    const prompt=`Це перелік будівельних робіт від замовника (текст, таблиця, кошторис або фото). Випиши КОЖНУ роботу окремим рядком: name — назва як у замовника; qty — обсяг числом (якщо НЕ вказано — 0, ми порахуємо з розмірів кімнати); unit — одиниця; room — приміщення, якщо в переліку робота належить до названого приміщення (кухня, санвузол, спальня…), інакше "".
+    const prompt=`Це перелік будівельних робіт від замовника (текст, таблиця, кошторис або фото). Випиши КОЖНУ роботу${st.withMat?" і кожен матеріал":""} окремим рядком: name — назва як у замовника; qty — обсяг числом (якщо НЕ вказано — 0, ми порахуємо з розмірів кімнати); unit — одиниця; room — ${isPosad(st)?"розділ кошторису (рядок-заголовок над групою позицій, напр. «Монтаж сендвіч панелей») або приміщення":"приміщення, якщо в переліку робота належить до названого приміщення (кухня, санвузол, спальня…)"}, інакше "".${st.withMat?`\nЯкщо рядок — МАТЕРІАЛ, виріб чи обладнання (а не робота): mat — true, p — -1, price — ціна за одиницю, якщо вказана в переліку, інакше 0. Для робіт mat — false.`:""}
 Потім для кожної знайди в нашому прайсі (номер. категорія | назва | од. | ціна) рядок з тією самою за змістом роботою і сумісною одиницею: p — номер рядка, або -1, якщо такої роботи в прайсі справді немає. Не підставляй роботу іншого виду.
 ${AI_SYN}${Object.keys(S.aliases||{}).length?`\nВідомі відповідності (так пишуть → наша назва):\n${Object.entries(S.aliases).slice(-150).map(([k,v])=>`${k} → ${v}`).join("\n")}`:""}
 Прайс:
 ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:""} | ${x.unit} | ${x.price}`).join("\n")}
-Відповідь — лише JSON {"items":[{"name":"","qty":1,"unit":"","p":-1,"room":""}]}.`;
+Відповідь — лише JSON {"items":[{"name":"","qty":1,"unit":"","p":-1,"room":""${st.withMat?',"mat":false,"price":0':""}}]}.`;
     try{ const txt=await window.__fbAI([...(st.text.trim()?[{text:"Перелік замовника:\n"+st.text}]:[]),...st.fileParts],prompt);
       clearInterval(tick); const j=JSON.parse(String(txt).replace(/^```(json)?|```$/g,"").trim());
       let ai=(j.items||[]).filter(x=>x&&x.name); if(!ai.length&&st.text.trim()) ai=localParse(st.text);
       st.rooms=st.rooms||[]; ai.forEach(x=>{ const rn=String(x.room||"").trim(); if(!rn) return; let rm=st.rooms.find(r=>normW(r.name)===normW(rn)); if(!rm){ rm={id:"r"+Date.now().toString(36)+st.rooms.length,name:rn.replace(/^./,c=>c.toUpperCase())}; st.rooms.push(rm) } x.roomId=rm.id });
-      const before=st.rows.length; st.rows=[...st.rows,...ai.map(x=>{ let p=Number.isInteger(+x.p)&&+x.p>=0&&+x.p<items.length?+x.p:-1; const al=aliasOf(x.name); if(al){ const i=items.findIndex(it=>it.name===al); if(i>=0) p=i } if(p<0) p=localP(x.name); return rowOf(x,p) })];
+      const before=st.rows.length; st.rows=[...st.rows,...ai.map(x=>{ if(st.withMat&&x.mat===true) return matRowOf(x); let p=Number.isInteger(+x.p)&&+x.p>=0&&+x.p<items.length?+x.p:-1; const al=aliasOf(x.name); if(al){ const i=items.findIndex(it=>it.name===al); if(i>=0) p=i } if(p<0) p=localP(x.name); return rowOf(x,p) })];
       if(st.rows.length===before){ toast("Робіт не знайдено — текст залишився, можна виправити й спробувати ще раз"); b.disabled=false; b.textContent="🔍 Спробувати ще раз"; return }
       st.text=""; draw();
     }catch(e){ clearInterval(tick);
@@ -4406,8 +4418,8 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
     const hasOrig=st.rows.some(r=>!r.mat&&r.on!==false&&r.orig&&r.orig.trim()!==r.name);
     $("#kpRes").innerHTML=`<div class="section-t" style="display:flex">Роботи<span class="count">${st.rows.filter(r=>r.on!==false).length} поз.</span></div>
       ${hasOrig?`<div class="seg" id="kpNm" style="margin-bottom:4px"><button type="button" data-v="orig" class="${st.nm==="orig"?"on":""}">📝 Назви як у замовника</button><button type="button" data-v="price" class="${st.nm==="orig"?"":"on"}">📋 Як у прайсі</button></div><div class="m" style="font-size:12px;color:var(--muted);margin-bottom:8px">${st.nm==="orig"?"У КП роботи названі так, як у переліку замовника; ціни — з підібраних робіт прайсу.":"У КП — назви з вашого прайсу; формулювання замовника видно під рядком."}</div>`:""}
-      <div class="card" style="display:block;cursor:default;margin-bottom:8px"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:14px">🏠 Приміщення</b>${(st.rooms||[]).map(rm=>`<button type="button" class="chip ${st.room===rm.id?"on":""}" data-rmsel="${rm.id}" style="font:inherit;font-size:13px">${esc(rm.name)}</button>`).join("")}<button type="button" class="chip" data-rmadd="1" style="font:inherit;font-size:13px">+ Додати</button>${st.room?`<button type="button" class="chip" data-tpl="1" style="font:inherit;font-size:13px">📋 Шаблон</button>`:""}</div>
-        <div class="m" style="font-size:12px;margin-top:4px">${(st.rooms||[]).length?(st.room?`Нові роботи йдуть у «${esc((st.rooms.find(r=>r.id===st.room)||{}).name||"")}» і обсяг береться з її розмірів. Торкніться ще раз — зняти вибір.`:"Виберіть приміщення — нові роботи підуть у нього з обсягами з розмірів."):"Додайте кімнати з розмірами — площі стін, підлоги, стелі й периметр порахуються самі."}</div></div>
+      <div class="card" style="display:block;cursor:default;margin-bottom:8px"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:14px">${isPosad(st)?"📑 Розділи":"🏠 Приміщення"}</b>${(st.rooms||[]).map(rm=>`<button type="button" class="chip ${st.room===rm.id?"on":""}" data-rmsel="${rm.id}" style="font:inherit;font-size:13px">${esc(rm.name)}</button>`).join("")}<button type="button" class="chip" data-rmadd="1" style="font:inherit;font-size:13px">+ Додати</button>${st.room&&!isPosad(st)?`<button type="button" class="chip" data-tpl="1" style="font:inherit;font-size:13px">📋 Шаблон</button>`:""}</div>
+        <div class="m" style="font-size:12px;margin-top:4px">${isPosad(st)?((st.rooms||[]).length?(st.room?`Нові роботи й матеріали йдуть у розділ «${esc((st.rooms.find(r=>r.id===st.room)||{}).name||"")}». Торкніться ще раз — зняти вибір.`:"Виберіть розділ — нові роботи й матеріали підуть у нього."):"Розділи як у кошторисі замовника («Монтаж сендвіч-панелей», «Ворота»…). Без розділів — групи за видами робіт."):(st.rooms||[]).length?(st.room?`Нові роботи йдуть у «${esc((st.rooms.find(r=>r.id===st.room)||{}).name||"")}» і обсяг береться з її розмірів. Торкніться ще раз — зняти вибір.`:"Виберіть приміщення — нові роботи підуть у нього з обсягами з розмірів."):"Додайте кімнати з розмірами — площі стін, підлоги, стелі й периметр порахуються самі."}</div></div>
       ${kpGroups().map(g=>g.h+g.ids.map(i=>{ const r=st.rows[i]; return r.mat&&!st.withMat?"":`<div class="card" id="kpr${i}" style="display:block;cursor:default;margin-bottom:6px;${r.on===false?"opacity:.5":""};${r.on!==false&&!(+r.price>0)?"border:1px solid var(--bad,#e57373)":r.ask&&r.on!==false?"border:1px solid #f59e0b":""}">${r.mat?`<div class="m" style="font-size:11.5px;color:var(--muted)">🧱 матеріал</div>`:""}
         <div class="row" style="align-items:center"><input type="checkbox" data-i="${i}" data-k="on" ${r.on!==false?"checked":""} style="flex:0 0 22px"><input data-i="${i}" data-k="name" value="${esc(kpName(st,r))}"></div>
         ${!r.mat&&r.orig&&r.orig.trim()!==r.name?`<div class="m" style="font-size:12px;color:var(--muted)">${st.nm==="orig"?`↳ за прайсом: ${esc(r.name)}`:`↳ у замовника: ${esc(r.orig)}`}</div>`:""}
@@ -4430,11 +4442,12 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       ${st.withMat?`<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" id="kpAddM" style="flex:1">🧱 + Один матеріал</button><button class="btn ghost sm" id="kpML" style="flex:1">📝 Список матеріалів</button></div>
       ${st.mlOpen?`<div class="card" style="display:block;cursor:default;margin-bottom:8px"><div class="m" style="font-size:12.5px;margin-bottom:4px">Надиктуйте або вставте весь перелік — ШІ розбере назви й кількість і підбере ціни — максимальні на ринку серед поширених брендів.</div><textarea id="kpMT" rows="5" placeholder="Напр.: клей для плитки 20 мішків, ґрунтовка глибокого проникнення 30 літрів, гіпсокартон стіновий 40 листів, профіль CD 60 штук…">${esc(st.mtext||"")}</textarea><button class="btn" id="kpMGo" style="width:100%;margin-top:6px">🤖 Розібрати й підібрати ціни</button></div>`:""}`:""}
       ${checksCard()}
+      ${kpTrRow(st)?`<div class="m" style="text-align:right;font-size:12.5px">🚚 ${esc(kpTrRow(st).name)} від матеріалів: ${money(kpTrRow(st).price)} (вже в сумі)</div>`:""}
       <div class="sum">Разом: <b>${money(t)}</b>${+st.disc?` · знижка ${st.disc}%: −${money(d)} · <b>до сплати ${money(n2(t-d))}</b>`:""}</div>
       ${miss?`<div class="banner">Без ціни: ${miss} поз. — впишіть ціну або виберіть роботу з прайсу.</div>`:""}
       <div class="field"><label>Примітка в кошторисі</label><input id="kpNote" value="${esc(st.note)}"></div>
       <div class="m" style="color:var(--muted);font-size:12px;margin-top:6px">Просто отримати й переслати:</div>
-      <div class="actions" style="margin-top:4px"><button class="btn" id="kpShare">📤 Надіслати</button><button class="btn ghost" id="kpPrint">📄 PDF</button>${st.id&&S.canWrite?`<button class="btn ghost" id="kpAp">✅ Погоджено${st.site?"":" → в об'єкт"}</button><button class="btn danger" id="kpDel">🗑 Видалити</button>`:""}</div>
+      <div class="actions" style="margin-top:4px"><button class="btn" id="kpShare">📤 Надіслати</button><button class="btn ghost" id="kpPrint">📄 PDF</button>${isPosad(st)?`<button class="btn ghost" id="kpXls">📊 Excel</button>`:""}${st.id&&S.canWrite?`<button class="btn ghost" id="kpAp">✅ Погоджено${st.site?"":" → в об'єкт"}</button><button class="btn danger" id="kpDel">🗑 Видалити</button>`:""}</div>
       ${S.canWrite?(()=>{ const c=st.rows.filter(r=>r.on!==false&&+r.price>0&&(()=>{ const lp=rowListPrice(r); return lp==null||Math.abs(lp-(+r.price))>=0.01 })()); return c.length?`<label class="m" style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="kpTpAll" ${c.every(r=>r.toPrice)?"checked":""} style="width:20px;height:20px"> 📌 Зберегти ціни з цього кошторису в основний прайс (${c.length} поз. відрізняються або нові)</label>`:"" })():""}
       ${S.canWrite?`<button class="btn" id="kpSave" style="width:100%;margin-top:6px">💾 ${st.id?"Зберегти зміни":"Зберегти"}${st.site?" в об'єкті":""} + PDF</button>`:""}`;
     $("#kpRes").onchange=e=>{const i=e.target.dataset.i,k=e.target.dataset.k; if(e.target.id==="kpNote"){st.note=e.target.value;return}
@@ -4492,7 +4505,7 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       if(!idx.length) all.forEach(i=>{ const k=normName(st.rows[i].name); if(S.matprices&&S.matprices[k]&&S.matprices[k].src!=="вручну") delete S.matprices[k] });
       epiRows(all,e.target) }));
     $("#kpRes").onclick=e=>{
-      const ra=e.target.closest("[data-rmadd]"); if(ra){ roomForm({},rm=>{ st.rooms=[...(st.rooms||[]),rm]; st.room=rm.id; drawRows(); toast(`🏠 ${rm.name}: нові роботи підуть сюди`); if(ROOM_TPL.some(t=>t.key.source!=="."&&t.key.test(rm.name))||(S.kptpl||[]).length) tplSheet() }); return }
+      const ra=e.target.closest("[data-rmadd]"); if(ra){ const P=isPosad(st); roomForm({},rm=>{ st.rooms=[...(st.rooms||[]),rm]; st.room=rm.id; drawRows(); toast(P?`📑 ${rm.name}: нові роботи й матеріали підуть сюди`:`🏠 ${rm.name}: нові роботи підуть сюди`); if(!P&&(ROOM_TPL.some(t=>t.key.source!=="."&&t.key.test(rm.name))||(S.kptpl||[]).length)) tplSheet() },null,{sec:P}); return }
       if(e.target.closest("[data-tpl]")){ tplSheet(); return }
       const cj=e.target.closest("[data-ckj]"); if(cj){ const el=$("#kpr"+cj.dataset.ckj); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); el.style.outline="3px solid #f59e0b"; setTimeout(()=>{ el.style.outline="" },1800) } return }
       const ck=e.target.closest("[data-ckok]"); if(ck){ const x=st._ck?.[+ck.dataset.ckok]; if(x){ st.okChk=[...(st.okChk||[]),x.k]; drawRows() } return }
@@ -4505,11 +4518,11 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       const rs=e.target.closest("[data-rmsel]"); if(rs){ st.room=st.room===rs.dataset.rmsel?"":rs.dataset.rmsel; drawRows(); return }
       const re_=e.target.closest("[data-rmed]"); if(re_){ const id=re_.dataset.rmed, old=(st.rooms||[]).find(r=>r.id===id); if(!old) return;
         roomForm(old,rm=>{ st.rooms=st.rooms.map(r=>r.id===id?rm:r); const m=roomM(rm); let n=0; st.rows.forEach(r=>{ if(r.room===id&&r.surf&&m[r.surf]>0&&r.qty!==m[r.surf]){ r.qty=m[r.surf]; n++ } }); drawRows(); if(n) toast(`Обсяги оновлено: ${n} поз.`) },
-          ()=>{ st.rooms=st.rooms.filter(r=>r.id!==id); st.rows.forEach(r=>{ if(r.room===id) delete r.room }); if(st.room===id) st.room=""; drawRows() }); return }
+          ()=>{ st.rooms=st.rooms.filter(r=>r.id!==id); st.rows.forEach(r=>{ if(r.room===id) delete r.room }); if(st.room===id) st.room=""; drawRows() },{sec:isPosad(st)}); return }
       const sq=e.target.closest("[data-sq]"); if(sq){ const [i,k]=sq.dataset.sq.split(":"), r=st.rows[+i], m=roomM((st.rooms||[]).find(x=>x.id===r.room)); if(m[k]>0){ r.qty=m[k]; r.surf=k; drawRows() } return }
       const pg=e.target.closest("[data-pkgo]"); if(pg){ const i=+pg.dataset.pkgo, r=st.rows[i], pk=pkFor(r), add=[]; let ask="";
         pk.forEach((c,j)=>{ const on=$(`[data-pk="${i}:${j}"]`)?.checked, qi=$(`[data-pq="${i}:${j}"]`); let q=parseFloat(String(qi?.value||"").replace(",","."))||0; if(on&&!(q>0)) q=parseFloat(qi?.placeholder)||0; if(on&&!(q>0)&&!ask) ask=c.n;
-          if(c.mat&&!on) return; if(on||q>0) add.push(c.mat?{on:true,mat:true,name:c.n,qty:q,unit:c.u,price:c.price,p:-1,cat:"Матеріали",of:r.name,...(on?{}:{rec:true})}:{on:true,name:c.n,orig:"",qty:q,unit:c.u,price:c.price,p:c.p,cat:c.cat,of:r.name,...(r.room?{room:r.room}:{}),...(on?{}:{rec:true})}) }); // без кількості й без галочки — не додаємо
+          if(c.mat&&!on) return; if(on||q>0) add.push(c.mat?{on:true,mat:true,name:c.n,qty:q,unit:c.u,price:c.price,p:-1,cat:"Матеріали",of:r.name,...(isPosad(st)&&r.room?{room:r.room}:{}),...(on?{}:{rec:true})}:{on:true,name:c.n,orig:"",qty:q,unit:c.u,price:c.price,p:c.p,cat:c.cat,of:r.name,...(r.room?{room:r.room}:{}),...(on?{}:{rec:true})}) }); // без кількості й без галочки — не додаємо
         if(ask){ toast("Вкажіть кількість: "+ask.slice(0,50),3500); return }
         r.packDone=true; st.rows.splice(i+1,0,...add); drawRows(); toast(`➕ Додано: ${add.filter(x=>!x.rec).length}${add.some(x=>x.rec)?` · у «Рекомендуємо»: ${add.filter(x=>x.rec).length}`:""}`); return }
       const px=e.target.closest("[data-pkx]"); if(px){ st.rows[+px.dataset.pkx].packDone=true; drawRows(); return }
@@ -4519,7 +4532,7 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       pickWork(items,st.rows[i].p,v=>$("#kpRes").onchange({target:{dataset:{i,k:"p"},value:String(v)}})) };
     $("#kpAdd2").onclick=()=>$("#kpPick").click();
     $("#kpAddM")?.addEventListener("click",()=>{ const mc=matCat(); pickWork(mc.map(m=>({name:m.name,unit:m.unit,alt:m.alt,cat:m.cat,price:matPriceOf({name:m.name,unit:m.unit})?.price||0})),-1,v=>{ if(v<0) return; const m=mc[v], p=matPriceOf({name:m.name,unit:m.unit});
-      st.rows.push({on:true,mat:true,name:m.name,qty:1,unit:m.unit,price:p?.price||0,p:-1,cat:"Матеріали"}); drawRows(); toast(p?"Додано з ціною "+money(p.price):"Додано — впишіть ціну") },"Скасувати") });
+      st.rows.push({on:true,mat:true,name:m.name,qty:1,unit:m.unit,price:p?.price||0,p:-1,cat:"Матеріали",...(isPosad(st)&&st.room?{room:st.room}:{})}); drawRows(); toast(p?"Додано з ціною "+money(p.price):"Додано — впишіть ціну") },"Скасувати") });
     $("#kpML")?.addEventListener("click",()=>{ st.mlOpen=!st.mlOpen; drawRows(); setTimeout(()=>$("#kpMT")?.focus(),50) });
     $("#kpMT")?.addEventListener("input",e=>st.mtext=e.target.value);
     if($("#kpMT")&&typeof addMics==="function") addMics($("#kpRes"));
@@ -4536,23 +4549,24 @@ ${matCatFor(text).map(m=>m.name+" | "+m.unit).join("\n")}
         if(!list.length){ toast("Матеріалів не знайдено"); b.disabled=false; b.textContent="🤖 Розібрати й підібрати ціни"; return }
         const miss=list.filter(x=>!matPriceOf(x)); let web=true;
         if(miss.length&&window.__fbAIWeb){ b.textContent=`⏳ Шукаю ціни на ринку (${miss.length})…`; try{ const r=await epicentrPrices(miss); web=r.web }catch(e){ toast("Ціни не знайшлись: "+String(e?.message||e).slice(0,80)) } }
-        let got=0; for(const x of list){ const p=matPriceOf(x); if(p) got++; st.rows.push({on:true,mat:true,name:x.name,qty:x.qty,unit:x.unit,price:p?.price||0,p:-1,cat:"Матеріали",priceSrc:p?(p.src||"")+(p.title?": "+p.title:""):""}) }
+        let got=0; for(const x of list){ const p=matPriceOf(x); if(p) got++; st.rows.push({on:true,mat:true,name:x.name,qty:x.qty,unit:x.unit,price:p?.price||0,p:-1,cat:"Матеріали",priceSrc:p?(p.src||"")+(p.title?": "+p.title:""):"",...(isPosad(st)&&st.room?{room:st.room}:{})}) }
         st.mtext=""; st.mlOpen=false; drawRows(); toast(`Додано ${list.length} матеріалів, з ціною ${got}${web?"":" (ціни орієнтовні, без пошуку)"}${got<list.length?" — решті впишіть ціну":""}`);
       }catch(e){ b.disabled=false; b.textContent="🔍 Спробувати ще раз"; toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
     $("#kpAdd").onclick=()=>{st.rows.push({on:true,name:"",qty:1,unit:"м²",price:0,p:-1,cat:"Інші роботи"});drawRows()};
     const ckGo=()=>{ const n=kpChecks().length; return !n||confirm(`У кошторисі ${n} зауважень (картка «⚠️ Перевірте»). Все одно продовжити?`) };
     $("#kpPrint").onclick=()=>{ if(ckGo()) savePdf(kpHTML(st),`Кошторис ${st.no}${st.client?" — "+st.client:""}`) };
     $("#kpShare").onclick=()=>{ if(!ckGo()) return; const c=$("#kpC")?.value; if(c) st.client=c; sharePdf(kpHTML(st),`Кошторис ${st.no}${st.client?" — "+st.client:""}`,`Комерційна пропозиція № ${st.no}${st.object?" · "+st.object:""}`) };
+    $("#kpXls")?.addEventListener("click",()=>{ if(ckGo()) kpPosadXlsx(st) });
     $("#kpAp")?.addEventListener("click",async()=>{ const r=await kpPersist(); if(!r) return; if(r.nv) toast(`Зміни збережено новою редакцією № ${st.no}`);
-      await approveOffer({id:st.id,kind:"kp",nm:st.nm,site:st.site,no:st.no,object:st.object,client:st.client,prev:st.prev||"",rows:st.rows.filter(x=>x.on!==false&&(st.withMat||!x.mat))}); if($("#kpRes")) draw() });
+      await approveOffer({id:st.id,kind:"kp",nm:st.nm,site:st.site,no:st.no,object:st.object,client:st.client,prev:st.prev||"",rows:[...st.rows.filter(x=>x.on!==false&&(st.withMat||!x.mat)),...(kpTrRow(st)?[kpTrRow(st)]:[])]}); if($("#kpRes")) draw() });
     $("#kpDel")?.addEventListener("click",async()=>{ if(!confirm("Видалити кошторис № "+st.no+"?")) return; if(await write(db=>db.doc(R("offers")+"/"+st.id).delete())){ unapproveOffer(st.id); toast("Видалено"); sheetStack.length?sheetBack():closeSheet() } });
-    const kpData=()=>({kind:"kp",tender:st.tender||"",site:st.site||"",withMat:!!st.withMat,no:st.no,date:st.date,client:st.client,object:st.object,fop:st.fop,disc:+st.disc||0,valid:+st.valid||14,note:st.note,total:n2(tot()*(1-(+st.disc||0)/100)),nm:st.nm||"price",rows:st.rows.filter(r=>r.on!==false).map(r=>({name:r.name,...(r.orig&&!r.mat?{orig:r.orig}:{}),qty:r.qty,unit:r.unit,price:r.price,cat:r.cat||"",p:r.p,mat:!!r.mat,...(r.rec?{rec:true}:{}),...(r.of?{of:r.of}:{}),...(r.packDone?{packDone:true}:{}),...(r.room?{room:r.room}:{}),...(r.surf?{surf:r.surf}:{}),...(r.ask?{ask:true}:{})})),okChk:st.okChk||[],rooms:(st.rooms||[]).filter(rm=>st.rows.some(r=>r.room===rm.id&&r.on!==false)||rm.l||rm.area),createdAt:st.createdAt||Date.now(),updatedAt:Date.now()});
+    const kpData=()=>({kind:"kp",tender:st.tender||"",site:st.site||"",withMat:!!st.withMat,no:st.no,date:st.date,client:st.client,object:st.object,fop:st.fop,disc:+st.disc||0,valid:+st.valid||14,note:st.note,total:n2(tot()*(1-(+st.disc||0)/100)),nm:st.nm||"price",...(isPosad(st)?{fmt:"posad",app:st.app??"1",term:st.term||"",dept:st.dept||"",trPct:+st.trPct||0}:{fmt:""}),rows:[...st.rows.filter(r=>r.on!==false),...(kpTrRow(st)?[kpTrRow(st)]:[])].map(r=>({name:r.name,...(r.orig&&!r.mat?{orig:r.orig}:{}),qty:r.qty,unit:r.unit,price:r.price,cat:r.cat||"",p:r.p,mat:!!r.mat,...(r.rec?{rec:true}:{}),...(r.of?{of:r.of}:{}),...(r.packDone?{packDone:true}:{}),...(r.room?{room:r.room}:{}),...(r.surf?{surf:r.surf}:{}),...(r.ask?{ask:true}:{}),...(r.tr?{tr:true}:{})})),okChk:st.okChk||[],rooms:(st.rooms||[]).filter(rm=>st.rows.some(r=>r.room===rm.id&&r.on!==false)||rm.l||rm.area),createdAt:st.createdAt||Date.now(),updatedAt:Date.now()});
     // 📄 погоджений з замовником кошторис змінили → зберігаємо НОВОЮ РЕДАКЦІЄЮ (окремий документ № …/2), стара лишається в документах
     async function kpPersist(){ const data=kpData(), sp=site(st.site), isAp=!!(st.id&&sp?.approved?.id===st.id), nv=isAp&&kpSig()!==st._sig;
       if(nv){ const ver=(+st.ver||1)+1, base=String(st.no||"").replace(/\/\d+$/,""); Object.assign(data,{prev:st.id,ver,no:base+"/"+ver,createdAt:Date.now(),date:todayISO()}) }
       else { if(st.prev) data.prev=st.prev; if(st.ver) data.ver=st.ver; if(st.replacedBy) data.replacedBy=st.replacedBy }
       let id=st.id; const ok=await write(async db=>{ if(st.id&&!nv) await db.doc(R("offers")+"/"+st.id).set(data); else { const r=await db.collection(R("offers")).add(data); id=r.id } });
-      if(!ok) return null; if(nv){ st.prev=data.prev; st.ver=data.ver; st.no=data.no; st.date=data.date; delete st.replacedBy } st.id=id; st.createdAt=data.createdAt; st._sig=kpSig(); S.kpDraftClear?.(); S.kpClean=JSON.stringify(st.rows); return {id,nv,data} }
+      if(!ok) return null; if(nv){ st.prev=data.prev; st.ver=data.ver; st.no=data.no; st.date=data.date; delete st.replacedBy } st.id=id; st.createdAt=data.createdAt; st._sig=kpSig(); kpFmtRemember(st); S.kpDraftClear?.(); S.kpClean=JSON.stringify(st.rows); return {id,nv,data} }
     $("#kpSave").onclick=async()=>{ const r=await kpPersist(), ok=!!r, data=r?.data; if(ok){ toast(r.nv?`Кошторис був погоджений — зміни збережено НОВОЮ РЕДАКЦІЄЮ № ${st.no}. Стара лишилась погодженою; щоб діяла нова — «✅ Погоджено».`:st.site?"Кошторис збережено в об'єкті («📁 Документи»)":"Кошторис збережено",r.nv?7000:0); printDoc(kpHTML(st),"Кошторис "+st.no); draw();
         if(st.tender){ const on=st.rows.filter(r=>r.on!==false), w=n2(on.filter(r=>!r.mat).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0)), m=st.withMat?n2(on.filter(r=>r.mat).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0)):0;
           write(db=>db.doc("tenders/"+st.tender).update({kpId:st.id,kpTotal:data.total,kpWorks:w,kpMats:m,updatedAt:Date.now()})).then(()=>{ const t=S.tz?.get(st.tender); if(t) Object.assign(t,{kpId:st.id,kpTotal:data.total,kpWorks:w,kpMats:m}) }) }
@@ -4571,9 +4585,98 @@ ${matCatFor(text).map(m=>m.name+" | "+m.unit).join("\n")}
   const dTimer=setInterval(()=>{ if(!document.getElementById("kpNo")){ clearInterval(dTimer); dSave(); document.removeEventListener("visibilitychange",dVis); return } if(!document.getElementById("kpDr")) dSave() },3000);
   const dVis=()=>{ if(document.hidden&&!document.getElementById("kpDr")) dSave() }; document.addEventListener("visibilitychange",dVis);
 }
+// ---------- 📊 Формат КП «Посад»: Додаток, розділи, роботи й матеріали окремими колонками, транспортні витрати % від матеріалів ----------
+const isPosad=st=>st?.fmt==="posad";
+const kpTrRow=st=>{ if(!isPosad(st)||!(+st.trPct>0)) return null; const m=(st.rows||[]).filter(r=>r.on!==false&&r.mat&&!r.rec&&!r.tr&&r.name&&(st.withMat||!r.mat)).reduce((a,r)=>a+Math.round((+r.qty||0)*(+r.price||0)*100)/100,0), v=Math.round(m*(+st.trPct))/100;
+  return v>0?{on:true,tr:true,name:`Транспортні витрати ${+st.trPct}%`,qty:1,unit:"шт",price:v,p:-1,cat:"Інші роботи",mat:false}:null };
+// формат запам'ятовується за замовником: у картці замовника (видно всім телефонам) і на цьому телефоні
+function kpFmtFor(client){ const k=normW(client||""); if(!k) return null; const c=[...(S.clients?.values()||[])].find(x=>normW(x.name)===k&&x.kpFmt); if(c) return c.kpFmt;
+  try{ return JSON.parse(localStorage.getItem("kpFmtBy")||"{}")[k]||null }catch(_){ return null } }
+function kpFmtRemember(st){ const k=normW(st.client||""); if(!k) return; const v=isPosad(st)?{fmt:"posad",app:String(st.app??"1"),term:st.term||"",dept:st.dept||"",trPct:+st.trPct||0}:{fmt:""};
+  try{ const m=JSON.parse(localStorage.getItem("kpFmtBy")||"{}"); if(v.fmt||m[k]){ m[k]=v; localStorage.setItem("kpFmtBy",JSON.stringify(m)) } }catch(_){}
+  const c=[...(S.clients?.values()||[])].find(x=>normW(x.name)===k); if(c&&S.canWrite&&JSON.stringify(c.kpFmt||{fmt:""})!==JSON.stringify(v)) write(db=>db.doc("clients/"+c.id).update({kpFmt:v})).then(ok=>{ if(ok) c.kpFmt=v }) }
+// розділи: вибраний розділ (приміщення) → матеріал іде за своєю роботою → решта робіт за видами → «Матеріали»
+function kpPosadSecs(st){
+  const n2=v=>Math.round((+v||0)*100)/100, rows=(st.rows||[]).filter(r=>r.on!==false&&r.name&&!r.rec&&!r.tr), rms=st.rooms||[], work=rows.filter(r=>!r.mat);
+  const key=r=>{ if(r.room&&rms.some(x=>x.id===r.room)) return "r:"+r.room; if(r.mat){ const w=r.of&&work.find(x=>x.name===r.of); return w?key(w):"m" } return "c:"+(r.cat||"Інші роботи") };
+  const secs=[]; for(const r of rows){ const k=key(r); let g=secs.find(x=>x.k===k); if(!g) secs.push(g={k,l:[]}); g.l.push(r) }
+  const ord=g=>g.k.startsWith("r:")?rms.findIndex(x=>"r:"+x.id===g.k):g.k==="m"?3e3:g.k==="c:Інші роботи"?2e3:1e3; secs.sort((a,b)=>ord(a)-ord(b));
+  for(const g of secs){ g.t=g.k.startsWith("r:")?(rms.find(x=>"r:"+x.id===g.k)?.name||""):g.k==="m"?"Матеріали":g.k.slice(2);
+    g.w=n2(g.l.filter(r=>!r.mat).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0)); g.m=n2(g.l.filter(r=>r.mat).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0)) }
+  const tr=kpTrRow(st), dc=+st.disc||0, W=n2(secs.reduce((a,g)=>a+g.w,0)+(tr?.price||0)), M=n2(secs.reduce((a,g)=>a+g.m,0)), dW=n2(W*dc/100), dM=n2(M*dc/100);
+  return {secs,tr,dc,dW,dM,G:n2(W-dW),H:n2(M-dM)} }
+const fioShort=n=>{ const w=String(n||"").replace(/^\s*ФОП\s+/i,"").trim().split(/\s+/).filter(Boolean).map(x=>x===x.toUpperCase()?x[0]+x.slice(1).toLowerCase():x); return w.length>=3?`${w[0]} ${w[1][0]}.${w[2][0]}.`:w.join(" ") };
+const kpQty=q=>{ q=+q||0; return Math.abs(q*100-Math.round(q*100))<1e-6?q.toFixed(2):String(q) };
+function kpPosadHTML(st){
+  const f=S.fops.get(st.fop)||{}, x=v=>(Math.round((+v||0)*100)/100).toFixed(2), {secs,tr,dc,dW,dM,G,H}=kpPosadSecs(st); let k=0;
+  const note=st.note&&!MAT_NOTE.includes(st.note)?st.note:"";
+  return `<div class="doc"><style>.pz{width:100%;border-collapse:collapse;font-size:8.5pt;line-height:1.25}.pz td,.pz th{border:1px solid #000;padding:2px 3px;vertical-align:middle;background:#fff}.pz th{font-weight:normal;font-style:italic;text-align:center}.pz .c{text-align:center}.pz .n{text-align:center;white-space:nowrap}.pz .it{font-style:italic}.pz .sec td{text-align:center;font-weight:bold}.pz .lt td{text-align:center;font-style:italic;padding:0 3px}.pz .big td{font-weight:bold;font-size:10pt;padding:4px 3px}.pz td.ib{border-bottom:none}.pz td.it2{border-top:none}.pz td.im{border-top:none;border-bottom:none}.pzh{width:100%;border-collapse:collapse}.pzh td{vertical-align:top;padding:0;border:none}</style>
+  <table class="pzh"><tr><td></td><td style="width:44%;font-weight:bold">Додаток №${esc(String(st.app??"1"))}<br>Замовник: ${esc(st.client||"")}<br>Підрядник: ${esc(f.name||"")}</td></tr></table>
+  <h3>КОШТОРИС № ${esc(st.no)}</h3>
+  <p style="font-weight:bold;margin:0 0 8px">Адреса місця проведення робіт: ${esc(st.object||"")}<br>Номер відділення/підрозділу Замовника: ${esc(st.dept||"")}<br>Строк виконання робіт: ${esc(st.term||"")}</p>
+  <table class="pz"><colgroup><col style="width:4.5%"><col style="width:34.5%"><col style="width:6.5%"><col style="width:7.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:9.5%"><col style="width:9.5%"><col style="width:11%"></colgroup>
+  <tr><th rowspan="2" style="font-style:normal;font-weight:bold">№ п/п</th><th rowspan="2">Найменування робіт, матеріалів, витрат</th><th rowspan="2">Од. вим.</th><th rowspan="2">Кількість</th><th colspan="2">Вартість одиниці, грн.</th><th colspan="3">Загальна вартість, грн.</th></tr>
+  <tr><th>Вартість робіт</th><th>Вартість матеріалів</th><th>Вартість робіт</th><th>Вартість матеріалів</th><th>Всього</th></tr>
+  <tr class="lt">${"abcdefghi".split("").map(c=>`<td>${c}</td>`).join("")}</tr>
+  ${secs.map(g=>`<tr class="sec"><td></td><td colspan="8">${esc(g.t)}</td></tr>${g.l.map((r,j)=>{ const s=Math.round((+r.qty||0)*(+r.price||0)*100)/100, n=g.l.length;
+    return `<tr><td class="c">${++k}</td><td>${esc(kpName(st,r))}</td><td class="c">${esc(r.unit||"")}</td><td class="n">${kpQty(r.qty)}</td><td class="n">${r.mat?"":x(r.price)}</td><td class="n">${r.mat?x(r.price):""}</td><td class="n">${x(r.mat?0:s)}</td><td class="n it">${x(r.mat?s:0)}</td><td class="n${n>1?(j===0?" ib":j===n-1?" it2":" im"):""}">${j===0?x(g.w+g.m):""}</td></tr>` }).join("")}`).join("")}
+  ${tr||dc?`<tr class="sec"><td colspan="9" style="font-style:italic;font-size:10pt">Інше..</td></tr>`:""}
+  ${tr?`<tr><td class="c">${++k}</td><td>${esc(tr.name)}</td><td class="c">шт</td><td class="n">1.00</td><td class="n">${x(tr.price)}</td><td class="n"></td><td class="n">${x(tr.price)}</td><td class="n it">0.00</td><td class="n">${x(tr.price)}</td></tr>`:""}
+  ${dc?`<tr><td class="c">${++k}</td><td>Знижка ${dc}%</td><td class="c">шт</td><td class="n">1.00</td><td class="n">−${x(dW)}</td><td class="n">−${x(dM)}</td><td class="n">−${x(dW)}</td><td class="n it">−${x(dM)}</td><td class="n">−${x(dW+dM)}</td></tr>`:""}
+  <tr class="big"><td colspan="6" class="c">Загальна вартість</td><td class="n">${x(G)}</td><td class="n">${x(H)}</td><td class="n">${x(G+H)}</td></tr></table>
+  ${note?`<p style="margin-top:8px">${esc(note)}</p>`:""}
+  <table class="pzh" style="margin-top:34px"><tr><td style="width:52%"><b>ПІДРЯДНИК:</b> ________________ /${esc(fioShort(f.name)||"_____________")}/</td><td><b>ЗАМОВНИК:</b> ________________ /_____________/</td></tr></table></div>` }
+function loadExcelJS(){ if(window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"; s.onload=()=>ok(window.ExcelJS); s.onerror=()=>bad(new Error("Немає інтернету для Excel")); document.head.appendChild(s) }) }
+// 📊 Excel у форматі «Посаду»: формули (G=D×E, H=D×F, «Всього» по розділу), Times New Roman 12, рамки — як у їхньому файлі
+async function kpPosadBook(st){
+  const EJ=await loadExcelJS(), wb=new EJ.Workbook(), ws=wb.addWorksheet("Лист 1",{pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.4,right:0.3,top:0.5,bottom:0.5,header:0.3,footer:0.3}}});
+  wb.calcProperties.fullCalcOnLoad=true;
+  const f=S.fops.get(st.fop)||{}, {secs,tr,dc,dW,dM,G,H}=kpPosadSecs(st), n2=v=>Math.round((+v||0)*100)/100;
+  ws.columns=[7,68,9,11,14,14,15,15,16].map(width=>({width}));
+  const thin={style:"thin"}, box={top:thin,left:thin,bottom:thin,right:thin};
+  const C=(a,v,o={})=>{ const c=ws.getCell(a); if(v!==undefined) c.value=v; c.font={name:"Times New Roman",size:o.sz||12,bold:!!o.b,italic:!!o.i}; c.alignment={vertical:o.v||"middle",horizontal:o.h||"left",wrapText:true}; if(o.nf) c.numFmt=o.nf; if(o.bd!==false) c.border=box; return c };
+  const L="ABCDEFGHI".split(""), NF="0.00", hi=(t,w)=>Math.max(1,String(t||"").split("\n").reduce((a,l)=>a+Math.ceil((l.length||1)/w),0))*15.75;
+  ws.mergeCells("G1:I4"); C("G1",`Додаток №${st.app??"1"}\nЗамовник: ${st.client||""}\nПідрядник: ${f.name||""}`,{b:true,v:"top",bd:false});
+  ws.mergeCells("A4:F4"); C("A4",`КОШТОРИС № ${st.no}`,{b:true,h:"center",bd:false});
+  ws.mergeCells("B5:I7"); C("B5",`Адреса місця проведення робіт: ${st.object||""}\nНомер відділення/підрозділу Замовника: ${st.dept||""}\nСтрок виконання робіт: ${st.term||""}`,{b:true,v:"top",bd:false});
+  for(const [a,b,t,o] of [["A8","A9","№ п/п",{b:true}],["B8","B9","Найменування робіт, матеріалів, витрат",{i:true}],["C8","C9","Од. вим.",{i:true}],["D8","D9","Кількість",{i:true}],["E8","F8","Вартість одиниці, грн.",{i:true}],["G8","I8","Загальна вартість, грн.",{i:true}]]){ ws.mergeCells(a+":"+b); C(a,t,{h:"center",...o}) }
+  ["Вартість робіт","Вартість матеріалів","Вартість робіт","Вартість матеріалів","Всього"].forEach((t,i)=>C("EFGHI"[i]+"9",t,{h:"center",i:true}));
+  L.forEach((c,i)=>C(c+"10","abcdefghi"[i],{h:"center",i:true})); ws.getRow(8).height=30; ws.getRow(9).height=32;
+  let r=11, k=0; const first=r+1;
+  for(const g of secs){ C("A"+r,null,{}); ws.mergeCells(`B${r}:I${r}`); C("B"+r,g.t,{b:true,h:"center"}); ws.getRow(r).height=hi(g.t,150); r++;
+    const a=r; for(const x of g.l){ const s=n2((+x.qty||0)*(+x.price||0)), nm=kpName(st,x);
+      C("A"+r,++k,{h:"center"}); C("B"+r,nm); C("C"+r,x.unit||"",{h:"center"}); C("D"+r,+x.qty||0,{h:"center",nf:NF});
+      C("E"+r,x.mat?null:+x.price||0,{h:"center",nf:NF}); C("F"+r,x.mat?+x.price||0:null,{h:"center",nf:NF});
+      C("G"+r,{formula:`D${r}*E${r}`,result:x.mat?0:s},{h:"center",nf:NF}); C("H"+r,{formula:`D${r}*F${r}`,result:x.mat?s:0},{h:"center",nf:NF,i:true});
+      if(r>a) C("I"+r,undefined,{}); ws.getRow(r).height=hi(nm,72); r++ }
+    if(r-1>a) ws.mergeCells(`I${a}:I${r-1}`); C("I"+a,{formula:`SUM(G${a}:H${r-1})`,result:n2(g.w+g.m)},{h:"center",nf:NF}) }
+  const last=r-1;
+  if(tr||dc){ ws.mergeCells(`A${r}:I${r}`); C("A"+r,"Інше..",{b:true,i:true,sz:14,h:"center"}); r++ }
+  if(tr){ C("A"+r,++k,{h:"center"}); C("B"+r,tr.name); C("C"+r,"шт",{h:"center"}); C("D"+r,1,{h:"center",nf:NF}); C("E"+r,{formula:`ROUND(SUM(H${first}:H${last})*${+st.trPct}/100,2)`,result:tr.price},{h:"center",nf:NF}); C("F"+r,null,{nf:NF});
+    C("G"+r,{formula:`D${r}*E${r}`,result:tr.price},{h:"center",nf:NF}); C("H"+r,{formula:`D${r}*F${r}`,result:0},{h:"center",nf:NF,i:true}); C("I"+r,{formula:`G${r}+H${r}`,result:tr.price},{h:"center",nf:NF}); r++ }
+  if(dc){ C("A"+r,++k,{h:"center"}); C("B"+r,`Знижка ${dc}%`); C("C"+r,"шт",{h:"center"}); C("D"+r,1,{h:"center",nf:NF});
+    C("E"+r,{formula:`-ROUND(SUM(G${first}:G${r-1})*${dc}/100,2)`,result:-dW},{h:"center",nf:NF}); C("F"+r,{formula:`-ROUND(SUM(H${first}:H${r-1})*${dc}/100,2)`,result:-dM},{h:"center",nf:NF});
+    C("G"+r,{formula:`D${r}*E${r}`,result:-dW},{h:"center",nf:NF}); C("H"+r,{formula:`D${r}*F${r}`,result:-dM},{h:"center",nf:NF,i:true}); C("I"+r,{formula:`G${r}+H${r}`,result:-n2(dW+dM)},{h:"center",nf:NF}); r++ }
+  ws.mergeCells(`A${r}:F${r}`); C("A"+r,"Загальна вартість",{b:true,sz:14,h:"center"});
+  C("G"+r,{formula:`SUM(G${first}:G${r-1})`,result:G},{b:true,sz:14,h:"center",nf:NF}); C("H"+r,{formula:`SUM(H${first}:H${r-1})`,result:H},{b:true,sz:14,h:"center",nf:NF}); C("I"+r,{formula:`SUM(I${first}:I${r-1})`,result:n2(G+H)},{b:true,sz:14,h:"center",nf:NF}); ws.getRow(r).height=20;
+  const note=st.note&&!MAT_NOTE.includes(st.note)?st.note:""; if(note){ r+=2; ws.mergeCells(`A${r}:I${r}`); C("A"+r,note,{bd:false}) }
+  r+=4; ws.mergeCells(`A${r}:I${r}`); C("A"+r,`ПІДРЯДНИК: ________________ /${fioShort(f.name)||"_____________"}/                                        ЗАМОВНИК: ________________ /_____________/`,{b:true,bd:false});
+  ws.pageSetup.printArea=`A1:I${r}`;
+  const buf=await wb.xlsx.writeBuffer(), name=`Кошторис ${st.no}${st.client?" — "+st.client:""}`.replace(/[\\/:*?"<>|]/g,"")+".xlsx";
+  return new File([buf],name,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}) }
+async function kpPosadXlsx(st){ toast("⏳ Готую Excel…");
+  try{ const file=await kpPosadBook(st);
+    if(navigator.canShare?.({files:[file]})){ const ov=document.createElement("div"); ov.className="overlay"; ov.style.zIndex="1100";
+      ov.innerHTML=`<div class="sheet"><h2>📊 ${esc(file.name)}</h2><div class="actions"><button class="btn ghost" data-x>Закрити</button><button class="btn ghost" data-dl>💾 Зберегти</button><button class="btn" data-sh>📤 Надіслати</button></div></div>`;
+      document.body.appendChild(ov); const close=()=>ov.remove(); ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-x]")) close() });
+      ov.querySelector("[data-dl]").onclick=()=>{ pdfDownload(file); toast("📊 Excel збережено в «Завантаження»"); close() };
+      ov.querySelector("[data-sh]").onclick=async()=>{ try{ await navigator.share({files:[file],title:file.name}) }catch(_){} close() }; return }
+    pdfDownload(file); toast("📊 Excel збережено в «Завантаження»") }
+  catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
 // 📝 назва в КП: «як у замовника» — оригінальне формулювання, ціна все одно з підібраної роботи прайсу
 const kpName=(st,r)=>!r.mat&&st.nm==="orig"&&r.orig?r.orig:r.name;
-function kpHTML(st){
+function kpHTML(st){ if(isPosad(st)) return kpPosadHTML(st);
   const f=S.fops.get(st.fop)||{}, rows=st.rows.filter(r=>r.on!==false&&r.name&&!r.rec&&(st.withMat||!r.mat)).sort((a,b)=>(a.mat?1:0)-(b.mat?1:0)), n2=v=>Math.round((+v||0)*100)/100;
   const recs=st.rows.filter(r=>r.on!==false&&r.name&&r.rec&&!r.mat), rt=n2(recs.reduce((a,r)=>a+n2(r.qty*r.price),0)), ok=!!(st.id&&[...S.sites.values()].some(x=>x.approved?.id===st.id));
   const groups=[]; for(const r of rows){ const c=r.mat?"Матеріали":(r.cat||"Інші роботи"); let g=groups.find(x=>x.c===c); if(!g) groups.push(g={c,l:[]}); g.l.push(r) }
@@ -5304,7 +5407,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v267"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v268"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
