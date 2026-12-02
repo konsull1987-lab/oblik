@@ -4264,6 +4264,12 @@ function kpFlow(saved,opts){
   const kpSig=()=>JSON.stringify([st.rows.filter(r=>r.on!==false).map(r=>[kpName(st,r)||"",+r.qty||0,r.unit||"",+r.price||0,!!r.mat,!!r.rec]),+st.disc||0,!!st.withMat]);
   if(saved) st._sig=kpSig();
   // ➕ під рядком — супутні роботи з пакета; 💡 рядок «Рекомендуємо також» (не в сумі)
+  // 🗂 група роботи має відповідати її назві: «Бетонування порогу» не може лежати в «Демонтаж»
+  const w1=t=>normW(t).split(" ").find(w=>w.length>2)||"";
+  const catFix=(r,force)=>{ if(r.mat||!r.name||!items.length) return; const c=r.cat||"Інші роботи", fw=w1(r.name);
+    if(!force&&(c==="Інші роботи"||items.some(it=>it.cat===c&&w1(it.name)===fw))) return;
+    const j=localP(r.name); r.cat=j>=0&&w1(items[j].name)===fw?items[j].cat:"Інші роботи" };
+  st.rows.forEach(r=>catFix(r));
   const pkFor=r=>r.mat?matPackOf(r.name).filter(c=>!st.rows.some(x=>x.mat&&x.on!==false&&x!==r&&matSame(x.name,c))):(r.p>=0&&items[r.p]?packOf(items[r.p],items).filter(c=>!st.rows.some(x=>!x.mat&&(x.room||"")===(r.room||"")&&(x.p===c.p||normW(x.name)===normW(c.n)))):[]);
   const packCard=(r,i)=>{ if(r.on===false||r.rec||r.packDone||(r.mat&&!st.withMat)) return "";
     const pk=pkFor(r); if(!pk.length) return "";
@@ -4433,7 +4439,9 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       ${S.canWrite?`<button class="btn" id="kpSave" style="width:100%;margin-top:6px">💾 ${st.id?"Зберегти зміни":"Зберегти"}${st.site?" в об'єкті":""} + PDF</button>`:""}`;
     $("#kpRes").onchange=e=>{const i=e.target.dataset.i,k=e.target.dataset.k; if(e.target.id==="kpNote"){st.note=e.target.value;return}
       if(e.target.dataset.pk!=null){ const qi=$(`[data-pq="${e.target.dataset.pk}"]`); if(qi&&e.target.checked&&!qi.value&&/^[\d.]+$/.test(qi.placeholder)) qi.value=qi.placeholder; return } if(i==null)return; const r=st.rows[i];
-      if(k==="on") r.on=e.target.checked; else if(k==="name"&&!r.mat&&st.nm==="orig"&&r.orig) r.orig=e.target.value; else if(k==="name"||k==="unit") r[k]=e.target.value;
+      if(k==="on") r.on=e.target.checked; else if(k==="name"&&!r.mat&&st.nm==="orig"&&r.orig) r.orig=e.target.value; else if(k==="name"||k==="unit"){ r[k]=e.target.value;
+        // «Демонтаж порогу» → «Бетонування порогу»: це вже не демонтаж — групу визначаємо заново
+        if(k==="name"&&!r.mat){ const it=r.p>=0?items[r.p]:null; if(!(it&&w1(it.name)===w1(r.name))) catFix(r,true) } }
       else if(k==="qty"||k==="price"){ r[k]=parseFloat(String(e.target.value).replace(",","."))||0; if(k==="qty"){ delete r.surf; delete r.ask } }
       else if(k==="p"){ r.p=+e.target.value; const it=items[r.p]; if(it&&r.orig) learnAlias(r.orig,it.name); if(it){ r.name=it.name; r.unit=it.unit; r.price=it.price; r.cat=it.cat } }
       drawRows()};
@@ -4569,6 +4577,7 @@ function kpHTML(st){
   const f=S.fops.get(st.fop)||{}, rows=st.rows.filter(r=>r.on!==false&&r.name&&!r.rec&&(st.withMat||!r.mat)).sort((a,b)=>(a.mat?1:0)-(b.mat?1:0)), n2=v=>Math.round((+v||0)*100)/100;
   const recs=st.rows.filter(r=>r.on!==false&&r.name&&r.rec&&!r.mat), rt=n2(recs.reduce((a,r)=>a+n2(r.qty*r.price),0)), ok=!!(st.id&&[...S.sites.values()].some(x=>x.approved?.id===st.id));
   const groups=[]; for(const r of rows){ const c=r.mat?"Матеріали":(r.cat||"Інші роботи"); let g=groups.find(x=>x.c===c); if(!g) groups.push(g={c,l:[]}); g.l.push(r) }
+  const gOrd=g=>g.c==="Матеріали"?2:g.c==="Інші роботи"?1:0; groups.sort((a,b)=>gOrd(a)-gOrd(b));
   // є приміщення — групуємо по кімнатах (з розмірами й підсумком), далі загальні роботи й матеріали
   const rms=(st.rooms||[]).filter(rm=>rows.some(r=>!r.mat&&r.room===rm.id));
   if(rms.length){ groups.length=0; for(const rm of rms) groups.push({c:rm.name,sub:roomLine(rm),l:rows.filter(r=>!r.mat&&r.room===rm.id),st:1});
@@ -4730,7 +4739,7 @@ async function pdfFile(html,title){
   const box=document.createElement("div"); box.style.cssText="position:absolute;left:-10000px;top:0;z-index:-1"; box.innerHTML=`<style>${css}</style><div class="pdfwrap">${html}</div>`; document.body.appendChild(box);
   const name=String(title||"документ").replace(/[\\/:*?"<>|]/g,"")+".pdf", sx=window.scrollX, sy=window.scrollY;
   try{ window.scrollTo(0,0);
-    const blob=await H().set({margin:[12,12,12,12],filename:name,image:{type:"jpeg",quality:.88},html2canvas:{scale:2,backgroundColor:"#fff",scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4"},pagebreak:{mode:["css","legacy"]}}).from(box.querySelector(".pdfwrap")).outputPdf("blob");
+    const blob=await H().set({margin:[12,12,12,12],filename:name,image:{type:"jpeg",quality:.88},html2canvas:{scale:2,backgroundColor:"#fff",scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4"},pagebreak:{mode:["css","legacy"],avoid:["tr","p","h3"]}}).from(box.querySelector(".pdfwrap")).outputPdf("blob");
     return new File([blob],name,{type:"application/pdf"}) }
   finally{ box.remove(); window.scrollTo(sx,sy) } }
 function pdfDownload(file){ const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove() },4000) }
@@ -5295,7 +5304,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v266"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v267"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
