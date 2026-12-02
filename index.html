@@ -1688,7 +1688,7 @@ function needsHTML(s){
         <span class="m" style="font-size:12px;flex:1">${mat?(()=>{const p=matPriceOf(n);return p?`<span style="color:var(--muted)">≈ ${money(p.price)}/${esc(n.unit||"шт")} · ${money(Math.round(p.price*(+n.qty||1)))}${p.src==="орієнтовно"?" (орієнт.)":p.avg?(p.mode==="max"?" (макс.)":" (середня)"):""}</span>${p.title?`<div style="font-size:11px;color:var(--muted)">${esc(p.title)}</div>`:""} `:""})()+(n.done||have>=(+n.qty||1)?"привезено все":`${S.canWrite?`привезено <input data-ngot="${i}" inputmode="decimal" value="${+n.got||0}" style="width:52px;text-align:center;padding:4px">`:`привезено ${+n.got||0}`} · <b>бракує ${Math.round(((+n.qty||1)-have)*100)/100} ${esc(n.unit||"шт")}</b>${n.ordered?" · 🛒":""}`):(have?`є тут: ${have}`:n.ordered?"🛒 замовлено":"тут немає")}</span>
         ${S.canWrite?`${mat?(ok?"":`<button class="btn ghost sm" data-nbuy="${i}" title="Купив → витрата">🧾</button>`):`<button class="btn ghost sm" data-nlink="${i}" title="Вибрати з наявного тут">🔗</button>`}<button class="btn ghost sm" data-ndel="${i}" title="Прибрати">✕</button>`:""}</div>
       ${ok?(n.who&&person(n.who)?`<div class="m" style="font-size:12px;color:var(--muted)">🙋 віз: ${esc(person(n.who).name)}</div>`:""):`<div style="margin-top:4px">${n.who&&person(n.who)?`<button type="button" class="btn ${n.who===meId()?"":"ghost "}sm" data-nwho="${i}" title="Хто везе — змінити">🙋 Везе: ${esc(person(n.who).name)}</button>`:(S.canWrite?`<button type="button" class="btn ghost sm" data-nme="${i}" title="Я беру це на себе">✋ Я привезу</button> <button type="button" class="btn ghost sm" data-nwho="${i}" title="Призначити іншого">👤…</button>`:`<span class="m" style="font-size:12px;color:var(--muted)">ніхто не взявся</span>`)}</div>`}
-      ${mat&&!ok&&S.canWrite&&!n.pkDone?(()=>{ const pk=matPackOf(n.name).filter(c=>!l.some(x=>normName(x.name)===normName(c.n))); return pk.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px"><span class="m" style="font-size:12px">➕ Разом з цим:</span>${pk.slice(0,8).map((c,j)=>`<button type="button" class="chip" data-npk="${i}:${j}" style="font:inherit;font-size:12px;padding:3px 8px">${esc(c.n)}${c.k!=null?` · ${packQty(n.qty,c.k,c.u)} ${esc(c.u)}`:""}</button>`).join("")}<button type="button" class="chip" data-npkx="${i}" style="font:inherit;font-size:12px;padding:3px 8px" title="Сховати">✕</button></div>`:"" })():""}
+      ${mat&&!ok&&S.canWrite&&!n.pkDone?(()=>{ const pk=matPackOf(n.name).filter(c=>!l.some(x=>matSame(x.name,c))); return pk.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px"><span class="m" style="font-size:12px">➕ Разом з цим:</span>${pk.slice(0,8).map((c,j)=>`<button type="button" class="chip" data-npk="${i}:${j}" style="font:inherit;font-size:12px;padding:3px 8px">${esc(c.n)}${c.k!=null?` · ${packQty(n.qty,c.k,c.u)} ${esc(c.u)}`:""}</button>`).join("")}<button type="button" class="chip" data-npkx="${i}" style="font:inherit;font-size:12px;padding:3px 8px" title="Сховати">✕</button></div>`:"" })():""}
       ${here.length&&!mat?`<div class="m" style="font-size:12px;color:var(--muted)">тут: ${esc(here.slice(0,3).join(", "))}</div>`:""}
       ${ok||mat?"":`<details style="margin-top:4px" open><summary class="m" style="font-size:12.5px;cursor:pointer">📍 Де взяти</summary>${whereHTML(whereIs({...n,need:1},s.id),s.id)}</details>`}</div>` };
   const me=meId(), wf=S.needWho||"all", wOk=n=>wf==="all"||(wf==="me"?n.who===me:wf==="none"?!n.who:n.who===wf);
@@ -1716,7 +1716,7 @@ function bindNeeds(s){ loadToolCat(); loadMatCat(); loadMatPrices(()=>{ if(!S._m
   $("#nBought")?.addEventListener("click",()=>buyList(s.id));
   box.querySelectorAll("[data-nbuy]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.nbuy, g=buyGroups(s.id)[0], x=g?.l.find(x=>x.i===i); if(x) boughtSheet([{site:g.site,l:[x]}],()=>{ const st=S.sites.get(s.id); if(st){ S.siteTab="needs"; siteForm(st) } }) });
   box.querySelectorAll("[data-nwf]").forEach(b=>b.onclick=()=>{ S.needWho=b.dataset.nwf; re() });
-  box.querySelectorAll("[data-npk]").forEach(b=>b.onclick=()=>{ const [i,j]=b.dataset.npk.split(":").map(Number), l=s.needs||[], n=l[i]; if(!n) return; const c=matPackOf(n.name).filter(c=>!l.some(x=>normName(x.name)===normName(c.n)))[j]; if(!c) return;
+  box.querySelectorAll("[data-npk]").forEach(b=>b.onclick=()=>{ const [i,j]=b.dataset.npk.split(":").map(Number), l=s.needs||[], n=l[i]; if(!n) return; const c=matPackOf(n.name).filter(c=>!l.some(x=>matSame(x.name,c)))[j]; if(!c) return;
     save([...l,{name:c.n,qty:c.k!=null?packQty(n.qty,c.k,c.u):1,unit:c.u,kind:"material",qtySet:c.k!=null,req:1,of:n.name}]); toast("➕ "+c.n+(c.k!=null?"":" — вкажіть кількість")) });
   box.querySelectorAll("[data-npkx]").forEach(b=>b.onclick=()=>save((s.needs||[]).map((x,i)=>i===+b.dataset.npkx?{...x,pkDone:true}:x)));
   const setWho=(i,w)=>{ const l=s.needs.map(x=>({...x})); if(w) l[i].who=w; else delete l[i].who; save(l) };
@@ -1924,8 +1924,19 @@ const MAT_PACK_RULES=[
 ];
 function matPackOf(name){ const nm=String(name||""), rule=MAT_PACK_RULES.find(r=>r.m.test(nm)); if(!rule) return []; const l=matCat(), out=[], seen=new Set([normName(nm)]);
   for(const [rx,k,a] of rule.c){ let re; try{ re=new RegExp(rx,"i") }catch(_){ continue } const it=l.find(x=>re.test(x.name)); if(!it||seen.has(normName(it.name))) continue; seen.add(normName(it.name));
-    const p=matPriceOf({name:it.name,unit:it.unit}); out.push({n:it.name,k,a:!!a,u:it.unit,price:p?.price||0,cat:"Матеріали",mat:true}) }
+    const p=matPriceOf({name:it.name,unit:it.unit}); out.push({n:it.name,rx,k,a:!!a,u:it.unit,price:p?.price||0,cat:"Матеріали",mat:true}) }
   return out }
+// 🧱 «Такий матеріал уже є»: той самий за назвою, за шаблоном пропозиції, з однієї групи (розчинник = уайт-спірит)
+// або з тим самим «видом» — перші значущі слова назви («Розчинник» ≈ «Розчинник 646 (1 л)», але «Профіль CD» ≠ «Профіль UD»)
+const MAT_SAME=[/розчинник|уайт.?спірит|сольвент|ксилол|ацетон/i,/валик/i,/пензел|пензл|макловиц/i,/малярн\S* скотч|скотч малярн/i,/ванночк/i,/плівк\S* захисн/i,/колер|пігмент/i,/дріт в\S*язальн/i,/електрод/i,/перетворювач іржі|перетворювач ржавчини/i,/рукавиц/i,/очищувач піни/i,/пістолет для піни/i,/підрозетник/i,/маяк/i,/сітка абразивн|наждач/i,/герметик/i,/антисептик/i,/геотекстиль/i,/гофра/i];
+const MAT_STOP=new Set(["для","під","над","без","або","та","із","від","кг","мм","см","шт","м2","м3","мл","уп","пач","комплект","біла","білий","біле","сіра","сірий","чорна","чорний"]);
+function matKey(n){ return normName(n).replace(/ґ/g,"г").split(" ").filter(w=>/[a-zа-яіїє]/.test(w)&&!/\d/.test(w)&&!MAT_STOP.has(w)&&(w.length>=3||/^[a-z]{2}$/.test(w))).slice(0,2) }
+function matSame(name,c){ const a=String(name||""), b=c.n||c.name||"";
+  if(normName(a)===normName(b)) return true;
+  if(c.rx){ try{ if(new RegExp(c.rx,"i").test(a)) return true }catch(_){} }
+  if(MAT_SAME.some(re=>re.test(a)&&re.test(b))) return true;
+  const ka=matKey(a), kb=matKey(b); if(!ka.length||!kb.length) return false;
+  const [s1,l1]=ka.length<=kb.length?[ka,kb]:[kb,ka]; return s1.every((w,i)=>l1[i]===w) }
 function matCatSheet(){ closeSheet(); S.tab="money"; S.mtab="price"; S.priceMode="mat"; render() }
 function mcItemForm(i,cat,back){
   const items=matCat().map(x=>({...x})), it=i>=0?items[i]:{cat,name:"",unit:"шт",alt:""};
@@ -4253,7 +4264,7 @@ function kpFlow(saved,opts){
   const kpSig=()=>JSON.stringify([st.rows.filter(r=>r.on!==false).map(r=>[kpName(st,r)||"",+r.qty||0,r.unit||"",+r.price||0,!!r.mat,!!r.rec]),+st.disc||0,!!st.withMat]);
   if(saved) st._sig=kpSig();
   // ➕ під рядком — супутні роботи з пакета; 💡 рядок «Рекомендуємо також» (не в сумі)
-  const pkFor=r=>r.mat?matPackOf(r.name).filter(c=>!st.rows.some(x=>x.mat&&x.on!==false&&normName(x.name)===normName(c.n))):(r.p>=0&&items[r.p]?packOf(items[r.p],items).filter(c=>!st.rows.some(x=>!x.mat&&(x.room||"")===(r.room||"")&&(x.p===c.p||normW(x.name)===normW(c.n)))):[]);
+  const pkFor=r=>r.mat?matPackOf(r.name).filter(c=>!st.rows.some(x=>x.mat&&x.on!==false&&x!==r&&matSame(x.name,c))):(r.p>=0&&items[r.p]?packOf(items[r.p],items).filter(c=>!st.rows.some(x=>!x.mat&&(x.room||"")===(r.room||"")&&(x.p===c.p||normW(x.name)===normW(c.n)))):[]);
   const packCard=(r,i)=>{ if(r.on===false||r.rec||r.packDone||(r.mat&&!st.withMat)) return "";
     const pk=pkFor(r); if(!pk.length) return "";
     return `<div class="card" style="display:block;cursor:default;margin:-2px 0 8px 12px;border-left:3px solid var(--accent)"><div class="m" style="font-size:12.5px;margin-bottom:4px">➕ Зазвичай разом із «${esc(r.name)}»:</div>${pk.map((c,j)=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13.5px"><input type="checkbox" data-pk="${i}:${j}" style="width:20px;height:20px;flex:none"><span style="flex:1;min-width:0">${esc(c.n)} <span class="m" style="font-size:11.5px">${money(c.price)}/${esc(c.u)}</span></span><input data-pq="${i}:${j}" inputmode="decimal" value="" placeholder="${c.k!=null?packQty(r.qty,c.k,c.u):"к-сть"}" style="flex:0 0 62px;text-align:center;padding:4px"><span class="m" style="flex:0 0 30px;font-size:12px">${esc(c.u)}</span></label>`).join("")}
@@ -5284,7 +5295,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v265"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v266"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
