@@ -4216,7 +4216,7 @@ function surfOf(name,unit){ const n=String(name||"").toLowerCase(), sq=/м²|м2
   if(/стін|стіни|перегород|шпалер|штукатур|шпаклів|фарбуван|склополот|вагонк|3 д панел|декоратив/.test(n)) return "walls";
   return null }
 const r1=v=>Math.round((+v||0)*10)/10;
-function roomM(rm){ if(!rm) return {}; const l=+rm.l||0, w=+rm.w||0, h=+rm.h||0, win=(+rm.wn||0), dor=(+rm.dn||0), ww=+rm.ww||1.4, wh=+rm.wh||1.5, dw=+rm.dw||0.9, dh=+rm.dh||2.05;
+function roomM(rm){ if(!rm) return {}; if(rm.apt){ const f=+rm.area||0, p=+rm.perim||0, w=+rm.wallsS||0; return {floor:r1(f),ceil:r1(f),perim:r1(p),walls:r1(w),skirt:r1(Math.max(0,p-(+rm.doorsW||0))),slopes:r1(+rm.slopesL||0),wf:r1(w+f),wc:r1(w+f)} } const l=+rm.l||0, w=+rm.w||0, h=+rm.h||0, win=(+rm.wn||0), dor=(+rm.dn||0), ww=+rm.ww||1.4, wh=+rm.wh||1.5, dw=+rm.dw||0.9, dh=+rm.dh||2.05;
   const floor=+rm.area||l*w, perim=+rm.perim||(l&&w?2*(l+w):0), open=win*ww*wh+dor*dw*dh;
   const walls=Math.max(0,perim*h-open); // укоси: вікна з трьох боків + двері з трьох боків
   return {floor:r1(floor),ceil:r1(floor),perim:r1(perim),walls:r1(walls),skirt:r1(Math.max(0,perim-dor*dw)),slopes:r1(win*(2*wh+ww)+dor*(2*dh+dw)),wf:r1(walls+floor),wc:r1(walls+floor)} }
@@ -4247,7 +4247,8 @@ function parseRoom0(t){ const s=" "+String(t||"").toLowerCase().replace(/,(\d)/g
   if((m=s.match(new RegExp("довжин\\S*\\s*"+num)))) o.l=+m[1]; if((m=s.match(new RegExp("ширин\\S*\\s*"+num)))) o.w=+m[1];
   if((m=s.match(new RegExp("(?:висот\\S*|стел\\S*|\\sh)\\s*"+num)))) o.h=+m[1];
   if((m=s.match(new RegExp("площ\\S*\\s*"+num)))) o.area=+m[1]; if((m=s.match(new RegExp("периметр\\S*\\s*"+num)))) o.perim=+m[1];
-  const cnt=w=>{ const c=s.match(new RegExp("(?:^|[\\s,])(\\d{1,2})\\s*"+w)); return c?+c[1]:1 };
+  // «2 вікна» — кількість; «висота 3 вікно…» — 3 це висота, не кількість
+  const cnt=w=>{ const c=s.match(new RegExp("(\\S*)\\s+(\\d{1,2})\\s*"+w)); return c&&!/висот|довжин|ширин|площ|периметр|стел|^на$|^x$|^х$|^\\*$|^×$|\\d$/.test(c[1])?+c[2]:1 };
   if((m=s.match(new RegExp("(?:вікн|вікон)\\S*(?:\\s*"+num+by+num+")?")))){ o.wn=cnt("(?:вікн|вікон)"); if(m[1]){ o.ww=+m[1]; o.wh=+m[2] } }
   if((m=s.match(new RegExp("двер\\S*(?:\\s*"+num+by+num+")?")))){ o.dn=cnt("двер"); if(m[1]){ o.dw=+m[1]; o.dh=+m[2] } }
   return o }
@@ -4322,6 +4323,266 @@ async function kpDrafts(){ let l=[];
   const old=Date.now()-KPD_DAYS*864e5; l.filter(x=>!x.local&&(+x.at||0)<old).forEach(x=>S.db.doc(R("kpdrafts")+"/"+x.id).delete().catch(()=>{}));
   return l.filter(x=>(+x.at||0)>=old).sort((a,b)=>(b.at||0)-(a.at||0)) }
 function kpDraftDel(id){ try{ localStorage.removeItem("kpDraft:"+id) }catch(_){} if(id!=="new") S.db?.doc(R("kpdrafts")+"/"+id).delete().catch(()=>{}) }
+// ---------- 🏠 Квартира / будинок: калькулятор КП — приміщення → стіни (вікна, двері) → роботи → обсяги робіт і матеріалів ----------
+// Норми — довідник «Комплекси робіт і норми матеріалів» (kompl.js). Роботи кімнати йдуть на всі стіни; будь-яку роботу можна замінити
+// на окремій стіні чи ділянці — площа віднімається саме з неї. Матеріали можна замінити аналогом (норма перераховується).
+function loadKompl(){ if(window.KOMPL) return Promise.resolve(window.KOMPL);
+  return new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src="kompl.js"; s.onload=()=>ok(window.KOMPL||[]); s.onerror=()=>bad(new Error("Не вдалося завантажити довідник норм — потрібен інтернет")); document.head.appendChild(s) }) }
+const aptPl=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?b:c;
+const kR=(x,n=0)=>{ const p=10**n; return Math.round((+x||0)*p)/p };
+const kFn=new Map();
+function kEv(x,pr){ if(typeof x==="number") return x; const ks=Object.keys(pr), key=x.f+"|"+ks.join(","); let f=kFn.get(key);
+  if(!f){ try{ f=new Function("R",...ks,"return ("+x.f+")") }catch(_){ f=()=>0 } kFn.set(key,f) }
+  let v=0; try{ v=+f(kR,...ks.map(k=>+pr[k]||0)) }catch(_){} return isFinite(v)?v:0 }
+const kBy=t=>(window.KOMPL||[]).find(c=>c.t===t);
+const aNum=v=>{ const x=parseFloat(String(v??"").replace(",",".")); return isFinite(x)?x:0 };
+const aF=v=>String(Math.round((+v||0)*100)/100).replace(".",",");
+const aId=()=>"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const APT_GEO=["L","H","kP"]; // підставляються з розмірів, не питаємо
+const APT_SLOPE=["","Укіс віконний: штукатурка, шпаклівка, фарбування","Укоси з гіпсокартону","Укоси з ПВХ сендвіч-панелі"];
+const APT_WHERE={wj:["стіна"],cj:["стеля"],fj:["підлога"],pj:["периметр"],tj:["точка","об'єкт","отвір"]};
+const APT_PTS=[["Точка розетки (прихована проводка)","🔌 Розетки"],["Точка вимикача","💡 Вимикачі"],["Точка освітлення: люстра / підвісний світильник","🪔 Люстри"],["Точка освітлення: точковий світильник у ГКЛ","🔦 Точкові"],["Розподільча коробка","📦 Коробки"],["Точка водопостачання","🚰 Вода"],["Точка каналізації","🚽 Каналізація"]];
+// типові набори за назвою приміщення — одразу заповнюються, далі правите
+const APT_TPL=[
+ {re:/санвуз|ванн|туалет|душ|с\/в|уборн/i,door:1,wj:[{t:"Плитка на стіни"}],fj:[{t:"Гідроізоляція санвузла"},{t:"Керамограніт на підлогу",p:{pl:0}}],cj:[{t:"Шпаклівка стелі під фарбування",p:{glass:0}},{t:"Фарбування стелі"}],
+  tj:[{t:"Точка водопостачання",n:4},{t:"Точка каналізації",n:3},{t:"Точка розетки (прихована проводка)",n:2},{t:"Точка вимикача",n:1},{t:"Точка освітлення: люстра / підвісний світильник",n:1},{t:"Витяжний вентилятор у санвузлі",n:1}]},
+ {re:/кухн/i,door:1,wj:[{t:"Штукатурка стін гіпсова по маяках"},{t:"Шпаклівка стін під фарбування"},{t:"Фарбування стін"}],fj:[{t:"Стяжка цементно-піщана / напівсуха"},{t:"Керамограніт на підлогу"}],cj:[{t:"Шпаклівка стелі під фарбування"},{t:"Фарбування стелі"}],
+  tj:[{t:"Точка розетки (прихована проводка)",n:7},{t:"Точка вимикача",n:1},{t:"Точка освітлення: люстра / підвісний світильник",n:1},{t:"Точка водопостачання",n:2},{t:"Точка каналізації",n:1},{t:"Розподільча коробка",n:1}]},
+ {re:/коридор|передпок|хол|прихож|тамбур/i,door:0,wj:[{t:"Штукатурка стін гіпсова по маяках"},{t:"Шпаклівка стін під фарбування"},{t:"Фарбування стін"}],fj:[{t:"Стяжка цементно-піщана / напівсуха"},{t:"Ламінат"}],cj:[{t:"Шпаклівка стелі під фарбування"},{t:"Фарбування стелі"}],
+  tj:[{t:"Точка розетки (прихована проводка)",n:2},{t:"Точка вимикача",n:2},{t:"Точка освітлення: люстра / підвісний світильник",n:2},{t:"Розподільча коробка",n:1}]},
+ {re:/балкон|лоджі/i,door:0,wj:[{t:"Штукатурка стін гіпсова по маяках"},{t:"Шпаклівка стін під фарбування"},{t:"Фарбування стін"}],fj:[{t:"Стяжка з утепленням"}],cj:[{t:"Фарбування стелі"}],tj:[{t:"Точка розетки (прихована проводка)",n:1},{t:"Точка освітлення: люстра / підвісний світильник",n:1}]},
+ {re:/./,door:1,wj:[{t:"Штукатурка стін гіпсова по маяках"},{t:"Шпаклівка стін під шпалери"},{t:"Шпалери флізелінові 1,06 м"}],fj:[{t:"Стяжка цементно-піщана / напівсуха"},{t:"Ламінат"}],cj:[{t:"Шпаклівка стелі під фарбування"},{t:"Фарбування стелі"}],
+  tj:[{t:"Точка розетки (прихована проводка)",n:4},{t:"Точка вимикача",n:1},{t:"Точка освітлення: люстра / підвісний світильник",n:1},{t:"Розподільча коробка",n:1}]}];
+// аналоги матеріалів: [назва, коефіцієнт норми відносно першого в групі]
+const APT_ALT=[
+ [["Серпянка 90 м",1],["Серпянка 20 м",1],["Стрічка паперова для швів",1]],
+ [["Шпаклівка Knauf Fugen 25 кг",1],["Шпаклівка Knauf Uniflott 25 кг",0.65],["Шпаклівка Sheetrock 28 кг",1.25],["Шпаклівка для швів ГКЛ",1]],
+ [["Шпаклівка фінішна Knauf HP Finish 25 кг",1],["Шпаклівка фінішна Knauf Satengips 25 кг",1],["Шпаклівка полімерна Ceresit CT 127 25 кг",1.2],["Шпаклівка Vetonit LR+ 20 кг",1.2],["Шпаклівка готова фінішна (відро 25 кг)",1],["Шпаклівка Sheetrock 28 кг",1]],
+ [["Шпаклівка стартова гіпсова 30 кг",1],["Шпаклівка стартова Knauf HP Start 25 кг",1],["Шпаклівка фасадна Ceresit CT 225 25 кг",1.3]],
+ [["Штукатурка гіпсова Knauf Rotband 30 кг",1],["Штукатурка гіпсова Knauf MP 75 30 кг",1.06],["Штукатурка гіпсова Kreisel 30 кг",1],["Штукатурка гіпсова Siltek 30 кг",1],["Штукатурка гіпсова Polimin 30 кг",1],["Штукатурка цементна Kreisel 25 кг",2]],
+ [["Ґрунтовка глибокого проникнення",1],["Ґрунтовка Ceresit CT 17 10 л",1],["Ґрунтовка Knauf Tiefengrund 10 л",1],["Ґрунтовка Kreisel 301 (10 л)",1],["Ґрунтовка глибокого проникнення концентрат 1:4 (1 л)",0.2]],
+ [["Клей для плитки Ceresit CM 11",1],["Клей для плитки Ceresit CM 14 25 кг",1],["Клей для плитки Ceresit CM 16",1],["Клей для плитки Ceresit CM 117 Flex 25 кг",1],["Клей для плитки Kreisel 104 25 кг",1],["Клей для плитки Polimin P-24 Elastic 25 кг",1]],
+ [["Затирка для швів Ceresit CE 40 (2 кг)",1],["Затирка для швів Ceresit CE 33 (2 кг)",1],["Затирка для швів Mapei Ultracolor Plus (2 кг)",1],["Затирка епоксидна Litokol Starlike (2,5 кг)",0.97]],
+ [["Гідроізоляція Ceresit CR 66 (комплект 17,5 кг)",1],["Гідроізоляція Ceresit CR 65 25 кг",1.15],["Гідроізоляція Ceresit CL 51 (15 кг)",0.4]],
+ [["Фарба інтер'єрна для стін і стель",1],["Фарба інтер'єрна Снєжка Еко 10 л",1],["Фарба інтер'єрна Ceresit IN 52 10 л",0.87],["Фарба інтер'єрна Caparol 10 л",0.87],["Фарба інтер'єрна Tikkurila Euro 7 10 л",0.75],["Фарба інтер'єрна Dulux (10 л)",0.8]],
+ [["Ламінат 33 клас",1],["Ламінат 32 клас",1],["Ламінат 34 клас",1],["Ламінат водостійкий",1],["Вінілова підлога SPC 5 мм з підкладкою",1],["Паркетна дошка",1]],
+ [["Пінополістирол ПСБ-С-25 100 мм",1],["Пінополістирол фасадний графітовий 100 мм",1],["Пінополістирол ПСБ-С-35 100 мм",1]],
+ [["Труба PPR 20 мм",1],["Труба металопластикова 16 мм",1],["Труба металопластикова 20 мм",1]],
+ [["Кабель ВВГнг 3×2,5",1],["Кабель NYM 3×2,5",1]],[["Кабель ВВГнг 3×1,5",1],["Кабель NYM 3×1,5",1]],
+ [["Гіпсокартон Knauf стіновий 12,5 мм",1],["Гіпсокартон Siniat стіновий 12,5 мм",1],["Гіпсокартон стіновий 12,5 мм",1],["Гіпсокартон Knauf вологостійкий 12,5 мм",1]]];
+function aptGeo(rm){ const H=aNum(rm.h)||2.7;
+  const walls=(rm.walls||[]).map((w,i)=>{ const h=aNum(w.H)||H, L=aNum(w.L), op=(w.ops||[]).reduce((a,o)=>a+aNum(o.w)*aNum(o.h),0); return {...w,i,L,H:h,S:Math.max(0,kR(L*h-op,3))} });
+  const P=kR(walls.reduce((a,w)=>a+w.L,0),2), S=aNum(rm.S)||(walls.length===4&&Math.abs(walls[0].L-walls[2].L)<0.05?kR(walls[0].L*walls[1].L,2):0);
+  const win=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="w")), dor=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="d"));
+  return {H,walls,P,S,SW:kR(walls.reduce((a,w)=>a+w.S,0),2),kP:S?kR(P/S,2):1,win,dor,slopes:kR(win.reduce((a,o)=>a+2*aNum(o.h)+aNum(o.w),0),2)} }
+const aptPack=(name)=>{ const m=String(name).match(/(\d+(?:[.,]\d+)?)\s*(кг|л|м)(?![²\wа-яіїє])/); return m?[aNum(m[1]),m[2]==="кг"?"міш.":m[2]==="м"?"рул.":"шт"]:null };
+const aptPackU=l=>{ const s=String(l||"").toLowerCase(); return /^міш/.test(s)?"мішок":/^каніс/.test(s)?"каністра":/^відр/.test(s)?"відро":/^рул/.test(s)?"рулон":/^лист/.test(s)?"лист":/^уп/.test(s)?"упак":/^компл/.test(s)?"компл":"шт" };
+function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A.sw||{};
+  const run=(c,Q,geo,room,job,lbl)=>{ if(!c||!(Q>0)) return; const pr={}; c.pr.forEach(p=>pr[p.c]=p.d); Object.assign(pr,job?.p||{},geo||{});
+    const on=new Set(job?.on||[]), off=new Set(job?.off||[]);
+    for(const w of c.w){ if(w.o?!on.has(w.n):off.has(w.n)) continue; const q=Q*kEv(w.k,pr); if(!(q>0)) continue;
+      const k=room+"|"+w.n, x=W.get(k)||{room,name:w.n,unit:w.u,qty:0}; x.qty+=q; W.set(k,x) }
+    for(const m of c.m){ if(m.o?!on.has(m.n):off.has(m.n)) continue; let q=Q*kEv(m.v,pr); if(!(q>0)) continue; let name=m.n, pk=m.pk||null;
+      const s=sw[m.n]; if(s?.n){ name=s.n; q*=+s.f||1; pk=aptPack(s.n)||(s.n===m.n?pk:null) }
+      const x=M.get(name)||{name,unit:m.u,qty:0,pk}; x.qty+=q; M.set(name,x) }
+    const r=rep.find(x=>x.room===room&&x.t===c.t&&x.lbl===lbl); if(r) r.Q+=Q; else rep.push({room,t:c.t,Q,u:c.u,lbl}) };
+  for(const rm of A.rooms||[]){ const g=aptGeo(rm), ex=rm.ex||[];
+    const exA=e=>aNum(e.S)||(aNum(e.a)*aNum(e.b))||(e.at==="floor"||e.at==="ceil"?g.S:(g.walls.find(w=>w.id===e.at)?.S||0));
+    const minus=(at,t)=>ex.filter(e=>(typeof at==="function"?at(e.at):e.at===at)&&(e.r||[]).some(r=>r.f===t)).reduce((a,e)=>a+exA(e),0);
+    for(const w of g.walls) for(const j of rm.wj||[]) run(kBy(j.t),kR(w.S-minus(w.id,j.t),3),{L:w.L,H:w.H,kP:g.kP},rm.id,j,"стіни");
+    for(const j of rm.cj||[]) run(kBy(j.t),kR(g.S-minus("ceil",j.t),2),{kP:g.kP},rm.id,j,"стеля");
+    for(const j of rm.fj||[]) run(kBy(j.t),kR(g.S-minus("floor",j.t),2),{kP:g.kP},rm.id,j,"підлога");
+    for(const e of ex){ const w=g.walls.find(x=>x.id===e.at), a=exA(e); for(const r of e.r||[]) if(r.to) run(kBy(r.to),kR(a,2),w?{L:w.L,H:w.H,kP:g.kP}:{kP:g.kP},rm.id,{t:r.to,p:r.p||{}},"заміна") }
+    for(const j of rm.pj||[]) run(kBy(j.t),g.P,{},rm.id,j,"периметр");
+    for(const j of rm.tj||[]) run(kBy(j.t),aNum(j.n),{},rm.id,j,"точки");
+    if(rm.slope) for(const o of g.win) run(kBy(rm.slope),kR(2*aNum(o.h)+aNum(o.w),2),{w:aNum(o.d)||0.3},rm.id,rm.slopeJob||{t:rm.slope},"укоси");
+    if(rm.sill) for(const o of g.win) run(kBy("Підвіконня"),aNum(o.w),{},rm.id,null,"підвіконня");
+    if(rm.doors) for(const o of g.dor) run(kBy("Міжкімнатні двері"),1,{},rm.id,null,"двері") }
+  for(const j of A.other||[]) run(kBy(j.t),aNum(j.q),{},"",j,"об'єкт");
+  const items=priceList(), pIdx=new Map(items.map((it,i)=>[normName(it.name),i])), CEIL=["шт","мішок","точка","контур","стояк","комплекс","лист","рейс","врізка"];
+  const rows=[...W.values()].map(x=>{ const i=pIdx.get(normName(x.name)), it=i!=null?items[i]:null, u=it?it.unit:x.unit;
+    return {on:true,gen:1,packDone:true,name:it?it.name:x.name,qty:CEIL.includes(u)?Math.ceil(kR(x.qty,3)):kR(x.qty,2),unit:u,price:it?+it.price||0:0,p:it?i:-1,cat:it?.cat||"Інші роботи",...(x.room?{room:x.room}:{})} });
+  const PCS=["шт","балон","туба","рулон","упак","компл","лист","мішок","відро","каністра"];
+  for(const x of M.values()){ const b=matBase(x.name), cu=b?.unit||x.unit; let q=x.qty, u=x.unit;
+    if(x.pk&&(!b||normUnit(cu)!==normUnit(x.unit))){ q=Math.ceil(kR(x.qty/x.pk[0],3)); u=b?cu:aptPackU(x.pk[1]) } else q=PCS.includes(u)?Math.ceil(kR(q,3)):kR(q,2);
+    const pr=matPriceOf({name:b?.name||x.name,unit:u});
+    rows.push({on:true,gen:1,mat:true,name:b?.name||x.name,qty:q,unit:u,price:pr?.price||0,p:-1,cat:"Матеріали",priceSrc:pr?(pr.src||"")+(pr.title?": "+pr.title:""):"",mq:kR(x.qty,2),mu:x.unit}) }
+  const rooms=(A.rooms||[]).map(rm=>{ const g=aptGeo(rm); return {id:rm.id,name:rm.name||"Приміщення",area:g.S,perim:g.P,h:g.H,wallsS:g.SW,slopesL:g.slopes,doorsW:kR(g.dor.reduce((a,o)=>a+aNum(o.w),0),2),apt:1} });
+  return {rows,rooms,rep} }
+const aptKey=x=>(x.mat?"m":"w")+"|"+(x.room||"")+"|"+normName(x.name);
+function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen).map(x=>[aptKey(x),x])), off=new Set(st.apt?.off||[]), ids=new Set(r.rooms.map(x=>x.id));
+  r.rows.forEach(x=>{ const k=aptKey(x), o=prev.get(k); if(o?o.on===false:off.has(k)) x.on=false; if(!o) return; if(o.pe){ x.price=o.price; x.pe=1 } if(o.qe){ x.qty=o.qty; x.qe=1 } if(o.toPrice) x.toPrice=o.toPrice });
+  st.rows=[...r.rows,...st.rows.filter(x=>!x.gen)]; st.rooms=[...r.rooms,...(st.rooms||[]).filter(x=>!x.apt&&!ids.has(x.id))]; st.withMat=true; if(st.apt) delete st.apt.off; return r }
+// обміри з об'єкта (довжина × ширина) → приміщення калькулятора: 4 стіни, вікна на 2-й, двері на 4-й
+function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
+  if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
+    a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area; return a }) }
+const aptTpl=n=>APT_TPL.find(x=>x.re.test(n||""))||APT_TPL[APT_TPL.length-1];
+function aptNewRoom(name){ const t=aptTpl(name); const cp=a=>JSON.parse(JSON.stringify(a||[]));
+  return {id:aId(),name:name||"Приміщення",h:2.7,walls:[],wj:cp(t.wj),cj:cp(t.cj),fj:cp(t.fj),pj:[],tj:cp(t.tj),ex:[],slope:APT_SLOPE[1],sill:1,doors:t.door} }
+function aptOv(z){ const o=document.createElement("div"); o.className="overlay"; o.style.zIndex=String(z||1100); o.innerHTML=`<div class="sheet" style="max-height:94vh;overflow:auto"></div>`; document.body.appendChild(o); return o }
+const aptSet=(ov,html)=>{ const sh=ov.firstElementChild, sc=sh.scrollTop; sh.innerHTML=html; sh.scrollTop=sc; if(typeof addMics==="function") addMics(sh) };
+const aptJobLine=j=>{ const c=kBy(j.t); if(!c) return esc(j.t)+" ⚠️"; const ps=c.pr.filter(p=>!APT_GEO.includes(p.c)&&j.p&&j.p[p.c]!=null&&+j.p[p.c]!==+p.d).map(p=>`${p.l} ${aF(j.p[p.c])}${p.u?" "+p.u:""}`);
+  return esc(c.t)+(ps.length?` <span class="m">· ${esc(ps.join(", "))}</span>`:"")+((j.on||[]).length||(j.off||[]).length?` <span class="m">· змінено склад</span>`:"") };
+// вибір комплексу з довідника (пошук, фільтр за місцем)
+function aptPick(where,onPick,z){ const ov=aptOv(z||1400); let q="";
+  const draw=()=>{ const l=(window.KOMPL||[]).filter(c=>(!where||where.includes(c.wh))&&(!q||normW(c.t+" "+c.key+" "+c.s).includes(normW(q))));
+    const g={}; l.forEach(c=>(g[c.s]=g[c.s]||[]).push(c));
+    aptSet(ov,`<h2>Додати роботу</h2><input id="apQ" placeholder="🔍 Пошук: штукатурка, плитка, стяжка…" value="${esc(q)}" style="margin-bottom:8px">
+      ${Object.entries(g).map(([s,cs])=>`<div class="section-t" style="margin-top:10px">${esc(s)}</div><div class="list">${cs.map(c=>`<div class="card" data-apc="${esc(c.t)}" style="padding:8px 10px"><div class="main"><div class="t" style="font-size:14px">${esc(c.t)}</div><div class="m">на 1 ${esc(c.u)} · ${esc(c.key)}</div></div></div>`).join("")}</div>`).join("")||`<div class="empty">Нічого не знайшлося</div>`}
+      <div class="actions"><button class="btn ghost" data-apx>Закрити</button></div>`);
+    const i=ov.querySelector("#apQ"); i.oninput=()=>{ q=i.value; const p=i.selectionStart; draw(); const n=ov.querySelector("#apQ"); n.focus(); n.setSelectionRange(p,p) } };
+  ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-apx]")) return ov.remove(); const c=e.target.closest("[data-apc]"); if(c){ ov.remove(); onPick(c.dataset.apc) } }); draw() }
+// одна робота: параметри + що з комплексу брати (за потреби — вмикаємо, зайве — вимикаємо)
+function aptJob(job,onSave,onDel,z){ const c=kBy(job.t); if(!c){ toast("Немає в довіднику: "+job.t); return } const ov=aptOv(z||1400); const j=JSON.parse(JSON.stringify(job)); j.p=j.p||{}; j.on=j.on||[]; j.off=j.off||[];
+  const isOn=x=>x.o?j.on.includes(x.n):!j.off.includes(x.n);
+  const pr={}; c.pr.forEach(p=>pr[p.c]=p.d); Object.assign(pr,j.p);
+  const row=(x,kind)=>{ const v=kEv(kind==="w"?x.k:x.v,pr); return `<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line)"><input type="checkbox" data-aj="${esc(x.n)}" ${isOn(x)?"checked":""} style="margin-top:2px"><span style="flex:1;font-size:13.5px;${isOn(x)?"":"opacity:.55"}">${esc(x.n)}<span class="m"> · ${v?aF(kR(v,3)):"—"} ${esc(x.u)} на 1 ${esc(c.u)}${(kind==="w"?x.no:x.h)?" · "+esc(kind==="w"?x.no:x.h):""}</span></span></label>` };
+  const draw=()=>{ Object.assign(pr,j.p); aptSet(ov,`<h2>${esc(c.t)}</h2><div class="m" style="margin:-4px 0 8px">Основна робота: ${esc(c.key)}${c.b?" · "+esc(c.b):""}</div>
+    ${c.pr.filter(p=>!APT_GEO.includes(p.c)).map(p=>`<div class="field"><label>${esc(p.l)}${p.u?", "+esc(p.u):""}</label><input data-ap="${p.c}" inputmode="decimal" value="${esc(aF(j.p[p.c]??p.d))}"></div>`).join("")}
+    <div class="section-t">Роботи (● завжди, зніміть зайве; ○ — за потреби)</div>${c.w.map(x=>row(x,"w")).join("")}
+    ${c.m.length?`<div class="section-t" style="margin-top:8px">Матеріали</div>${c.m.map(x=>row(x,"m")).join("")}`:""}
+    <div class="actions">${onDel?`<button class="btn danger" data-apdel>🗑</button>`:""}<button class="btn ghost" data-apx>Скасувати</button><button class="btn" data-apok>Готово</button></div>`) };
+  ov.addEventListener("change",e=>{ const p=e.target.dataset.ap, n=e.target.dataset.aj;
+    if(p){ const v=aNum(e.target.value), d=c.pr.find(x=>x.c===p)?.d; if(+v===+d) delete j.p[p]; else j.p[p]=v; draw() }
+    if(n!=null){ const x=[...c.w,...c.m].find(y=>y.n===n); if(x.o){ j.on=j.on.filter(y=>y!==n); if(e.target.checked) j.on.push(n) } else { j.off=j.off.filter(y=>y!==n); if(!e.target.checked) j.off.push(n) } draw() } });
+  ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-apx]")) return ov.remove(); if(e.target.closest("[data-apdel]")){ ov.remove(); onDel(); return }
+    if(e.target.closest("[data-apok]")){ if(!j.on.length) delete j.on; if(!j.off.length) delete j.off; if(!Object.keys(j.p).length) delete j.p; ov.remove(); onSave(j) } }); draw() }
+// заміна роботи на стіні / ділянці / зоні підлоги чи стелі
+function aptEx(rm,ex0,onSave,onDel){ const g=aptGeo(rm), ov=aptOv(1400), e=JSON.parse(JSON.stringify(ex0||{at:g.walls[0]?.id||"floor",r:[]})); e.r=e.r||[];
+  const grp=at=>at==="floor"?"fj":at==="ceil"?"cj":"wj";
+  const draw=()=>{ const jobs=rm[grp(e.at)]||[], wh=APT_WHERE[grp(e.at)], cands=(window.KOMPL||[]).filter(c=>wh.includes(c.wh));
+    const whole=e.at==="floor"||e.at==="ceil"?g.S:(g.walls.find(w=>w.id===e.at)?.S||0), mode=aNum(e.S)?"s":aNum(e.a)?"ab":"all";
+    aptSet(ov,`<h2>✂️ Заміна роботи на ділянці</h2><div class="m" style="margin:-4px 0 8px">Решта робіт на цій площі лишається. Площа віднімається саме з роботи, яку міняєте.</div>
+      <div class="field"><label>Де</label><select id="axAt">${g.walls.map(w=>`<option value="${w.id}" ${e.at===w.id?"selected":""}>Стіна ${w.i+1} (${aF(w.L)} м, ${aF(w.S)} м²)</option>`).join("")}<option value="ceil" ${e.at==="ceil"?"selected":""}>Стеля (${aF(g.S)} м²)</option><option value="floor" ${e.at==="floor"?"selected":""}>Підлога (${aF(g.S)} м²)</option></select></div>
+      <div class="seg" id="axM" style="margin-bottom:6px"><button type="button" data-v="all" class="${mode==="all"?"on":""}">Уся (${aF(whole)} м²)</button><button type="button" data-v="ab" class="${mode==="ab"?"on":""}">Ділянка a × b</button><button type="button" data-v="s" class="${mode==="s"?"on":""}">Площа</button></div>
+      ${mode==="ab"?`<div class="row"><div class="field"><label>a, м</label><input id="axA" inputmode="decimal" value="${esc(aF(e.a||""))}"></div><div class="field"><label>b, м</label><input id="axB" inputmode="decimal" value="${esc(aF(e.b||""))}"></div></div>`:mode==="s"?`<div class="field"><label>Площа, м²</label><input id="axS" inputmode="decimal" value="${esc(aF(e.S||""))}"></div>`:""}
+      <div class="section-t">Що змінити на цій площі</div>
+      ${jobs.length?jobs.map(j=>{ const r=e.r.find(x=>x.f===j.t); return `<div class="field"><label>${esc(j.t)} →</label><select data-axf="${esc(j.t)}"><option value="__keep" ${!r?"selected":""}>без змін</option><option value="" ${r&&!r.to?"selected":""}>✕ не робити тут</option>${cands.filter(c=>c.t!==j.t).map(c=>`<option ${r&&r.to===c.t?"selected":""}>${esc(c.t)}</option>`).join("")}</select></div>` }).join(""):`<div class="empty">На ${e.at==="floor"?"підлозі":e.at==="ceil"?"стелі":"стінах"} ще немає робіт приміщення.</div>`}
+      <div class="m" style="margin:2px 0 4px">Можна й лише додати роботу на ділянці:</div><select id="axAdd"><option value="">— додати роботу тільки тут —</option>${cands.map(c=>`<option>${esc(c.t)}</option>`).join("")}</select>
+      ${e.r.filter(r=>!r.f).map(r=>`<div class="m" style="margin-top:4px">+ ${esc(r.to)} <a href="#" data-axd="${esc(r.to)}" onclick="return false">✕</a></div>`).join("")}
+      <div class="actions">${onDel?`<button class="btn danger" data-apdel>🗑</button>`:""}<button class="btn ghost" data-apx>Скасувати</button><button class="btn" data-apok>Готово</button></div>`) };
+  ov.addEventListener("change",ev=>{ const t=ev.target;
+    if(t.id==="axAt"){ e.at=t.value; e.r=[]; delete e.S; delete e.a; delete e.b; draw() }
+    else if(t.id==="axA") e.a=aNum(t.value); else if(t.id==="axB") e.b=aNum(t.value); else if(t.id==="axS") e.S=aNum(t.value);
+    else if(t.dataset.axf!=null){ const f=t.dataset.axf; e.r=e.r.filter(x=>x.f!==f); if(t.value!=="__keep") e.r.push({f,to:t.value}) }
+    else if(t.id==="axAdd"&&t.value){ e.r.push({f:"",to:t.value}); draw() } });
+  ov.addEventListener("click",ev=>{ const m=ev.target.closest("#axM button"); if(m){ const v=m.dataset.v; if(v==="all"){ delete e.S; delete e.a; delete e.b } else if(v==="ab"){ delete e.S; e.a=e.a||1; e.b=e.b||1 } else { delete e.a; delete e.b; e.S=e.S||1 } draw(); return }
+    const d=ev.target.closest("[data-axd]"); if(d){ e.r=e.r.filter(x=>!(x.f===""&&x.to===d.dataset.axd)); draw(); return }
+    if(ev.target===ov||ev.target.closest("[data-apx]")) return ov.remove(); if(ev.target.closest("[data-apdel]")){ ov.remove(); onDel(); return }
+    if(ev.target.closest("[data-apok]")){ if(!e.r.length){ toast("Виберіть, що змінити на ділянці"); return } ov.remove(); onSave(e) } }); draw() }
+const aptExLine=(rm,e)=>{ const g=aptGeo(rm), w=g.walls.find(x=>x.id===e.at), where=e.at==="floor"?"Підлога":e.at==="ceil"?"Стеля":w?`Стіна ${w.i+1}`:"?",
+  a=aNum(e.S)?aF(e.S)+" м²":aNum(e.a)?`ділянка ${aF(e.a)} × ${aF(e.b)}`:"уся";
+  return `${where} · ${a}: `+(e.r||[]).map(r=>r.f?`${r.f.split(" (")[0]} → ${r.to?r.to.split(" (")[0]:"не робити"}`:`+ ${r.to.split(" (")[0]}`).join("; ") };
+// приміщення: розміри, стіни, вікна/двері, роботи
+function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
+  const save=()=>{ if(isNew&&!A.rooms.includes(rm)) A.rooms.push(rm); back() };
+  const jobs=(k,ttl,hint)=>`<div class="section-t" style="margin-top:12px">${ttl}</div>${hint?`<div class="m" style="font-size:12px;margin:-2px 0 4px">${hint}</div>`:""}
+    <div class="list">${(rm[k]||[]).map((j,i)=>`<div class="card" data-aj="${k}|${i}" style="padding:7px 10px;align-items:center"><div class="main" style="font-size:13.5px">${aptJobLine(j)}</div><span class="m">⚙️</span></div>`).join("")}</div>
+    <button type="button" class="btn ghost sm" data-aadd="${k}" style="width:100%;margin-top:4px">+ Робота</button>`;
+  const draw=()=>{ const g=aptGeo(rm);
+    aptSet(ov,`<h2>${isNew?"Нове приміщення":"🏠 "+esc(rm.name)}</h2>
+      <div class="row"><div class="field" style="flex:2"><label>Назва</label><input id="arN" value="${esc(rm.name)}" list="arNl" placeholder="Спальня"><datalist id="arNl">${["Спальня","Вітальня","Дитяча","Кухня","Санвузол","Ванна","Туалет","Коридор","Кабінет","Балкон","Гардероб"].map(x=>`<option value="${x}">`).join("")}</datalist></div>
+        <div class="field"><label>Висота, м</label><input id="arH" inputmode="decimal" value="${esc(aF(rm.h))}"></div></div>
+      <div class="field"><label>🎤 Надиктуйте розміри — стіни створяться самі</label><textarea id="arT" rows="2" placeholder="спальня 2,5 на 7, висота 3, вікно 1,5 на 1,2, двері"></textarea><button type="button" class="btn ghost sm" id="arP" style="width:100%;margin-top:6px">Розібрати</button></div>
+      <div class="section-t">Стіни <span class="m" style="text-transform:none;letter-spacing:0">· усі ${aF(g.SW)} м² · периметр ${aF(g.P)} м</span></div>
+      ${g.walls.map(w=>`<div class="card" style="display:block;cursor:default;padding:8px 10px;margin-bottom:6px"><div style="display:flex;gap:6px;align-items:center"><b style="min-width:58px">Стіна ${w.i+1}</b>
+        <input data-awL="${w.id}" inputmode="decimal" value="${esc(aF(w.L))}" style="width:70px;padding:6px 8px"><span class="m">×</span><input data-awH="${w.id}" inputmode="decimal" value="${esc(w.H===g.H&&!aNum(rm.walls[w.i].H)?"":aF(w.H))}" placeholder="${esc(aF(g.H))}" style="width:64px;padding:6px 8px"><span class="m" style="margin-left:auto">${aF(w.S)} м²</span>
+        <button type="button" class="btn ghost sm" data-awdel="${w.id}" style="padding:3px 8px">✕</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(w.ops||[]).map((o,k)=>`<span class="chip" data-aop="${w.id}|${k}" style="font-size:12.5px">${o.t==="w"?"🪟":"🚪"} ${aF(o.w)}×${aF(o.h)}${o.t==="w"?` · укіс ${aF(o.d||0.3)}`:""} ✕</span>`).join("")}
+        <button type="button" class="chip" data-aow="${w.id}" style="font:inherit;font-size:12.5px">+ 🪟 вікно</button><button type="button" class="chip" data-aod="${w.id}" style="font:inherit;font-size:12.5px">+ 🚪 двері</button></div></div>`).join("")}
+      <div class="row"><button type="button" class="btn ghost sm" id="arW" style="flex:1">+ Стіна</button><button type="button" class="btn ghost sm" id="ar4" style="flex:1">▭ 4 стіни за розмірами</button></div>
+      <div class="field" style="margin-top:8px"><label>Площа підлоги, м² <span class="m">(порахована: ${aF(aptGeo({...rm,S:0}).S)||"—"}; для Г-подібної — впишіть)</span></label><input id="arS" inputmode="decimal" value="${esc(aNum(rm.S)?aF(rm.S):"")}" placeholder="${esc(aF(g.S))}"></div>
+      ${jobs("wj","Роботи на стінах (на всі стіни)","обсяг = площа всіх стін; окрему стіну чи ділянку — заміною нижче")}
+      <div class="section-t" style="margin-top:12px">✂️ Заміни на стіні / ділянці / зоні</div>
+      ${(rm.ex||[]).map((e,i)=>`<div class="card" data-aex="${i}" style="padding:7px 10px"><div class="main" style="font-size:13px">${esc(aptExLine(rm,e))}</div></div>`).join("")}
+      <button type="button" class="btn ghost sm" id="arEx" style="width:100%;margin-top:4px">+ Заміна на ділянці</button>
+      ${g.win.length||g.dor.length?`<div class="section-t" style="margin-top:12px">Вікна й двері</div>
+        ${g.win.length?`<div class="field"><label>Укоси (${g.win.length} вікн., ${aF(g.slopes)} м.п.)</label><select id="arSl">${APT_SLOPE.map(t=>`<option value="${esc(t)}" ${(rm.slope||"")===t?"selected":""}>${t?esc(t):"— без укосів"}</option>`).join("")}</select></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" id="arSi" ${rm.sill?"checked":""}> Підвіконня</label>`:""}
+        ${g.dor.length?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="arDo" ${rm.doors?"checked":""}> Міжкімнатні двері (${g.dor.length} шт)</label>`:""}`:""}
+      ${jobs("cj","Стеля",`площа ${aF(g.S)} м²`)}${jobs("fj","Підлога",`площа ${aF(g.S)} м²; стяжка, покриття, тепла підлога`)}${jobs("pj","По периметру",`${aF(g.P)} м.п.: короб, підсвітка`)}
+      <div class="section-t" style="margin-top:12px">Точки й комплекти</div>
+      ${(rm.tj||[]).map((j,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0"><span style="flex:1;font-size:13.5px" data-aj="tj|${i}">${esc((APT_PTS.find(x=>x[0]===j.t)||[,j.t])[1])} <span class="m">⚙️</span></span><input data-atn="${i}" inputmode="numeric" value="${esc(aF(j.n))}" style="width:64px;padding:6px 8px"></div>`).join("")}
+      <button type="button" class="btn ghost sm" data-aadd="tj" style="width:100%;margin-top:4px">+ Точка / комплект (ванна, інсталяція, радіатор…)</button>
+      <div class="actions">${isNew?"":`<button type="button" class="btn danger" id="arDel">🗑</button><button type="button" class="btn ghost" id="arCp">📋 Копія</button>`}<button type="button" class="btn" id="arOk">Готово</button></div>`) };
+  const wall=id=>rm.walls.find(w=>w.id===id);
+  ov.addEventListener("change",e=>{ const t=e.target, d=t.dataset;
+    if(t.id==="arN"){ const was=rm.name; rm.name=t.value.trim()||"Приміщення"; if(isNew&&!rm.touched&&aptTpl(rm.name)!==aptTpl(was)){ const n=aptNewRoom(rm.name); Object.assign(rm,{wj:n.wj,cj:n.cj,fj:n.fj,tj:n.tj,doors:n.doors}) } draw() }
+    else if(t.id==="arH"){ rm.h=aNum(t.value)||2.7; draw() } else if(t.id==="arS"){ rm.S=aNum(t.value); draw() }
+    else if(d.awl){ wall(d.awl).L=aNum(t.value); draw() } else if(d.awh){ const w=wall(d.awh); w.H=aNum(t.value)||undefined; if(!w.H) delete w.H; draw() }
+    else if(t.id==="arSl"){ rm.slope=t.value; rm.touched=1 } else if(t.id==="arSi"){ rm.sill=t.checked?1:0 } else if(t.id==="arDo"){ rm.doors=t.checked?1:0 }
+    else if(d.atn!=null){ rm.tj[+d.atn].n=aNum(t.value) } });
+  const parse=()=>{ const o=parseRoom($("#arT")?.value||""); if(!o.l&&!o.w&&!o.h){ toast("Не зрозумів — впишіть розміри стін"); return }
+    if(o.name&&(!rm.name||rm.name==="Приміщення")){ rm.name=o.name; if(isNew&&!rm.touched){ const n=aptNewRoom(rm.name); Object.assign(rm,{wj:n.wj,cj:n.cj,fj:n.fj,tj:n.tj,doors:n.doors}) } }
+    if(o.h) rm.h=o.h; if(o.l&&o.w){ const ops=[[],[],[],[]]; for(let k=0;k<(o.wn||0);k++) ops[1].push({t:"w",w:o.ww||1.4,h:o.wh||1.5,d:0.3}); for(let k=0;k<(o.dn||0);k++) ops[3].push({t:"d",w:o.dw||0.9,h:o.dh||2.05});
+      rm.walls=[o.l,o.w,o.l,o.w].map((L,k)=>({id:aId(),L,ops:ops[k]})); delete rm.S } draw(); toast("📐 Стіни створено — перевірте, де вікна й двері") };
+  ov.addEventListener("click",e=>{ const t=e.target;
+    if(t===ov){ save(); ov.remove(); return }
+    if(t.closest("#arOk")){ save(); ov.remove(); return }
+    if(t.closest("#arP")){ parse(); return }
+    if(t.closest("#arW")){ rm.walls.push({id:aId(),L:3,ops:[]}); draw(); return }
+    if(t.closest("#ar4")){ const a=prompt("Довжина × ширина, м (напр. 4,5 × 3,2)"); if(!a) return; const m=String(a).replace(/,/g,".").match(/([\d.]+)\D+([\d.]+)/); if(!m){ toast("Формат: 4,5 × 3,2"); return }
+      rm.walls=[+m[1],+m[2],+m[1],+m[2]].map(L=>({id:aId(),L,ops:[]})); delete rm.S; draw(); return }
+    const wd=t.closest("[data-awdel]"); if(wd){ rm.walls=rm.walls.filter(w=>w.id!==wd.dataset.awdel); rm.ex=(rm.ex||[]).filter(x=>x.at!==wd.dataset.awdel); draw(); return }
+    const ow=t.closest("[data-aow]"), od=t.closest("[data-aod]");
+    if(ow||od){ const w=wall((ow||od).dataset[ow?"aow":"aod"]), s=prompt(ow?"Вікно: ширина × висота × глибина укосу, м (напр. 1,5 × 1,2 × 0,3)":"Двері: ширина × висота, м",ow?"1,4 × 1,5 × 0,3":"0,9 × 2,05"); if(!s) return;
+      const n=String(s).replace(/,/g,".").match(/[\d.]+/g)||[]; if(n.length<2){ toast("Вкажіть ширину і висоту"); return }
+      w.ops=w.ops||[]; w.ops.push(ow?{t:"w",w:+n[0],h:+n[1],d:+(n[2]||0.3)}:{t:"d",w:+n[0],h:+n[1]}); draw(); return }
+    const op=t.closest("[data-aop]"); if(op){ const [id,k]=op.dataset.aop.split("|"); wall(id).ops.splice(+k,1); draw(); return }
+    const aj=t.closest("[data-aj]"); if(aj){ const [k,i]=aj.dataset.aj.split("|"); aptJob(rm[k][+i],j=>{ rm[k][+i]=j; rm.touched=1; draw() },()=>{ rm[k].splice(+i,1); rm.touched=1; draw() }); return }
+    const ad=t.closest("[data-aadd]"); if(ad){ const k=ad.dataset.aadd; aptPick(APT_WHERE[k],tt=>{ rm[k]=rm[k]||[]; rm[k].push(k==="tj"?{t:tt,n:1}:{t:tt}); rm.touched=1; draw() }); return }
+    if(t.closest("#arEx")){ if(!rm.walls.length&&!aptGeo(rm).S){ toast("Спершу додайте стіни"); return } aptEx(rm,null,ex=>{ rm.ex=rm.ex||[]; rm.ex.push(ex); draw() }); return }
+    const ae=t.closest("[data-aex]"); if(ae){ const i=+ae.dataset.aex; aptEx(rm,rm.ex[i],ex=>{ rm.ex[i]=ex; draw() },()=>{ rm.ex.splice(i,1); draw() }); return }
+    if(t.closest("#arDel")){ if(!confirm(`Видалити «${rm.name}» з розрахунку?`)) return; A.rooms=A.rooms.filter(x=>x!==rm); ov.remove(); back(); return }
+    if(t.closest("#arCp")){ const c=JSON.parse(JSON.stringify(rm)); c.id=aId(); c.name=rm.name+" (копія)"; c.walls.forEach(w=>w.id=aId()); c.ex=[]; A.rooms.push(c); ov.remove(); back(); toast("Скопійовано — без замін на ділянках"); return } });
+  draw() }
+// заміна матеріалу на аналог — по всій КП
+function aptSwap(st,name,back){ const A=st.apt, ov=aptOv(1300), cur=A.sw?.[name]; const grp=APT_ALT.find(g=>g.some(x=>x[0]===name))||[[name,1]], base=grp.find(x=>x[0]===name)[1];
+  const opts=grp.filter(x=>x[0]===name||matBase(x[0])).map(([n,f])=>({n,f:kR(f/base,3)})); let q="";
+  const draw=()=>{ const cat=q.length>1?matCat().filter(c=>normW(c.name).includes(normW(q))).slice(0,30):[];
+    aptSet(ov,`<h2>🔁 Замінити матеріал</h2><div class="m" style="margin:-4px 0 8px">«${esc(name)}» — у всій КП. Кількість перерахується за нормою нового.</div>
+      <div class="list">${opts.map(o=>`<div class="card" data-asw="${esc(o.n)}" data-f="${o.f}" style="padding:8px 10px${(cur?.n||name)===o.n?";border:2px solid var(--accent)":""}"><div class="main"><div class="t" style="font-size:14px">${esc(o.n)}</div><div class="m">норма × ${aF(o.f)}${o.n===name?" · як у довіднику":""}</div></div></div>`).join("")}</div>
+      <div class="field" style="margin-top:8px"><label>Інший з довідника матеріалів</label><input id="asQ" placeholder="🔍 назва" value="${esc(q)}"></div>
+      ${cat.map(c=>`<div class="card" data-asw="${esc(c.name)}" data-f="1" style="padding:7px 10px;margin-bottom:4px"><div class="main"><div class="t" style="font-size:13.5px">${esc(c.name)}</div><div class="m">${esc(c.unit)} · норма × 1 (змініть нижче після вибору)</div></div></div>`).join("")}
+      ${cur?`<div class="field"><label>Коефіцієнт норми для «${esc(cur.n)}»</label><input id="asF" inputmode="decimal" value="${esc(aF(cur.f))}"></div>`:""}
+      <div class="actions">${cur?`<button class="btn danger" data-asr>↩️ Як було</button>`:""}<button class="btn" data-apx>Готово</button></div>`);
+    const i=ov.querySelector("#asQ"); i.oninput=()=>{ q=i.value; const p=i.selectionStart; draw(); const n=ov.querySelector("#asQ"); n.focus(); n.setSelectionRange(p,p) } };
+  ov.addEventListener("change",e=>{ if(e.target.id==="asF"&&A.sw[name]){ A.sw[name].f=aNum(e.target.value)||1 } });
+  ov.addEventListener("click",e=>{ const c=e.target.closest("[data-asw]"); A.sw=A.sw||{};
+    if(c){ if(c.dataset.asw===name) delete A.sw[name]; else A.sw[name]={n:c.dataset.asw,f:+c.dataset.f||1}; draw(); return }
+    if(e.target.closest("[data-asr]")){ delete A.sw[name]; ov.remove(); back(); return }
+    if(e.target===ov||e.target.closest("[data-apx]")){ ov.remove(); back() } }); draw() }
+// головне вікно калькулятора
+async function aptSheet(st,onDone,openId){ toast("⏳ Відкриваю калькулятор…"); try{ await loadKompl() }catch(e){ toast(e.message); return }
+  st.apt=st.apt||{rooms:[],other:[],sw:{}}; const A=st.apt; A.rooms=A.rooms||[]; A.other=A.other||[]; A.sw=A.sw||{};
+  const ov=aptOv(1100), close=()=>{ ov.remove(); onDone&&onDone() };
+  const draw=()=>{ const r=aptCalc(st), W=r.rows.filter(x=>!x.mat), Mt=r.rows.filter(x=>x.mat), sum=l=>l.reduce((a,x)=>a+(+x.qty||0)*(+x.price||0),0), noP=W.filter(x=>!(x.price>0)).length;
+    const used=[...new Set((A.rooms||[]).flatMap(rm=>["wj","cj","fj","pj","tj"].flatMap(k=>(rm[k]||[]).map(j=>kBy(j.t))).concat(rm.slope?[kBy(rm.slope)]:[])).concat((A.other||[]).map(j=>kBy(j.t))).filter(Boolean).flatMap(c=>c.m.filter(m=>!m.o).map(m=>m.n)))];
+    aptSet(ov,`<h2>🏠 Квартира / будинок</h2><div class="m" style="margin:-4px 0 10px">Приміщення → стіни з вікнами й дверима → роботи. Обсяги робіт і матеріалів рахуються за довідником норм.</div>
+      <div class="list">${A.rooms.map((rm,i)=>{ const g=aptGeo(rm); return `<div class="card" data-ar="${i}"><div class="main"><div class="t">🏠 ${esc(rm.name)}</div>
+        <div class="m">${g.walls.length?`${g.walls.length} ${aptPl(g.walls.length,"стіна","стіни","стін")} · ${aF(g.SW)} м² · підлога ${aF(g.S)} м²`:"розміри не вказані"}${g.win.length?` · 🪟 ${g.win.length}`:""}${g.dor.length?` · 🚪 ${g.dor.length}`:""}</div>
+        <div class="m" style="font-size:12px">${esc([(rm.wj||[]).map(j=>j.t.split(" (")[0]).join(", "),(rm.fj||[]).map(j=>j.t.split(" (")[0]).join(", ")].filter(Boolean).join(" · ").slice(0,140))}${(rm.ex||[]).length?` · ✂️ ${rm.ex.length}`:""}</div></div></div>`}).join("")||`<div class="empty">Додайте перше приміщення — розміри можна надиктувати.</div>`}</div>
+      <button type="button" class="btn" id="aaR" style="width:100%;margin-top:6px">+ Приміщення</button>
+      <div class="section-t" style="margin-top:14px">🔧 Роботи об'єкта (будинок, загальні)</div><div class="m" style="font-size:12px;margin:-2px 0 4px">Фасад, покрівля, фундамент, електрощит, котел — кількість вручну</div>
+      ${A.other.map((j,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0"><span style="flex:1;font-size:13.5px" data-ao="${i}">${aptJobLine(j)} <span class="m">⚙️</span></span><input data-aoq="${i}" inputmode="decimal" value="${esc(aF(j.q))}" style="width:72px;padding:6px 8px"><span class="m" style="min-width:34px">${esc(kBy(j.t)?.u.split(" ")[0]||"")}</span></div>`).join("")}
+      <button type="button" class="btn ghost sm" id="aaO" style="width:100%;margin-top:4px">+ Робота об'єкта</button>
+      <div class="section-t" style="margin-top:14px">🔁 Матеріали: заміна на аналог</div>
+      ${Object.entries(A.sw).map(([a,b])=>`<div class="m" style="font-size:13px;padding:2px 0">${esc(a)} → <b>${esc(b.n)}</b>${+b.f!==1?` (норма × ${aF(b.f)})`:""} <a href="#" data-asd="${esc(a)}" onclick="return false">змінити</a></div>`).join("")}
+      <select id="aaSw" style="margin-top:4px"><option value="">— вибрати матеріал для заміни —</option>${used.map(n=>`<option>${esc(n)}</option>`).join("")}</select>
+      <div class="card" style="display:block;cursor:default;margin-top:12px">Робіт: <b>${W.length}</b> позицій${sum(W)?` на ${money(sum(W))}`:""}${noP?` · <span style="color:#f59e0b">${noP} без ціни в прайсі</span>`:""}<br>Матеріалів: <b>${Mt.length}</b> позицій${sum(Mt)?` на ${money(sum(Mt))}`:""}
+        <div class="m" style="font-size:12px;margin-top:4px">У КП піде по приміщеннях; матеріали — окремою групою, округлені до мішків і пачок. Ціни ручних правок у КП зберігаються при перерахунку.</div></div>
+      <div class="actions"><button type="button" class="btn ghost" data-apx>Закрити</button><button type="button" class="btn" id="aaOk">✅ Перенести в КП</button></div>`) };
+  ov.addEventListener("change",e=>{ const d=e.target.dataset; if(d.aoq!=null){ A.other[+d.aoq].q=aNum(e.target.value); draw() } else if(e.target.id==="aaSw"&&e.target.value) aptSwap(st,e.target.value,draw) });
+  ov.addEventListener("click",e=>{ const t=e.target;
+    if(t===ov||t.closest("[data-apx]")){ ov.remove(); onDone&&onDone(false); return }
+    if(t.closest("#aaOk")){ ov.remove(); onDone&&onDone(true); return }
+    if(t.closest("#aaR")){ aptRoom(st,aptNewRoom(""),true,draw); return }
+    const ar=t.closest("[data-ar]"); if(ar){ aptRoom(st,A.rooms[+ar.dataset.ar],false,draw); return }
+    if(t.closest("#aaO")){ aptPick(null,tt=>{ A.other.push({t:tt,q:1}); draw() }); return }
+    const ao=t.closest("[data-ao]"); if(ao){ const i=+ao.dataset.ao; aptJob(A.other[i],j=>{ A.other[i]={...j,q:A.other[i].q}; draw() },()=>{ A.other.splice(i,1); draw() }); return }
+    const sd=t.closest("[data-asd]"); if(sd){ aptSwap(st,sd.dataset.asd,draw); return } });
+  draw(); const o=openId&&A.rooms.find(r=>r.id===openId); if(o) aptRoom(st,o,false,draw); else if(!A.rooms.length) aptRoom(st,aptNewRoom(""),true,draw) }
 function kpFlow(saved,opts){ if(saved||opts?._fresh||opts?._draft||opts?.tender||opts?.text) return kpFlow0(saved,opts);
   kpDrafts().then(l=>{ l=l.filter(d=>!d.offerId&&!d.st?.id&&(!opts?.site||!d.site||d.site===opts.site)); if(!l.length) return kpFlow0(null,opts);
     openSheet(`<h2>📄 Комерційна пропозиція</h2><div class="m" style="margin:-6px 0 10px;font-size:13px">Є незакінчені КП — продовжте потрібну або почніть нову.</div>
@@ -4381,7 +4642,7 @@ function kpFlow0(saved,opts){
     for(const {r,i} of on){ const nm=r.name.slice(0,50);
       if(!(+r.price>0)) add("p"+i,`Без ціни: ${nm}`,{jump:i});
       if(r.ask||(!r.mat&&!r.surf&&+r.qty===1&&/м²|м2|м\.п|пог|м³|м3/.test(r.unit||""))) add("q"+i,`Обсяг ${r.qty} ${r.unit} — перевірте: ${nm}`,{jump:i});
-      if(r.room&&!r.mat){ const m=roomM((st.rooms||[]).find(x=>x.id===r.room)), sf=r.surf||surfOf(r.name,r.unit); if(sf&&m[sf]>0&&+r.qty>m[sf]*1.15) add("v"+i,`Більше, ніж ${SURF[sf]} кімнати (${m[sf]}): ${nm} — ${r.qty}`,{set:i,v:m[sf],sf}) }
+      if(r.room&&!r.mat&&!r.gen){ const m=roomM((st.rooms||[]).find(x=>x.id===r.room)), sf=r.surf||surfOf(r.name,r.unit); if(sf&&m[sf]>0&&+r.qty>m[sf]*1.15) add("v"+i,`Більше, ніж ${SURF[sf]} кімнати (${m[sf]}): ${nm} — ${r.qty}`,{set:i,v:m[sf],sf}) }
       if(!r.mat&&r.p>=0&&items[r.p]&&items[r.p].unit&&r.unit&&nu(items[r.p].unit)!==nu(r.unit)&&!/\//.test(items[r.p].unit)) add("u"+i,`Одиниця «${r.unit}», а в прайсі «${items[r.p].unit}»: ${nm}`,{jump:i});
       if(!r.mat&&!r.rec&&!r.packDone&&packCard(r,i)) add("k"+i,`Не переглянуті супутні роботи: ${nm}`,{jump:i}) }
     const seen=new Set(); for(const {r,i} of on){ if(r.mat||!(r.p>=0)) continue; const k=r.p+"|"+(r.room||""); if(seen.has(k)) add("d"+i,`Повтор: ${r.name.slice(0,50)}`,{jump:i}); else seen.add(k) }
@@ -4400,14 +4661,15 @@ function kpFlow0(saved,opts){
     return `<div class="card" style="display:block;cursor:default;margin-bottom:8px;border:1px solid #f59e0b"><b>⚠️ Перевірте перед відправкою (${c.length})</b>${c.slice(0,15).map((x,j)=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line,#2a2f38);font-size:13px"><span style="flex:1 1 60%">${esc(x.t)}</span>${x.a.jump!=null?`<button type="button" class="btn ghost sm" data-ckj="${x.a.jump}" style="padding:3px 8px">Показати</button>`:""}${x.a.set!=null?`<button type="button" class="btn ghost sm" data-cks="${j}" style="padding:3px 8px">= ${x.a.v}</button>`:""}${x.a.addRx?`<button type="button" class="btn ghost sm" data-cka="${j}" style="padding:3px 8px">➕ Додати</button>`:""}${x.a.edit?`<button type="button" class="btn ghost sm" data-rmed="${x.a.edit}" style="padding:3px 8px">Розміри</button>`:""}<button type="button" class="btn ghost sm" data-ckok="${j}" style="padding:3px 8px">Так і треба</button></div>`).join("")}${c.length>15?`<div class="m">… ще ${c.length-15}</div>`:""}</div>` };
   // групи: кожне приміщення з його розмірами, далі — загальні роботи й матеріали
   const kpGroups=()=>{ const rooms=st.rooms||[], all=st.rows.map((_,i)=>i), P=isPosad(st); if(!rooms.length) return [{h:"",ids:all}];
-    const has=id=>rooms.some(r=>r.id===id), out=rooms.map(rm=>({h:P?`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px">📑 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">✏️</button></div>`:`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap">🏠 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">✏️ Розміри</button><div class="m" style="flex-basis:100%;text-transform:none;letter-spacing:0;font-weight:400;font-size:12px">${esc(roomLine(rm))||"розміри не вказані — натисніть «Розміри»"}</div></div>`,ids:all.filter(i=>st.rows[i].room===rm.id)}));
+    const has=id=>rooms.some(r=>r.id===id), out=rooms.map(rm=>({h:P?`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px">📑 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">✏️</button></div>`:`<div class="section-t" style="display:flex;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap">🏠 ${esc(rm.name)}<button type="button" class="btn ghost sm" data-rmed="${rm.id}" style="padding:3px 8px;margin-left:auto;text-transform:none;letter-spacing:0">${rm.apt?"📐 Калькулятор":"✏️ Розміри"}</button><div class="m" style="flex-basis:100%;text-transform:none;letter-spacing:0;font-weight:400;font-size:12px">${esc(roomLine(rm))||"розміри не вказані — натисніть «Розміри»"}</div></div>`,ids:all.filter(i=>st.rows[i].room===rm.id)}));
     const rest=all.filter(i=>!has(st.rows[i].room)); if(rest.length) out.push({h:`<div class="section-t" style="margin-top:12px">${P?"Без розділу":"Загальні роботи"+(st.withMat?" і матеріали":"")}</div>`,ids:rest}); return out };
   // підставити обсяг з розмірів кімнати одним дотиком
-  const surfChips=(r,i)=>{ if(r.mat||r.on===false||!r.room) return ""; const m=roomM((st.rooms||[]).find(x=>x.id===r.room)); const ks=Object.keys(SURF).filter(k=>m[k]>0&&(!/^w[fc]$/.test(k)||r.surf===k)&&(SURF_U[k]===(r.unit||"").replace("м2","м²")||(SURF_U[k]==="м.п."&&/м\.?п|пог/.test(r.unit||"")))); if(!ks.length) return "";
+  const surfChips=(r,i)=>{ if(r.mat||r.gen||r.on===false||!r.room) return ""; const m=roomM((st.rooms||[]).find(x=>x.id===r.room)); const ks=Object.keys(SURF).filter(k=>m[k]>0&&(!/^w[fc]$/.test(k)||r.surf===k)&&(SURF_U[k]===(r.unit||"").replace("м2","м²")||(SURF_U[k]==="м.п."&&/м\.?п|пог/.test(r.unit||"")))); if(!ks.length) return "";
     return `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 8px">${ks.map(k=>`<button type="button" class="chip ${r.surf===k?"on":""}" data-sq="${i}:${k}" style="font:inherit;font-size:12px;padding:3px 8px">${SURF[k]} ${m[k]}</button>`).join("")}</div>` };
   const recBar=(r,i)=>r.rec&&r.on!==false?`<div class="m" style="font-size:12px;margin:-2px 0 6px;display:flex;gap:6px;align-items:center">💡 «Рекомендуємо також» — не входить у суму<button type="button" class="btn ghost sm" data-recin="${i}" style="margin-left:auto;padding:3px 8px">➕ У суму</button></div>`:(!r.mat&&r.on!==false&&r.of?`<div style="text-align:right;margin:-4px 0 6px"><button type="button" class="btn ghost sm" data-recout="${i}" style="padding:3px 8px;font-size:12px">💡 У «Рекомендуємо»</button></div>`:"");
   const draw=()=>{
-    openSheet(`<h2>📄 Комерційна пропозиція${st.id&&[...S.sites.values()].some(x=>x.approved?.id===st.id)?" · ✅ погоджено":""}</h2><div class="field" style="margin-bottom:8px"><label>Назва КП <span class="m">(для себе — у документ не йде)</span></label><input id="kpTi" value="${esc(st.title||"")}" placeholder="Напр.: забор, Мачухи, ворота «Посад»" autocomplete="off"></div><div class="seg" id="kpFmt" style="margin-bottom:6px"><button type="button" data-v="" class="${isPosad(st)?"":"on"}">📄 Звичайна КП</button><button type="button" data-v="posad" class="${isPosad(st)?"on":""}">📊 Формат «Посад»</button></div><div class="m" style="margin:0 0 8px;font-size:12.5px">${isPosad(st)?"Як кошторис «Посаду»: Додаток, розділи, роботи й матеріали окремими колонками, транспортні витрати. Є вивантаження в Excel.":"До погодження друкується як «Комерційна пропозиція», після — як «Кошторис»."}</div>
+    openSheet(`<h2>📄 Комерційна пропозиція${st.id&&[...S.sites.values()].some(x=>x.approved?.id===st.id)?" · ✅ погоджено":""}</h2><div class="field" style="margin-bottom:8px"><label>Назва КП <span class="m">(для себе — у документ не йде)</span></label><input id="kpTi" value="${esc(st.title||"")}" placeholder="Напр.: забор, Мачухи, ворота «Посад»" autocomplete="off"></div><div class="seg" id="kpFmt" style="margin-bottom:6px"><button type="button" data-v="" class="${isPosad(st)||st.fmt==="apt"?"":"on"}">📄 Звичайна КП</button><button type="button" data-v="posad" class="${isPosad(st)?"on":""}">📊 Формат «Посад»</button><button type="button" data-v="apt" class="${st.fmt==="apt"?"on":""}">🏠 Квартира / будинок</button></div><div class="m" style="margin:0 0 8px;font-size:12.5px">${st.fmt==="apt"?"Приміщення → стіни з вікнами й дверима → роботи. Обсяги робіт і матеріалів — за нормами з довідника. Окрему стіну чи ділянку можна робити інакше.":isPosad(st)?"Як кошторис «Посаду»: Додаток, розділи, роботи й матеріали окремими колонками, транспортні витрати. Є вивантаження в Excel.":"До погодження друкується як «Комерційна пропозиція», після — як «Кошторис»."}</div>${st.fmt==="apt"?(()=>{ const rs=st.apt?.rooms||[], g=st.rows.filter(r=>r.gen&&r.on!==false);
+        return `<div class="card" id="kpAptBox" style="display:block;cursor:default;margin-bottom:10px;border:1px solid var(--accent)"><b>📐 Розрахунок по приміщеннях</b><div class="m" style="font-size:12.5px;margin:4px 0 8px">${rs.length?`${rs.map(r=>esc(r.name)).join(", ")} · робіт ${g.filter(r=>!r.mat).length}, матеріалів ${g.filter(r=>r.mat).length}`:"Ще немає приміщень — почніть із калькулятора."}</div><button type="button" class="btn" id="kpAptGo" style="width:100%">📐 ${rs.length?"Відкрити калькулятор":"Калькулятор: додати приміщення"}</button></div>` })():""}
       <div class="row"><div class="field"><label>№</label><input id="kpNo" value="${esc(st.no)}"></div><div class="field"><label>Дата</label><input type="date" id="kpD" value="${st.date}"></div></div>
       <div class="field"><label>Замовник</label><input id="kpC" list="kpCl" value="${esc(st.client)}" placeholder="ПІБ або організація"><datalist id="kpCl">${[...S.clients.values()].map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist></div>
       <div class="row"><div class="field"><label>Прив'язати до об'єкта</label><select id="kpS">${siteOptions(st.site||"","— новий / без об'єкта")}</select></div><div class="field"><label>${isPosad(st)?"Адреса місця робіт":"Об'єкт / адреса в документі"}</label><input id="kpO" value="${esc(st.object)}"></div></div>
@@ -4429,7 +4691,9 @@ function kpFlow0(saved,opts){
     $("#kpRes").addEventListener("click",e=>{ const b=e.target.closest("#kpNm button"); if(!b) return; st.nm=b.dataset.v; drawRows() });
     if($("#kpMat")) $("#kpMat").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; st.withMat=b.dataset.v==="1"; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[st.withMat?1:0]; draw() };
     $("#kpFmt").onclick=e=>{ const b=e.target.closest("button"); if(!b||(st.fmt||"")===b.dataset.v) return; st.fmt=b.dataset.v; st._fmtSet=true;
+      if(st.fmt==="apt"){ st.withMat=true; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[1]; if(!st.apt?.rooms?.length){ const fr=aptFromRooms((st.rooms||[]).filter(r=>!r.apt)); st.apt={rooms:fr,other:[],sw:{}}; if(fr.length){ loadKompl().then(()=>{ aptApply(st); draw(); toast(`📐 Обміри перенесено: ${fr.length} прим. — перевірте роботи в калькуляторі`,4000) }).catch(e=>toast(e.message)); draw(); return } } draw(); if(!st.apt.rooms.length) aptOpen(); return }
       if(isPosad(st)){ const fm=kpFmtFor(st.client)||{}, dv={app:"1",trPct:3,term:"",dept:""}; for(const k in dv) if(st[k]==null||st[k]==="") st[k]=fm[k]!=null&&fm[k]!==""?fm[k]:dv[k]; st.withMat=true; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[1] } draw() };
+    if($("#kpAptGo")) $("#kpAptGo").onclick=()=>aptOpen();
     bind("#kpTi","title");bind("#kpNo","no");bind("#kpD","date");bind("#kpC","client");bind("#kpO","object");bind("#kpF","fop");bind("#kpDisc","disc",1);bind("#kpV","valid",1);
     if($("#kpApp")){ bind("#kpApp","app");bind("#kpTerm","term");bind("#kpDept","dept");bind("#kpTr","trPct",1) }
     { const cOn=$("#kpC").onchange; $("#kpC").onchange=e=>{ cOn(e); if(st.id||st._fmtSet) return; const fm=kpFmtFor(st.client), v=fm?.fmt||""; if(v===(st.fmt||"")) return;
@@ -4452,6 +4716,7 @@ function kpFlow0(saved,opts){
     $("#kpManual").onclick=()=>{ st.rows.push({on:true,name:"",qty:1,unit:"м²",price:0,p:-1,cat:"Інші роботи",...(st.room?{room:st.room}:{})}); draw() };
     drawRows(); // приміщення видно й до перших робіт
   };
+  function aptOpen(id){ aptSheet(st,ok=>{ if((st.apt?.rooms||[]).length||st.rows.some(r=>r.gen)){ const r=aptApply(st); if(ok) toast(`✅ У КП: робіт ${r.rows.filter(x=>!x.mat).length}, матеріалів ${r.rows.filter(x=>x.mat).length}${r.rows.some(x=>!x.mat&&!(x.price>0))?" · є роботи без ціни — впишіть":""}`,3500) } draw() },id) }
   function localP(name){ const al=aliasOf(name); if(al){ const i=items.findIndex(it=>it.name===al); if(i>=0) return i }
     const q=normW(name).split(" ").filter(w=>w.length>2).join(" "); if(!q) return -1;
     const hits=items.map((it,i)=>({i,t:it.name+" "+(it.alt||"")})).filter(x=>wordHit(x.t,q)); if(hits.length) return hits.sort((a,b)=>a.t.length-b.t.length)[0].i;
@@ -4531,7 +4796,7 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
       if(k==="on") r.on=e.target.checked; else if(k==="name"&&!r.mat&&st.nm==="orig"&&r.orig) r.orig=e.target.value; else if(k==="name"||k==="unit"){ r[k]=e.target.value;
         // «Демонтаж порогу» → «Бетонування порогу»: це вже не демонтаж — групу визначаємо заново
         if(k==="name"&&!r.mat){ const it=r.p>=0?items[r.p]:null; if(!(it&&w1(it.name)===w1(r.name))) catFix(r,true) } }
-      else if(k==="qty"||k==="price"){ r[k]=parseFloat(String(e.target.value).replace(",","."))||0; if(k==="qty"){ delete r.surf; delete r.ask } }
+      else if(k==="qty"||k==="price"){ r[k]=parseFloat(String(e.target.value).replace(",","."))||0; if(k==="qty"){ delete r.surf; delete r.ask } if(r.gen) r[k==="qty"?"qe":"pe"]=1 }
       else if(k==="p"){ r.p=+e.target.value; const it=items[r.p]; if(it&&r.orig) learnAlias(r.orig,it.name); if(it){ r.name=it.name; r.unit=it.unit; r.price=it.price; r.cat=it.cat } }
       drawRows()};
     async function epiRows(idx,btn){ if(!window.__fbAIWeb){toast("ШІ недоступний");return} const l=idx.map(i=>st.rows[i]); if(!l.length) return;
@@ -4592,7 +4857,7 @@ ${items.map((x,i)=>`${i}. ${x.cat} | ${x.name}${x.alt?` (також: ${x.alt})`:
         const at=st.rows.reduce((a,r,i)=>(r.room||"")===x.a.room?i:a,st.rows.length-1);
         st.rows.splice(at+1,0,{on:true,name:it.name,orig:"",qty:r1(qty)||1,unit:it.unit,price:it.price,p,cat:it.cat,...(x.a.room?{room:x.a.room}:{}),...(x.a.sf&&m[x.a.sf]>0?{surf:x.a.sf}:{}),packDone:true,...(qty>0?{}:{ask:true})}); drawRows(); toast("➕ "+it.name.slice(0,50)); return }
       const rs=e.target.closest("[data-rmsel]"); if(rs){ st.room=st.room===rs.dataset.rmsel?"":rs.dataset.rmsel; drawRows(); return }
-      const re_=e.target.closest("[data-rmed]"); if(re_){ const id=re_.dataset.rmed, old=(st.rooms||[]).find(r=>r.id===id); if(!old) return;
+      const re_=e.target.closest("[data-rmed]"); if(re_){ const id=re_.dataset.rmed, old=(st.rooms||[]).find(r=>r.id===id); if(!old) return; if(old.apt){ aptOpen(id); return }
         roomForm(old,rm=>{ st.rooms=st.rooms.map(r=>r.id===id?rm:r); const m=roomM(rm); let n=0; st.rows.forEach(r=>{ if(r.room===id&&r.surf&&m[r.surf]>0&&r.qty!==m[r.surf]){ r.qty=m[r.surf]; n++ } }); drawRows(); if(n) toast(`Обсяги оновлено: ${n} поз.`) },
           ()=>{ st.rooms=st.rooms.filter(r=>r.id!==id); st.rows.forEach(r=>{ if(r.room===id) delete r.room }); if(st.room===id) st.room=""; drawRows() },{sec:isPosad(st)}); return }
       const sq=e.target.closest("[data-sq]"); if(sq){ const [i,k]=sq.dataset.sq.split(":"), r=st.rows[+i], m=roomM((st.rooms||[]).find(x=>x.id===r.room)); if(m[k]>0){ r.qty=m[k]; r.surf=k; drawRows() } return }
@@ -4636,7 +4901,7 @@ ${matCatFor(text).map(m=>m.name+" | "+m.unit).join("\n")}
     $("#kpAp")?.addEventListener("click",async()=>{ const r=await kpPersist(); if(!r) return; if(r.nv) toast(`Зміни збережено новою редакцією № ${st.no}`);
       await approveOffer({id:st.id,kind:"kp",nm:st.nm,site:st.site,no:st.no,object:st.object,client:st.client,prev:st.prev||"",rows:[...st.rows.filter(x=>x.on!==false&&(st.withMat||!x.mat)),...(kpTrRow(st)?[kpTrRow(st)]:[])]}); if($("#kpRes")) draw() });
     $("#kpDel")?.addEventListener("click",async()=>{ if(!confirm("Видалити КП № "+st.no+"?")) return; if(await write(db=>db.doc(R("offers")+"/"+st.id).delete())){ unapproveOffer(st.id); toast("Видалено"); sheetStack.length?sheetBack():closeSheet() } });
-    const kpData=()=>({kind:"kp",title:(st.title=String(st.title||"").trim()||[st.client,st.object].filter(Boolean).join(" · ").slice(0,80)),tender:st.tender||"",site:st.site||"",withMat:!!st.withMat,no:st.no,date:st.date,client:st.client,object:st.object,fop:st.fop,disc:+st.disc||0,valid:+st.valid||14,note:st.note,total:n2(tot()*(1-(+st.disc||0)/100)),nm:st.nm||"price",...(isPosad(st)?{fmt:"posad",app:st.app??"1",term:st.term||"",dept:st.dept||"",trPct:+st.trPct||0}:{fmt:""}),rows:[...st.rows.filter(r=>r.on!==false),...(kpTrRow(st)?[kpTrRow(st)]:[])].map(r=>({name:r.name,...(r.orig&&!r.mat?{orig:r.orig}:{}),qty:r.qty,unit:r.unit,price:r.price,cat:r.cat||"",p:r.p,mat:!!r.mat,...(r.rec?{rec:true}:{}),...(r.of?{of:r.of}:{}),...(r.packDone?{packDone:true}:{}),...(r.room?{room:r.room}:{}),...(r.surf?{surf:r.surf}:{}),...(r.ask?{ask:true}:{}),...(r.tr?{tr:true}:{})})),okChk:st.okChk||[],rooms:(st.rooms||[]).filter(rm=>st.rows.some(r=>r.room===rm.id&&r.on!==false)||rm.l||rm.area),createdAt:st.createdAt||Date.now(),updatedAt:Date.now()});
+    const kpData=()=>({kind:"kp",title:(st.title=String(st.title||"").trim()||[st.client,st.object].filter(Boolean).join(" · ").slice(0,80)),tender:st.tender||"",site:st.site||"",withMat:!!st.withMat,no:st.no,date:st.date,client:st.client,object:st.object,fop:st.fop,disc:+st.disc||0,valid:+st.valid||14,note:st.note,total:n2(tot()*(1-(+st.disc||0)/100)),nm:st.nm||"price",...(isPosad(st)?{fmt:"posad",app:st.app??"1",term:st.term||"",dept:st.dept||"",trPct:+st.trPct||0}:st.fmt==="apt"?{fmt:"apt",apt:{...JSON.parse(JSON.stringify(st.apt||{})),off:st.rows.filter(r=>r.gen&&r.on===false).map(aptKey)}}:{fmt:""}),rows:[...st.rows.filter(r=>r.on!==false),...(kpTrRow(st)?[kpTrRow(st)]:[])].map(r=>({name:r.name,...(r.orig&&!r.mat?{orig:r.orig}:{}),qty:r.qty,unit:r.unit,price:r.price,cat:r.cat||"",p:r.p,mat:!!r.mat,...(r.rec?{rec:true}:{}),...(r.of?{of:r.of}:{}),...(r.packDone?{packDone:true}:{}),...(r.room?{room:r.room}:{}),...(r.surf?{surf:r.surf}:{}),...(r.ask?{ask:true}:{}),...(r.tr?{tr:true}:{}),...(r.gen?{gen:1}:{}),...(r.pe?{pe:1}:{}),...(r.qe?{qe:1}:{}),...(r.priceSrc?{priceSrc:r.priceSrc}:{})})),okChk:st.okChk||[],rooms:(st.rooms||[]).filter(rm=>st.rows.some(r=>r.room===rm.id&&r.on!==false)||rm.l||rm.area||rm.apt),createdAt:st.createdAt||Date.now(),updatedAt:Date.now()});
     // 📄 погоджений з замовником кошторис змінили → зберігаємо НОВОЮ РЕДАКЦІЄЮ (окремий документ № …/2), стара лишається в документах
     async function kpPersist(){ const data=kpData(), sp=site(st.site), isAp=!!(st.id&&sp?.approved?.id===st.id), nv=isAp&&kpSig()!==st._sig;
       if(nv){ const ver=(+st.ver||1)+1, base=String(st.no||"").replace(/\/\d+$/,""); Object.assign(data,{prev:st.id,ver,no:base+"/"+ver,createdAt:Date.now(),date:todayISO()}) }
@@ -5557,7 +5822,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v276"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v277"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
