@@ -108,7 +108,7 @@ body.dock .sheet{max-height:57vh}
 #segM button{font-size:12.5px;padding:8px 2px}
 .seg button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font:inherit;color:var(--muted)}
 .seg button.on{background:var(--card);color:var(--text);font-weight:600}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:var(--text);color:var(--bg);padding:9px 16px;border-radius:999px;z-index:30;font-size:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:var(--text);color:var(--bg);padding:9px 16px;border-radius:999px;z-index:3000;font-size:14px}
 .in{color:#15803d}.out{color:var(--bad)}
 @media (prefers-color-scheme: dark){.in{color:#4ade80}}
 .acc{color:#7c3aed}.tag.acc{background:#ede9fe;color:#6d28d9}
@@ -4224,7 +4224,19 @@ const roomLine=rm=>{ const m=roomM(rm); return [m.floor?`підлога ${m.floo
 // «кухня 3 на 4, висота 2,7, 2 вікна 1,4 на 1,5, двері» → розміри
 // 🎤 голос пише розміри як вийде: «2 50», «250», «2 метри 50» → 2,50 м; кома — там, де треба
 const ROOM_DIM=["l","w","h","ww","wh","dw","dh"], dimM=(v,k)=>v>=1000?Math.round(v)/1000:v>=100||(v>=10&&/^[wd][wh]$/.test(k||""))?Math.round(v)/100:v; // вікна/двері ≥10 — це сантиметри
-const normDictNums=t=>String(t||"").replace(/(\d),(\d)/g,"$1.$2")
+const NUMW=(()=>{ const m={}, add=(v,...w)=>w.forEach(x=>m[x]=v);
+  add(0,"нуль","ноль");add(1,"один","одна","одне","одного","одну");add(2,"два","дві","двох","две");add(3,"три","трьох");add(4,"чотири","четыре");add(5,"п'ять","пять");add(6,"шість","шесть");add(7,"сім","семь");add(8,"вісім","восемь");add(9,"дев'ять","девять");
+  add(10,"десять");add(11,"одинадцять","одиннадцать");add(12,"дванадцять","двенадцать");add(13,"тринадцять","тринадцать");add(14,"чотирнадцять","четырнадцать");add(15,"п'ятнадцять","пятнадцать");add(16,"шістнадцять","шестнадцать");add(17,"сімнадцять","семнадцать");add(18,"вісімнадцять","восемнадцать");add(19,"дев'ятнадцять","девятнадцать");
+  add(20,"двадцять","двадцать");add(30,"тридцять","тридцать");add(40,"сорок");add(50,"п'ятдесят","пятьдесят");add(60,"шістдесят","шестьдесят");add(70,"сімдесят","семьдесят");add(80,"вісімдесят","восемьдесят");add(90,"дев'яносто","девяносто");
+  add(100,"сто");add(200,"двісті","двести");add(300,"триста");add(400,"чотириста","четыреста");add(500,"п'ятсот","пятьсот");add(600,"шістсот","шестьсот");add(700,"сімсот","семьсот");add(800,"вісімсот","восемьсот");add(900,"дев'ятсот","девятьсот");
+  add(1.5,"півтора","півтори","полтора","полторы"); return m })();
+function wordsToNums(t){ const out=[]; let g=null; const flush=()=>{ if(g){ out.push(String(g.v),g.sp||""); g=null } };
+  for(const tok of String(t||"").replace(/[ʼ’`]/g,"'").split(/(\s+|[,;.:]+)/)){ const v=NUMW[tok.toLowerCase()];
+    if(v===undefined){ if(g&&/^\s+$/.test(tok)) { g.sp=tok; continue } flush(); out.push(tok); continue }
+    if(g&&((g.v%100===0&&g.v>=100&&v<100)||(g.v>=20&&g.v<100&&g.v%10===0&&v>0&&v<10))){ g.v+=v; g.sp=""; continue }
+    if(g){ out.push(String(g.v),g.sp||" "); g=null } g={v} }
+  flush(); return out.join("").replace(/(\d+)\s*кома\s*(\d+)/gi,"$1.$2").replace(/(\d+)\s+з\s+половиною/gi,(_,a)=>String(+a+0.5)) }
+const normDictNums=t=>wordsToNums(t).replace(/(\d),(\d)/g,"$1.$2")
   .replace(/(\d+)\s*(?:м\.?|метр\S*)\s+(\d{1,2})\s*(см|сантиметр\S*)?(?![\d.])/gi,(_,a,b,c)=>a+"."+(c&&b.length===1?"0"+b:b))
   .replace(/(^|[^\d.])(\d{1,2})\s+(\d{2})(?![\d.]|\s*(?:шт|штук))/gi,"$1$2.$3");
 const dimField=(k,x)=>{ let t=String(x??"").trim().replace(",","."); if(/^\d{1,2}\s+\d{1,2}$/.test(t)) t=t.replace(/\s+/,"."); const v=parseFloat(t.replace(/\s/g,"")); return v>0?(ROOM_DIM.includes(k)?dimM(v,k):v):0 };
@@ -4256,11 +4268,11 @@ function roomForm(rm,cb,onDel,opt){ rm={h:(()=>{ try{ return +localStorage.getIt
   const F=Q("#rmF"), read=()=>{ const v=Object.fromEntries(new FormData(F)), o={...rm,name:String(v.name||"").trim()||(opt?.sec?"Розділ":"Приміщення")}; for(const k of ["l","w","h","wn","ww","wh","dn","dw","dh","area","perim"]){ const x=dimField(k,v[k]); if(x>0) o[k]=x; else delete o[k] } return o };
   F.addEventListener("change",e=>{ const k=e.target.name; if(!ROOM_DIM.includes(k)) return; const x=dimField(k,e.target.value); if(x>0&&String(x).replace(".",",")!==e.target.value) e.target.value=String(x).replace(".",",") });
   const sum=()=>{ Q("#rmSum").textContent=roomLine(read())||"Вкажіть довжину і ширину (або площу й периметр)" }; F.addEventListener("input",sum); sum();
-  const fill=quiet=>{ const o=parseRoom(Q("#rmT").value); for(const [k,v] of Object.entries(o)){ const el=F.querySelector(`[name=${k}]`); if(el) el.value=String(v).replace(".",",") } sum(); if(!quiet&&!Object.keys(o).length) toast("Не зрозумів — впишіть цифри в поля") };
+  const fill=quiet=>{ const o=parseRoom(Q("#rmT").value); for(const [k,v] of Object.entries(o)){ const el=F.querySelector(`[name=${k}]`); if(el&&!(k==="name"&&el.value.trim()&&el.value.trim()!==String(v))) el.value=String(v).replace(".",",") } sum(); if(!quiet&&!Object.keys(o).length) toast("Не зрозумів — впишіть цифри в поля") };
   Q("#rmP").onclick=()=>fill(false); let ft=null; Q("#rmT").addEventListener("input",()=>{ clearTimeout(ft); ft=setTimeout(()=>fill(true),500) }); Q("#rmT").addEventListener("change",()=>fill(true)); // голос: заповнюємо, щойно договорили
   if(typeof addMics==="function") addMics(ov);
   Q("#rmDel")?.addEventListener("click",()=>{ if(confirm("Видалити приміщення? Роботи з нього стануть «загальними».")){ close(); onDel() } });
-  F.onsubmit=e=>{ e.preventDefault(); const o=read(); if(!o.id) o.id="r"+Date.now().toString(36); try{ if(o.h) localStorage.setItem("roomH",o.h) }catch(_){} close(); cb(o) } }
+  F.onsubmit=e=>{ e.preventDefault(); if(Q("#rmT").value.trim()&&!["l","w","area"].some(k=>F.querySelector(`[name=${k}]`)?.value)) fill(true); const o=read(); if(!o.id) o.id="r"+Date.now().toString(36); try{ if(o.h) localStorage.setItem("roomH",o.h) }catch(_){} close(); cb(o) } }
 // ---------- 📋 Шаблони приміщень: набір робіт з обсягами з розмірів кімнати ----------
 // [регулярка роботи в прайсі, поверхня кімнати або null, кількість (коли поверхні немає), для великої кімнати (>20 м²) — інша регулярка]
 const ROOM_TPL=[
@@ -5545,7 +5557,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v275"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v276"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
