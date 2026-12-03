@@ -4428,14 +4428,16 @@ const aptSet=(ov,html)=>{ const sh=ov.firstElementChild, sc=sh.scrollTop; sh.inn
 const aptJobLine=j=>{ const c=kBy(j.t); if(!c) return esc(j.t)+" ⚠️"; const ps=c.pr.filter(p=>!APT_GEO.includes(p.c)&&j.p&&j.p[p.c]!=null&&+j.p[p.c]!==+p.d).map(p=>`${p.l} ${aF(j.p[p.c])}${p.u?" "+p.u:""}`);
   return esc(c.t)+(ps.length?` <span class="m">· ${esc(ps.join(", "))}</span>`:"")+((j.on||[]).length||(j.off||[]).length?` <span class="m">· змінено склад</span>`:"") };
 // вибір комплексу з довідника (пошук, фільтр за місцем)
-function aptPick(where,onPick,z){ const ov=aptOv(z||1400); let q="";
-  const draw=()=>{ const l=(window.KOMPL||[]).filter(c=>(!where||where.includes(c.wh))&&(!q||normW(c.t+" "+c.key+" "+c.s).includes(normW(q))));
+function aptPick(where,onPick,z){ const ov=aptOv(z||1400);
+  // поле пошуку малюється один раз (type=search → є 🎤), перемальовується лише список — диктування не обривається
+  aptSet(ov,`<h2>Додати роботу</h2><input type="search" id="apQ" placeholder="🔍 Пошук: штукатурка, плитка, стяжка…" autocomplete="off" style="margin-bottom:8px"><div id="apL"></div>
+    <div class="actions"><button class="btn ghost" data-apx>Закрити</button></div>`);
+  const L=ov.querySelector("#apL"), Q=ov.querySelector("#apQ");
+  const list=()=>{ const q=Q.value.trim(), l=(window.KOMPL||[]).filter(c=>(!where||where.includes(c.wh))&&(!q||wordHit(c.t+" "+c.key+" "+c.s,q)));
     const g={}; l.forEach(c=>(g[c.s]=g[c.s]||[]).push(c));
-    aptSet(ov,`<h2>Додати роботу</h2><input id="apQ" placeholder="🔍 Пошук: штукатурка, плитка, стяжка…" value="${esc(q)}" style="margin-bottom:8px">
-      ${Object.entries(g).map(([s,cs])=>`<div class="section-t" style="margin-top:10px">${esc(s)}</div><div class="list">${cs.map(c=>`<div class="card" data-apc="${esc(c.t)}" style="padding:8px 10px"><div class="main"><div class="t" style="font-size:14px">${esc(c.t)}</div><div class="m">на 1 ${esc(c.u)} · ${esc(c.key)}</div></div></div>`).join("")}</div>`).join("")||`<div class="empty">Нічого не знайшлося</div>`}
-      <div class="actions"><button class="btn ghost" data-apx>Закрити</button></div>`);
-    const i=ov.querySelector("#apQ"); i.oninput=()=>{ q=i.value; const p=i.selectionStart; draw(); const n=ov.querySelector("#apQ"); n.focus(); n.setSelectionRange(p,p) } };
-  ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-apx]")) return ov.remove(); const c=e.target.closest("[data-apc]"); if(c){ ov.remove(); onPick(c.dataset.apc) } }); draw() }
+    L.innerHTML=Object.entries(g).map(([s,cs])=>`<div class="section-t" style="margin-top:10px">${esc(s)}</div><div class="list">${cs.map(c=>`<div class="card" data-apc="${esc(c.t)}" style="padding:8px 10px"><div class="main"><div class="t" style="font-size:14px">${esc(c.t)}</div><div class="m">на 1 ${esc(c.u)} · ${esc(c.key)}</div></div></div>`).join("")}</div>`).join("")||`<div class="empty">Нічого не знайшлося — скажіть або напишіть інакше</div>` };
+  Q.addEventListener("input",list); Q.addEventListener("change",list);
+  ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-apx]")){ micStop(); return ov.remove() } const c=e.target.closest("[data-apc]"); if(c){ micStop(); ov.remove(); onPick(c.dataset.apc) } }); list() }
 // одна робота: параметри + що з комплексу брати (за потреби — вмикаємо, зайве — вимикаємо)
 function aptJob(job,onSave,onDel,z){ const c=kBy(job.t); if(!c){ toast("Немає в довіднику: "+job.t); return } const ov=aptOv(z||1400); const j=JSON.parse(JSON.stringify(job)); j.p=j.p||{}; j.on=j.on||[]; j.off=j.off||[];
   const isOn=x=>x.o?j.on.includes(x.n):!j.off.includes(x.n);
@@ -4548,21 +4550,22 @@ function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
     if(t.closest("#arCp")){ const c=JSON.parse(JSON.stringify(rm)); c.id=aId(); c.name=rm.name+" (копія)"; c.walls.forEach(w=>w.id=aId()); c.ex=[]; A.rooms.push(c); ov.remove(); back(); toast("Скопійовано — без замін на ділянках"); return } });
   draw() }
 // заміна матеріалу на аналог — по всій КП
-function aptSwap(st,name,back){ const A=st.apt, ov=aptOv(1300), cur=A.sw?.[name]; const grp=APT_ALT.find(g=>g.some(x=>x[0]===name))||[[name,1]], base=grp.find(x=>x[0]===name)[1];
-  const opts=grp.filter(x=>x[0]===name||matBase(x[0])).map(([n,f])=>({n,f:kR(f/base,3)})); let q="";
-  const draw=()=>{ const cat=q.length>1?matCat().filter(c=>normW(c.name).includes(normW(q))).slice(0,30):[];
-    aptSet(ov,`<h2>🔁 Замінити матеріал</h2><div class="m" style="margin:-4px 0 8px">«${esc(name)}» — у всій КП. Кількість перерахується за нормою нового.</div>
-      <div class="list">${opts.map(o=>`<div class="card" data-asw="${esc(o.n)}" data-f="${o.f}" style="padding:8px 10px${(cur?.n||name)===o.n?";border:2px solid var(--accent)":""}"><div class="main"><div class="t" style="font-size:14px">${esc(o.n)}</div><div class="m">норма × ${aF(o.f)}${o.n===name?" · як у довіднику":""}</div></div></div>`).join("")}</div>
-      <div class="field" style="margin-top:8px"><label>Інший з довідника матеріалів</label><input id="asQ" placeholder="🔍 назва" value="${esc(q)}"></div>
-      ${cat.map(c=>`<div class="card" data-asw="${esc(c.name)}" data-f="1" style="padding:7px 10px;margin-bottom:4px"><div class="main"><div class="t" style="font-size:13.5px">${esc(c.name)}</div><div class="m">${esc(c.unit)} · норма × 1 (змініть нижче після вибору)</div></div></div>`).join("")}
-      ${cur?`<div class="field"><label>Коефіцієнт норми для «${esc(cur.n)}»</label><input id="asF" inputmode="decimal" value="${esc(aF(cur.f))}"></div>`:""}
-      <div class="actions">${cur?`<button class="btn danger" data-asr>↩️ Як було</button>`:""}<button class="btn" data-apx>Готово</button></div>`);
-    const i=ov.querySelector("#asQ"); i.oninput=()=>{ q=i.value; const p=i.selectionStart; draw(); const n=ov.querySelector("#asQ"); n.focus(); n.setSelectionRange(p,p) } };
+function aptSwap(st,name,back){ const A=st.apt, ov=aptOv(1300); const grp=APT_ALT.find(g=>g.some(x=>x[0]===name))||[[name,1]], base=grp.find(x=>x[0]===name)[1];
+  const opts=grp.filter(x=>x[0]===name||matBase(x[0])).map(([n,f])=>({n,f:kR(f/base,3)}));
+  aptSet(ov,`<h2>🔁 Замінити матеріал</h2><div class="m" style="margin:-4px 0 8px">«${esc(name)}» — у всій КП. Кількість перерахується за нормою нового.</div><div id="asTop"></div>
+    <div class="field" style="margin-top:8px"><label>Інший з довідника матеріалів</label><input type="search" id="asQ" placeholder="🔍 назва" autocomplete="off"></div><div id="asR"></div><div id="asBot"></div>`);
+  const Q=ov.querySelector("#asQ");
+  const draw=()=>{ const cur=A.sw?.[name], q=Q.value.trim(), cat=q.length>1?matCat().filter(c=>wordHit(c.name,q)).slice(0,30):[];
+    ov.querySelector("#asTop").innerHTML=`<div class="list">${opts.map(o=>`<div class="card" data-asw="${esc(o.n)}" data-f="${o.f}" style="padding:8px 10px${(cur?.n||name)===o.n?";border:2px solid var(--accent)":""}"><div class="main"><div class="t" style="font-size:14px">${esc(o.n)}</div><div class="m">норма × ${aF(o.f)}${o.n===name?" · як у довіднику":""}</div></div></div>`).join("")}</div>`;
+    ov.querySelector("#asR").innerHTML=cat.map(c=>`<div class="card" data-asw="${esc(c.name)}" data-f="1" style="padding:7px 10px;margin-bottom:4px${cur?.n===c.name?";border:2px solid var(--accent)":""}"><div class="main"><div class="t" style="font-size:13.5px">${esc(c.name)}</div><div class="m">${esc(c.unit)} · норма × 1 (змініть нижче після вибору)</div></div></div>`).join("");
+    ov.querySelector("#asBot").innerHTML=`${cur?`<div class="field"><label>Коефіцієнт норми для «${esc(cur.n)}»</label><input id="asF" inputmode="decimal" value="${esc(aF(cur.f))}"></div>`:""}
+      <div class="actions">${cur?`<button class="btn danger" data-asr>↩️ Як було</button>`:""}<button class="btn" data-apx>Готово</button></div>` };
+  Q.addEventListener("input",draw); Q.addEventListener("change",draw);
   ov.addEventListener("change",e=>{ if(e.target.id==="asF"&&A.sw[name]){ A.sw[name].f=aNum(e.target.value)||1 } });
   ov.addEventListener("click",e=>{ const c=e.target.closest("[data-asw]"); A.sw=A.sw||{};
     if(c){ if(c.dataset.asw===name) delete A.sw[name]; else A.sw[name]={n:c.dataset.asw,f:+c.dataset.f||1}; draw(); return }
-    if(e.target.closest("[data-asr]")){ delete A.sw[name]; ov.remove(); back(); return }
-    if(e.target===ov||e.target.closest("[data-apx]")){ ov.remove(); back() } }); draw() }
+    if(e.target.closest("[data-asr]")){ micStop(); delete A.sw[name]; ov.remove(); back(); return }
+    if(e.target===ov||e.target.closest("[data-apx]")){ micStop(); ov.remove(); back() } }); draw() }
 // головне вікно калькулятора
 async function aptSheet(st,onDone,openId){ toast("⏳ Відкриваю калькулятор…"); try{ await loadKompl() }catch(e){ toast(e.message); return }
   st.apt=st.apt||{rooms:[],other:[],sw:{}}; const A=st.apt; A.rooms=A.rooms||[]; A.other=A.other||[]; A.sw=A.sw||{};
@@ -5832,7 +5835,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v280"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v281"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
