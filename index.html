@@ -4222,7 +4222,14 @@ function roomM(rm){ if(!rm) return {}; const l=+rm.l||0, w=+rm.w||0, h=+rm.h||0,
   return {floor:r1(floor),ceil:r1(floor),perim:r1(perim),walls:r1(walls),skirt:r1(Math.max(0,perim-dor*dw)),slopes:r1(win*(2*wh+ww)+dor*(2*dh+dw)),wf:r1(walls+floor),wc:r1(walls+floor)} }
 const roomLine=rm=>{ const m=roomM(rm); return [m.floor?`підлога ${m.floor} м²`:"",m.walls?`стіни ${m.walls} м²`:"",m.perim?`периметр ${m.perim} м`:"",m.slopes?`укоси ${m.slopes} м`:""].filter(Boolean).join(" · ") };
 // «кухня 3 на 4, висота 2,7, 2 вікна 1,4 на 1,5, двері» → розміри
-function parseRoom(t){ const s=" "+String(t||"").toLowerCase().replace(/,(\d)/g,".$1")+" ", num="(\\d+(?:\\.\\d+)?)", by="\\s*(?:на|x|х|\\*|×)\\s*", o={}, KW=/\s(?:довжин|ширин|висот|площ|периметр|h\s|\d|вікн|вікон|двер)/;
+// 🎤 голос пише розміри як вийде: «2 50», «250», «2 метри 50» → 2,50 м; кома — там, де треба
+const ROOM_DIM=["l","w","h","ww","wh","dw","dh"], dimM=(v,k)=>v>=1000?Math.round(v)/1000:v>=100||(v>=10&&/^[wd][wh]$/.test(k||""))?Math.round(v)/100:v; // вікна/двері ≥10 — це сантиметри
+const normDictNums=t=>String(t||"").replace(/(\d),(\d)/g,"$1.$2")
+  .replace(/(\d+)\s*(?:м\.?|метр\S*)\s+(\d{1,2})\s*(см|сантиметр\S*)?(?![\d.])/gi,(_,a,b,c)=>a+"."+(c&&b.length===1?"0"+b:b))
+  .replace(/(^|[^\d.])(\d{1,2})\s+(\d{2})(?![\d.]|\s*(?:шт|штук))/gi,"$1$2.$3");
+const dimField=(k,x)=>{ let t=String(x??"").trim().replace(",","."); if(/^\d{1,2}\s+\d{1,2}$/.test(t)) t=t.replace(/\s+/,"."); const v=parseFloat(t.replace(/\s/g,"")); return v>0?(ROOM_DIM.includes(k)?dimM(v,k):v):0 };
+function parseRoom(t){ const o=parseRoom0(normDictNums(t)); for(const k of ROOM_DIM) if(o[k]) o[k]=dimM(o[k],k); return o }
+function parseRoom0(t){ const s=" "+String(t||"").toLowerCase().replace(/,(\d)/g,".$1")+" ", num="(\\d+(?:\\.\\d+)?)", by="\\s*(?:на|x|х|\\*|×)\\s*", o={}, KW=/\s(?:довжин|ширин|висот|площ|периметр|h\s|\d|вікн|вікон|двер)/;
   const head=s.split(/[,;:]/)[0], cut=head.search(KW), nm=(cut<0?head:head.slice(0,cut)).trim(); if(nm.length>1&&/[a-zа-яіїєґ]/i.test(nm)) o.name=nm.replace(/^./,c=>c.toUpperCase());
   let m=s.match(new RegExp("(?:^|[^\\d.])"+num+by+num+"(?!\\s*(?:на|x|х))")); if(m&&!/(вікн|вікон|двер)[^\d]{0,12}$/.test(s.slice(0,m.index+1))){ o.l=+m[1]; o.w=+m[2] }
   if((m=s.match(new RegExp("довжин\\S*\\s*"+num)))) o.l=+m[1]; if((m=s.match(new RegExp("ширин\\S*\\s*"+num)))) o.w=+m[1];
@@ -4246,7 +4253,8 @@ function roomForm(rm,cb,onDel,opt){ rm={h:(()=>{ try{ return +localStorage.getIt
     <div class="actions">${onDel?`<button type="button" class="btn danger" id="rmDel">🗑</button>`:""}<button type="button" class="btn ghost" id="rmX">Скасувати</button><button class="btn" type="submit">Зберегти</button></div></form></div>`;
   document.body.appendChild(ov); ov.addEventListener("click",e=>{ if(e.target===ov) close() }); Q("#rmX").onclick=close;
   if(opt?.sec){ Q("h2").textContent=rm.id?"📑 Розділ кошторису":"📑 Новий розділ кошторису"; Q("#rmT").closest(".field").style.display="none"; ov.querySelectorAll("#rmF .row,#rmF details,#rmSum").forEach(x=>x.style.display="none"); const nI=Q("#rmF [name=name]"); nI.placeholder="Монтаж сендвіч-панелей"; nI.removeAttribute("list") }
-  const F=Q("#rmF"), read=()=>{ const v=Object.fromEntries(new FormData(F)), o={...rm,name:String(v.name||"").trim()||(opt?.sec?"Розділ":"Приміщення")}; for(const k of ["l","w","h","wn","ww","wh","dn","dw","dh","area","perim"]){ const x=parseFloat(String(v[k]||"").replace(",",".")); if(x>0) o[k]=x; else delete o[k] } return o };
+  const F=Q("#rmF"), read=()=>{ const v=Object.fromEntries(new FormData(F)), o={...rm,name:String(v.name||"").trim()||(opt?.sec?"Розділ":"Приміщення")}; for(const k of ["l","w","h","wn","ww","wh","dn","dw","dh","area","perim"]){ const x=dimField(k,v[k]); if(x>0) o[k]=x; else delete o[k] } return o };
+  F.addEventListener("change",e=>{ const k=e.target.name; if(!ROOM_DIM.includes(k)) return; const x=dimField(k,e.target.value); if(x>0&&String(x).replace(".",",")!==e.target.value) e.target.value=String(x).replace(".",",") });
   const sum=()=>{ Q("#rmSum").textContent=roomLine(read())||"Вкажіть довжину і ширину (або площу й периметр)" }; F.addEventListener("input",sum); sum();
   const fill=quiet=>{ const o=parseRoom(Q("#rmT").value); for(const [k,v] of Object.entries(o)){ const el=F.querySelector(`[name=${k}]`); if(el) el.value=String(v).replace(".",",") } sum(); if(!quiet&&!Object.keys(o).length) toast("Не зрозумів — впишіть цифри в поля") };
   Q("#rmP").onclick=()=>fill(false); let ft=null; Q("#rmT").addEventListener("input",()=>{ clearTimeout(ft); ft=setTimeout(()=>fill(true),500) }); Q("#rmT").addEventListener("change",()=>fill(true)); // голос: заповнюємо, щойно договорили
@@ -5537,7 +5545,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v274"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v275"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
