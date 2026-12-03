@@ -4253,12 +4253,14 @@ function parseRoom0(t){ const s=" "+String(t||"").toLowerCase().replace(/,(\d)/g
   if((m=s.match(new RegExp("(?:вікн|вікон)\\S*(?:\\s*"+num+by+num+")?")))){ o.wn=cnt("(?:вікн|вікон)"); if(m[1]){ o.ww=+m[1]; o.wh=+m[2] } }
   if((m=s.match(new RegExp("двер\\S*(?:\\s*"+num+by+num+")?")))){ o.dn=cnt("двер"); if(m[1]){ o.dw=+m[1]; o.dh=+m[2] } }
   return o }
+const ROOM_NAMES=["Спальня","Вітальня","Дитяча","Кухня","Санвузол","Ванна","Туалет","Коридор","Кабінет","Балкон","Гардероб"];
+const roomNameField=(attrs,val,ph)=>`<div style="position:relative"><input ${attrs} value="${esc(val||"")}" placeholder="${esc(ph||"")}" autocomplete="off" style="padding-right:48px"><span style="position:absolute;right:1px;top:1px;bottom:1px;width:44px;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--muted);border-left:1px solid var(--line);pointer-events:none">▾</span><select data-rnsel aria-label="Стандартні назви приміщень" onchange="const i=this.parentNode.querySelector('input');if(this.value){i.value=this.value;this.selectedIndex=0;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}" style="position:absolute;right:0;top:0;bottom:0;width:48px;opacity:0;padding:0;border:0;cursor:pointer"><option value="" disabled selected>Виберіть назву</option>${ROOM_NAMES.map(x=>`<option>${x}</option>`).join("")}</select></div>`;
 function roomForm(rm,cb,onDel,opt){ rm={h:(()=>{ try{ return +localStorage.getItem("roomH")||2.7 }catch(_){ return 2.7 } })(),wn:0,dn:1,...rm};
   const f=(k,l,ph)=>`<div class="field"><label>${l}</label><input name="${k}" inputmode="decimal" value="${rm[k]??""}" placeholder="${ph||""}"></div>`;
   const ov=document.createElement("div"); ov.className="overlay"; ov.style.zIndex="1100"; const Q=q=>ov.querySelector(q), close=()=>ov.remove();
   ov.innerHTML=`<div class="sheet" style="max-height:92vh;overflow:auto"><h2>🏠 ${rm.id?"Приміщення":"Нове приміщення"}</h2>
     <div class="field"><label>🎤 Надиктуйте або напишіть — поля заповняться самі</label><textarea id="rmT" rows="2" placeholder="кухня 3 на 4, висота 2,7, вікно 1,4 на 1,5, двері"></textarea><button type="button" class="btn ghost sm" id="rmP" style="width:100%;margin-top:6px">Розібрати</button></div>
-    <form id="rmF"><div class="field"><label>Назва</label><input name="name" value="${esc(rm.name||"")}" list="rmNames" placeholder="Кухня"><datalist id="rmNames">${["Кухня","Санвузол","Ванна","Туалет","Спальня","Вітальня","Дитяча","Коридор","Кабінет","Балкон","Гардероб"].map(x=>`<option value="${x}">`).join("")}</datalist></div>
+    <form id="rmF"><div class="field"><label>Назва</label>${roomNameField('name="name"',rm.name,"Кухня")}</div>
     <div class="row">${f("l","Довжина, м")}${f("w","Ширина, м")}${f("h","Висота, м")}</div>
     <div class="row">${f("wn","Вікон, шт")}${f("ww","ширина","1,4")}${f("wh","висота","1,5")}</div>
     <div class="row">${f("dn","Дверей, шт")}${f("dw","ширина","0,9")}${f("dh","висота","2,05")}</div>
@@ -4420,7 +4422,7 @@ function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=
     a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area; return a }) }
 const aptTpl=n=>APT_TPL.find(x=>x.re.test(n||""))||APT_TPL[APT_TPL.length-1];
 function aptNewRoom(name){ const t=aptTpl(name); const cp=a=>JSON.parse(JSON.stringify(a||[]));
-  return {id:aId(),name:name||"Приміщення",h:2.7,walls:[],wj:cp(t.wj),cj:cp(t.cj),fj:cp(t.fj),pj:[],tj:cp(t.tj),ex:[],slope:APT_SLOPE[1],sill:1,doors:t.door} }
+  return {id:aId(),name:name||"",h:2.7,walls:[],wj:cp(t.wj),cj:cp(t.cj),fj:cp(t.fj),pj:[],tj:cp(t.tj),ex:[],slope:APT_SLOPE[1],sill:1,doors:t.door} }
 function aptOv(z){ const o=document.createElement("div"); o.className="overlay"; o.style.zIndex=String(z||1100); o.innerHTML=`<div class="sheet" style="max-height:94vh;overflow:auto"></div>`; document.body.appendChild(o); return o }
 const aptSet=(ov,html)=>{ const sh=ov.firstElementChild, sc=sh.scrollTop; sh.innerHTML=html; sh.scrollTop=sc; if(typeof addMics==="function") addMics(sh) };
 const aptJobLine=j=>{ const c=kBy(j.t); if(!c) return esc(j.t)+" ⚠️"; const ps=c.pr.filter(p=>!APT_GEO.includes(p.c)&&j.p&&j.p[p.c]!=null&&+j.p[p.c]!==+p.d).map(p=>`${p.l} ${aF(j.p[p.c])}${p.u?" "+p.u:""}`);
@@ -4477,13 +4479,13 @@ const aptExLine=(rm,e)=>{ const g=aptGeo(rm), w=g.walls.find(x=>x.id===e.at), wh
   return `${where} · ${a}: `+(e.r||[]).map(r=>r.f?`${r.f.split(" (")[0]} → ${r.to?r.to.split(" (")[0]:"не робити"}`:`+ ${r.to.split(" (")[0]}`).join("; ") };
 // приміщення: розміри, стіни, вікна/двері, роботи
 function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
-  const save=()=>{ if(isNew&&!A.rooms.includes(rm)) A.rooms.push(rm); back() };
+  const save=()=>{ if(!rm.name) rm.name="Приміщення"; if(isNew&&!A.rooms.includes(rm)) A.rooms.push(rm); back() };
   const jobs=(k,ttl,hint)=>`<div class="section-t" style="margin-top:12px">${ttl}</div>${hint?`<div class="m" style="font-size:12px;margin:-2px 0 4px">${hint}</div>`:""}
     <div class="list">${(rm[k]||[]).map((j,i)=>`<div class="card" data-aj="${k}|${i}" style="padding:7px 10px;align-items:center"><div class="main" style="font-size:13.5px">${aptJobLine(j)}</div><span class="m">⚙️</span></div>`).join("")}</div>
     <button type="button" class="btn ghost sm" data-aadd="${k}" style="width:100%;margin-top:4px">+ Робота</button>`;
   const draw=()=>{ const g=aptGeo(rm);
     aptSet(ov,`<h2>${isNew?"Нове приміщення":"🏠 "+esc(rm.name)}</h2>
-      <div class="row"><div class="field" style="flex:2"><label>Назва</label><input id="arN" value="${esc(rm.name)}" list="arNl" placeholder="Спальня"><datalist id="arNl">${["Спальня","Вітальня","Дитяча","Кухня","Санвузол","Ванна","Туалет","Коридор","Кабінет","Балкон","Гардероб"].map(x=>`<option value="${x}">`).join("")}</datalist></div>
+      <div class="row"><div class="field" style="flex:2"><label>Назва</label>${roomNameField('id="arN"',rm.name,"Спальня, кухня…")}</div>
         <div class="field"><label>Висота, м</label><input id="arH" inputmode="decimal" value="${esc(aF(rm.h))}"></div></div>
       <div class="field"><label>🎤 Надиктуйте розміри — стіни створяться самі</label><textarea id="arT" rows="2" placeholder="спальня 2,5 на 7, висота 3, вікно 1,5 на 1,2, двері"></textarea><button type="button" class="btn ghost sm" id="arP" style="width:100%;margin-top:6px">Розібрати</button></div>
       <div class="section-t">Стіни <span class="m" style="text-transform:none;letter-spacing:0">· усі ${aF(g.SW)} м² · периметр ${aF(g.P)} м</span></div>
@@ -4509,7 +4511,7 @@ function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
       <div class="actions">${isNew?"":`<button type="button" class="btn danger" id="arDel">🗑</button><button type="button" class="btn ghost" id="arCp">📋 Копія</button>`}<button type="button" class="btn" id="arOk">Готово</button></div>`) };
   const wall=id=>rm.walls.find(w=>w.id===id);
   ov.addEventListener("change",e=>{ const t=e.target, d=t.dataset;
-    if(t.id==="arN"){ const was=rm.name; rm.name=t.value.trim()||"Приміщення"; if(isNew&&!rm.touched&&aptTpl(rm.name)!==aptTpl(was)){ const n=aptNewRoom(rm.name); Object.assign(rm,{wj:n.wj,cj:n.cj,fj:n.fj,tj:n.tj,doors:n.doors}) } draw() }
+    if(t.id==="arN"){ const was=rm.name; rm.name=t.value.trim(); if(isNew&&!rm.touched&&aptTpl(rm.name)!==aptTpl(was)){ const n=aptNewRoom(rm.name); Object.assign(rm,{wj:n.wj,cj:n.cj,fj:n.fj,tj:n.tj,doors:n.doors}) } draw() }
     else if(t.id==="arH"){ rm.h=aNum(t.value)||2.7; draw() } else if(t.id==="arS"){ rm.S=aNum(t.value); draw() }
     else if(d.awl){ wall(d.awl).L=aNum(t.value); draw() } else if(d.awh){ const w=wall(d.awh); w.H=aNum(t.value)||undefined; if(!w.H) delete w.H; draw() }
     else if(t.id==="arSl"){ rm.slope=t.value; rm.touched=1 } else if(t.id==="arSi"){ rm.sill=t.checked?1:0 } else if(t.id==="arDo"){ rm.doors=t.checked?1:0 }
@@ -5823,7 +5825,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v278"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v279"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
