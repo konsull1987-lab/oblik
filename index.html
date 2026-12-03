@@ -1954,7 +1954,7 @@ function mcItemForm(i,cat,back){
   document.body.appendChild(ov); const close=()=>ov.remove(); $("#mcX").onclick=close;
   $("#mcOk").onclick=async()=>{ const n=$("#mcN").value.trim(); if(!n){toast("Вкажіть назву");return} const x={name:n,unit:$("#mcU").value.trim()||"шт",alt:$("#mcA").value.trim(),cat:$("#mcC").value,price:it.price||0}; if(i>=0) items[i]=x; else items.push(x);
     const pr=parseFloat(String($("#mcP").value).replace(",",".").replace(/\s/g,"")), cur=it.name?matPriceOf({name:it.name,unit:it.unit}):null;
-    if(await saveMatCat(items)){ if(pr>0&&(!cur||Math.abs(cur.price-pr)>0.009||normName(it.name)!==normName(n))){ await loadMatPricesP(); const map={...(S.matprices||{})}; map[normName(n)]={price:pr,unit:normUnit(x.unit),src:"вручну",at:Date.now(),title:""}; if(await write(db=>db.doc("meta/matprices").set({map,updatedAt:Date.now()}))) S.matprices=map }
+    if(await saveMatCat(items)){ if(pr>0&&(!cur||Math.abs(cur.price-pr)>0.009||normName(it.name)!==normName(n))){ await loadMatPricesP(); const map={...(S.matprices||{})}; map[normName(n)]={price:pr,unit:normUnit(x.unit),src:"вручну",at:Date.now(),title:""}; if(await saveMatPrices(map)) S.matprices=map }
       close(); back() } };
   $("#mcDel")?.addEventListener("click",async()=>{ items.splice(i,1); if(await saveMatCat(items)){ close(); back() } });
 }
@@ -2199,13 +2199,21 @@ function boughtSheet(groups,back){ if(!groups.length) return;
           for(const {r,pr} of sy){ const b=matBase(r.x.n.name), name=b?.name||r.x.n.name, unit=r.x.n.unit||b?.unit||"шт";
             map[normName(name)]={price:pr,unit:normUnit(unit),src:"магазин "+fmtDay(todayISO()),at:Date.now(),title:note0||""};
             if(!b){ cat.push({name,unit,cat:"Інше (додано з покупок)",alt:"",price:0}); catCh=true } synced++ }
-          if(await write(db=>db.doc("meta/matprices").set({map,updatedAt:Date.now()}))) S.matprices=map; if(catCh) await saveMatCat(cat) } }
+          if(await saveMatPrices(map)) S.matprices=map; if(catCh) await saveMatCat(cat) } }
       if(ok){ closeSheet(); toast((tot>0?"Витрату "+money(Math.round(tot))+" записано":"Позначено купленим")+(synced?` · ${synced} цін → у прайс`:"")); render() } else { btn.disabled=false; btn.textContent="Записати витрату" } } };
   draw() }
 
 // ---------- 💲 Ціни матеріалів (Епіцентр) + 📄 список матеріалів ----------
 const loadMatPricesP=()=>new Promise(r=>loadMatPrices(r));
-function loadMatPrices(cb){ if(S.mpLoaded){ cb&&cb(); return } S.db.doc("meta/matprices").get().then(x=>{ S.matprices=x.exists?(x.data().map||{}):{}; S.mpLoaded=true; cb&&cb() }).catch(()=>{ S.matprices={}; S.mpLoaded=true; cb&&cb() }) }
+// 💲 ціни матеріалів — у 8 документах (meta/matprices_0…7): один документ Firestore вміщує до 1 МБ, а це ~3000 цін.
+// meta/matprices лишається «головним»: {sharded:8} (старий формат {map} теж читається).
+const MP_SH=8, mpShard=k=>{ let h=0; for(const ch of k) h=(h*31+ch.charCodeAt(0))>>>0; return h%MP_SH };
+async function saveMatPrices(map){ const parts=Array.from({length:MP_SH},()=>({})); for(const [k,v] of Object.entries(map||{})){ const {offers,...x}=v||{}; parts[mpShard(k)][k]=x } const at=Date.now();
+  return await write(db=>Promise.all([...parts.map((m,i)=>db.doc("meta/matprices_"+i).set({map:m,updatedAt:at})),db.doc("meta/matprices").set({sharded:MP_SH,updatedAt:at})])) }
+function loadMatPrices(cb){ if(S.mpLoaded){ cb&&cb(); return } const fin=m=>{ S.matprices=m||{}; S.mpLoaded=true; cb&&cb() };
+  S.db.doc("meta/matprices").get().then(async x=>{ const d=x.exists?x.data():{};
+    if(+d.sharded>0){ const l=await Promise.all(Array.from({length:+d.sharded},(_,i)=>S.db.doc("meta/matprices_"+i).get())); fin(Object.assign({},...l.map(y=>y.exists?(y.data().map||{}):{}))) }
+    else fin(d.map||{}) }).catch(()=>fin({})) }
 function matPriceOf(n){ if(+n.price>0) return {price:+n.price,src:n.priceSrc||"вручну"}; const p=(S.matprices||{})[normName(n.name)];
   if(p&&+p.price>0&&(!p.unit||!n.unit||normUnit(p.unit)===normUnit(n.unit))) return p;
   const b=matBase(n.name); if(b&&+b.price>0&&(!n.unit||normUnit(b.unit)===normUnit(n.unit))) return {price:+b.price,unit:b.unit,src:"прайс (орієнтовно, макс. ринку "+MAT_BASE_DATE+")",base:true}; return null }
@@ -2239,8 +2247,8 @@ ${items.map((x,i)=>`${i}. ${x.name} | ${x.unit||"шт"}`).join("\n")}
     const rm=of.length?mpRobustMax(of.map(o=>o.p)):null, price=rm?rm.price:+x.price; if(!(price>0)) continue; n++;
     const cut=rm?of.filter(o=>o.p>rm.cap):[], kept=rm?of.filter(o=>o.p<=rm.cap):[];
     const title=rm?`макс. з ${kept.length}${cut.length?` (без ${cut.length} завищ.: ${cut.map(o=>Math.round(o.p)).join(", ")} ₴)`:""}: ${[...new Set(kept.map(o=>o.b.split(/[\s,/]/)[0]).filter(Boolean))].slice(0,5).join(", ")} ${Math.round(rm.min)}–${Math.round(price)} ₴`:String(x.title||"");
-    map[normName(it.name)]={mode:"rmax",price:Math.round(price*100)/100,unit:normUnit(it.unit||x.unit),title:title.slice(0,160),avg:!!x.avg,url:String(x.url||"").slice(0,300),src:r.web?"ринок (макс.)":"орієнтовно",at,...(of.length?{offers:of}:{})} }
-  if(n) await write(db=>db.doc("meta/matprices").set({map,updatedAt:at})); S.matprices=map; return {n,web:r.web} }
+    map[normName(it.name)]={mode:"rmax",price:Math.round(price*100)/100,unit:normUnit(it.unit||x.unit),title:title.slice(0,160),avg:!!x.avg,url:String(x.url||"").slice(0,300),src:r.web?"ринок (макс.)":"орієнтовно",at} }
+  if(n) await saveMatPrices(map); S.matprices=map; return {n,web:r.web} }
 function matListDoc(s){
   loadMatPrices(()=>{ const mats=(s.needs||[]).map((n,i)=>({n,i})).filter(x=>x.n.kind==="material");
     if(!mats.length){ toast("У списку «Потрібно» немає матеріалів"); return }
@@ -4047,7 +4055,7 @@ async function savePricesFromRows(rows,src){ if(!S.canWrite) return 0; const sel
       else { l.push({name:String(r.name).trim(),unit:String(r.unit||"шт"),price:Math.round(+r.price*100)/100,cat:r.cat&&r.cat!=="Матеріали"?r.cat:"Інші роботи",alt:"",src}); w++ } }
     if(w&&await savePrice(l)) n+=w }
   if(mats.length){ await loadMatPricesP(); const map={...(S.matprices||{})}; for(const r of mats) map[normName(r.name)]={price:Math.round(+r.price*100)/100,unit:normUnit(r.unit||"шт"),src:"вручну",title:src,at:Date.now()};
-    if(await write(db=>db.doc("meta/matprices").set({map,updatedAt:Date.now()}))){ S.matprices=map; n+=mats.length } }
+    if(await saveMatPrices(map)){ S.matprices=map; n+=mats.length } }
   sel.forEach(r=>r.toPrice=false); return n }
 async function addWorksToPrice(rows,src){ if(!S.canWrite||!S.db) return 0;
   if(!S.priceLoaded){ try{ const x=await S.db.doc("meta/price").get(); S.price=x.exists?x.data():null; S.priceLoaded=true }catch(_){ return 0 } }
@@ -5914,7 +5922,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v286"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v287"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
