@@ -41,7 +41,8 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;flex:0 0
 .filters{display:flex;gap:6px;margin-top:6px}
 .filters select{padding:7px 8px;font-size:13px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);cursor:pointer}
+button{color:inherit}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);cursor:pointer;color:var(--text)}
 .chip.x::after{content:" ✕"}
 .list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .card{background:var(--card);border-radius:var(--radius);padding:11px 12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer}
@@ -5822,7 +5823,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v277"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v278"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
