@@ -4667,14 +4667,20 @@ async function kpPosadBook(st){
   const buf=await wb.xlsx.writeBuffer(), name=`Кошторис ${st.no}${st.client?" — "+st.client:""}`.replace(/[\\/:*?"<>|]/g,"")+".xlsx";
   return new File([buf],name,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}) }
 async function kpPosadXlsx(st){ toast("⏳ Готую Excel…");
-  try{ const file=await kpPosadBook(st);
-    if(navigator.canShare?.({files:[file]})){ const ov=document.createElement("div"); ov.className="overlay"; ov.style.zIndex="1100";
-      ov.innerHTML=`<div class="sheet"><h2>📊 ${esc(file.name)}</h2><div class="actions"><button class="btn ghost" data-x>Закрити</button><button class="btn ghost" data-dl>💾 Зберегти</button><button class="btn" data-sh>📤 Надіслати</button></div></div>`;
-      document.body.appendChild(ov); const close=()=>ov.remove(); ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-x]")) close() });
-      ov.querySelector("[data-dl]").onclick=()=>{ pdfDownload(file); toast("📊 Excel збережено в «Завантаження»"); close() };
-      ov.querySelector("[data-sh]").onclick=async()=>{ try{ await navigator.share({files:[file],title:file.name}) }catch(_){} close() }; return }
-    pdfDownload(file); toast("📊 Excel збережено в «Завантаження»") }
-  catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
+  try{ xlsxOut(await kpPosadBook(st)) }catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
+// 📊 Excel готовий: одразу зберігаємо в «Завантаження». Chrome на Android не дає сайтам «поділитися» файлом Excel
+// (лише PDF, фото, відео, текст) — тому «Надіслати» пробуємо, а якщо телефон не дає, пишемо, як надіслати з Viber/Telegram/пошти
+function xlsxOut(file){ pdfDownload(file);
+  let no=false; try{ no=localStorage.getItem("xlsxShareNo")==="1" }catch(_){}
+  const can=!no&&!!navigator.canShare?.({files:[file]}), hint=`<b>Як надіслати:</b> у Viber, Telegram чи пошті натисніть 📎 → «Файл» → «Завантаження» → «${esc(file.name)}». Або торкніться сповіщення про завантаження, відкрийте файл у Excel і надішліть звідти.`;
+  const ov=document.createElement("div"); ov.className="overlay"; ov.style.zIndex="1100";
+  ov.innerHTML=`<div class="sheet"><h2>📊 Excel збережено</h2><div class="m" style="font-size:13.5px;margin:-4px 0 8px">«${esc(file.name)}» — у «Завантаженнях» телефону.</div><div id="xoHint" style="font-size:13.5px;line-height:1.45;${can?"display:none":""}">${hint}</div>
+    <div class="actions"><button class="btn ghost" data-x>Закрити</button>${can?`<button class="btn" data-sh>📤 Надіслати</button>`:""}</div></div>`;
+  document.body.appendChild(ov); const close=()=>ov.remove(); ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-x]")) close() });
+  ov.querySelector("[data-sh]")?.addEventListener("click",async e=>{ const b=e.currentTarget;
+    try{ await navigator.share({files:[file],title:file.name}); close() }
+    catch(er){ if(er?.name==="AbortError") return; try{ localStorage.setItem("xlsxShareNo","1") }catch(_){} b.remove();
+      const h=ov.querySelector("#xoHint"); h.style.display=""; h.insertAdjacentHTML("afterbegin",`<div style="color:#f59e0b;margin-bottom:6px">Телефон не дає браузеру надсилати Excel напряму.</div>`) } }) }
 // 📝 назва в КП: «як у замовника» — оригінальне формулювання, ціна все одно з підібраної роботи прайсу
 const kpName=(st,r)=>!r.mat&&st.nm==="orig"&&r.orig?r.orig:r.name;
 function kpHTML(st){ if(isPosad(st)) return kpPosadHTML(st);
@@ -4912,7 +4918,7 @@ async function docBook(html,title){
   const buf=await wb.xlsx.writeBuffer(), name=String(title||"документ").replace(/[\\/:*?"<>|]/g,"")+".xlsx";
   return new File([buf],name,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}) }
 async function saveXlsx(html,title){ toast("⏳ Готую Excel…");
-  try{ const file=await docBook(html,title); pdfDownload(file); toast("📊 Excel збережено в «Завантаження»") }
+  try{ xlsxOut(await docBook(html,title)) }
   catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
 // ---------- Імпорт кошторису з Excel/CSV ----------
 function loadXLSX(){ if(window.XLSX) return Promise.resolve(window.XLSX);
@@ -5465,7 +5471,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v270"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v271"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
