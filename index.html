@@ -4437,9 +4437,9 @@ const aptSet=(ov,html)=>{ const sh=ov.firstElementChild, sc=sh.scrollTop; sh.inn
 const aptJobLine=j=>{ if(j.pw) return `📋 ${esc(j.t)} <span class="m">· з прайсу, без матеріалів</span>`; const c=kOf(j); if(!c) return esc(j.t)+" ⚠️"; const ps=c.pr.filter(p=>!APT_GEO.includes(p.c)&&j.p&&j.p[p.c]!=null&&+j.p[p.c]!==+p.d).map(p=>`${p.l} ${aF(j.p[p.c])}${p.u?" "+p.u:""}`);
   return esc(c.t)+(ps.length?` <span class="m">· ${esc(ps.join(", "))}</span>`:"")+((j.on||[]).length||(j.off||[]).length?` <span class="m">· змінено склад</span>`:"") };
 // вибір комплексу з довідника (пошук, фільтр за місцем)
-function aptPick(where,onPick,z){ const ov=aptOv(z||1400);
+function aptPick(where,onPick,z,title){ const ov=aptOv(z||1400);
   // поле пошуку малюється один раз (type=search → є 🎤), перемальовується лише список — диктування не обривається
-  aptSet(ov,`<h2>Додати роботу</h2><input type="search" id="apQ" placeholder="🔍 Пошук: армування, плитка, стяжка…" autocomplete="off" style="margin-bottom:8px"><div id="apL"></div>
+  aptSet(ov,`<h2>${esc(title||"Додати роботу")}</h2><input type="search" id="apQ" placeholder="🔍 Пошук: армування, плитка, стяжка…" autocomplete="off" style="margin-bottom:8px"><div id="apL"></div>
     <div class="actions"><button class="btn ghost" data-apx>Закрити</button></div>`);
   const L=ov.querySelector("#apL"), Q=ov.querySelector("#apQ"); let P=[];
   const card=(c,sub,attrs)=>`<div class="card" ${attrs} style="padding:8px 10px"><div class="main"><div class="t" style="font-size:14px">${esc(c)}</div><div class="m">${sub}</div></div></div>`;
@@ -4457,7 +4457,7 @@ function aptPick(where,onPick,z){ const ov=aptOv(z||1400);
     const c=e.target.closest("[data-apc]"); if(c){ micStop(); ov.remove(); let on=[]; try{ on=JSON.parse(c.dataset.apon||"[]") }catch(_){} onPick(c.dataset.apc,{on}); return }
     const w=e.target.closest("[data-apw]"); if(w){ const it=P[+w.dataset.apw]; micStop(); ov.remove(); onPick(it.name,{pw:1,u:it.unit}) } }); list() }
 // одна робота: параметри + що з комплексу брати (за потреби — вмикаємо, зайве — вимикаємо)
-function aptJob(job,onSave,onDel,z){ const c=kOf(job); if(!c){ toast("Немає в довіднику: "+job.t); return } const ov=aptOv(z||1400); const j=JSON.parse(JSON.stringify(job)); j.p=j.p||{}; j.on=j.on||[]; j.off=j.off||[];
+function aptJob(job,onSave,onDel,z,onRep){ const c=kOf(job); if(!c){ toast("Немає в довіднику: "+job.t); return } const ov=aptOv(z||1400); const j=JSON.parse(JSON.stringify(job)); j.p=j.p||{}; j.on=j.on||[]; j.off=j.off||[];
   const isOn=x=>x.lk?isOn(c.w.find(w=>w.n===x.lk)||{}):x.o?j.on.includes(x.n):!j.off.includes(x.n);
   const pr={}; c.pr.forEach(p=>pr[p.c]=p.d); Object.assign(pr,j.p);
   const row=(x,kind)=>{ const v=kEv(kind==="w"?x.k:x.v,pr); return `<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line)"><input type="checkbox" data-aj="${esc(x.n)}" ${isOn(x)?"checked":""} ${x.lk?"disabled":""} style="margin-top:2px"><span style="flex:1;font-size:13.5px;${isOn(x)?"":"opacity:.55"}">${esc(x.n)}<span class="m"> · ${v?aF(kR(v,3)):"—"} ${esc(x.u)} на 1 ${esc(c.u)}${(kind==="w"?x.no:x.h)?" · "+esc(kind==="w"?x.no:x.h):""}${x.lk?` · разом з «${esc(x.lk)}»`:""}</span></span></label>` };
@@ -4465,12 +4465,14 @@ function aptJob(job,onSave,onDel,z){ const c=kOf(job); if(!c){ toast("Немає
     ${c.pr.filter(p=>!APT_GEO.includes(p.c)).map(p=>`<div class="field"><label>${esc(p.l)}${p.u?", "+esc(p.u):""}</label><input data-ap="${p.c}" inputmode="decimal" value="${esc(aF(j.p[p.c]??p.d))}"></div>`).join("")}
     <div class="section-t">Роботи (● завжди, зніміть зайве; ○ — за потреби)</div>${c.w.map(x=>row(x,"w")).join("")}
     ${c.m.length?`<div class="section-t" style="margin-top:8px">Матеріали</div>${c.m.map(x=>row(x,"m")).join("")}`:""}
+    ${onRep?`<button type="button" class="btn ghost" data-aprep style="width:100%;margin-top:10px">🔁 Замінити на іншу роботу</button>`:""}
     <div class="actions">${onDel?`<button class="btn danger" data-apdel>🗑</button>`:""}<button class="btn ghost" data-apx>Скасувати</button><button class="btn" data-apok>Готово</button></div>`) };
   ov.addEventListener("change",e=>{ const p=e.target.dataset.ap, n=e.target.dataset.aj;
     if(p){ const v=aNum(e.target.value), d=c.pr.find(x=>x.c===p)?.d; if(+v===+d) delete j.p[p]; else j.p[p]=v; draw() }
     if(n!=null){ const x=[...c.w,...c.m].find(y=>y.n===n); if(x.lk) return; if(x.o){ j.on=j.on.filter(y=>y!==n); if(e.target.checked) j.on.push(n) } else { j.off=j.off.filter(y=>y!==n); if(!e.target.checked) j.off.push(n) }
       if(x.ep) for(const [k,v] of Object.entries(x.ep)){ if(e.target.checked){ if(j.p[k]==null) j.p[k]=v } else if(+j.p[k]===+v) delete j.p[k] } draw() } });
   ov.addEventListener("click",e=>{ if(e.target===ov||e.target.closest("[data-apx]")) return ov.remove(); if(e.target.closest("[data-apdel]")){ ov.remove(); onDel(); return }
+    if(e.target.closest("[data-aprep]")){ ov.remove(); onRep(); return }
     if(e.target.closest("[data-apok]")){ if(!j.on.length) delete j.on; if(!j.off.length) delete j.off; if(!Object.keys(j.p).length) delete j.p; ov.remove(); onSave(j) } }); draw() }
 // заміна роботи на стіні / ділянці / зоні підлоги чи стелі
 function aptEx(rm,ex0,onSave,onDel){ const g=aptGeo(rm), ov=aptOv(1400), e=JSON.parse(JSON.stringify(ex0||{at:g.walls[0]?.id||"floor",r:[]})); e.r=e.r||[];
@@ -4511,8 +4513,8 @@ const aptExLine=(rm,e)=>{ const g=aptGeo(rm), w=g.walls.find(x=>x.id===e.at), wh
 function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
   const save=()=>{ if(!rm.name) rm.name="Приміщення"; delete rm.sOpen; if(isNew&&!A.rooms.includes(rm)) A.rooms.push(rm); back() };
   const jobs=(k,ttl,hint)=>`<div class="section-t" style="margin-top:12px">${ttl}</div>${hint?`<div class="m" style="font-size:12px;margin:-2px 0 4px">${hint}</div>`:""}
-    <div class="list">${(rm[k]||[]).map((j,i)=>j.pw&&!aptPwAuto(k,j.u)?`<div class="card" style="padding:7px 10px;align-items:center;cursor:default"><div class="main" style="font-size:13.5px" data-aj="${k}|${i}">${aptJobLine(j)}</div><input data-ajn="${k}|${i}" inputmode="decimal" value="${esc(aF(j.n))}" style="width:64px;padding:6px 8px;flex:0 0 auto"><span class="m" style="flex:0 0 auto">${esc(j.u||"")}</span></div>`
-      :`<div class="card" data-aj="${k}|${i}" style="padding:7px 10px;align-items:center"><div class="main" style="font-size:13.5px">${aptJobLine(j)}</div><span class="m">⚙️</span></div>`).join("")}</div>
+    <div class="list">${(rm[k]||[]).map((j,i)=>j.pw&&!aptPwAuto(k,j.u)?`<div class="card" style="padding:7px 10px;align-items:center;cursor:default"><div class="main" style="font-size:13.5px" data-aj="${k}|${i}">${aptJobLine(j)}</div><button type="button" class="btn ghost sm" data-ajr="${k}|${i}" title="Замінити на іншу роботу" style="padding:4px 8px;flex:0 0 auto">🔁</button><input data-ajn="${k}|${i}" inputmode="decimal" value="${esc(aF(j.n))}" style="width:64px;padding:6px 8px;flex:0 0 auto"><span class="m" style="flex:0 0 auto">${esc(j.u||"")}</span></div>`
+      :`<div class="card" data-aj="${k}|${i}" style="padding:7px 10px;align-items:center"><div class="main" style="font-size:13.5px">${aptJobLine(j)}</div><button type="button" class="btn ghost sm" data-ajr="${k}|${i}" title="Замінити на іншу роботу" style="padding:4px 8px;flex:0 0 auto">🔁</button><span class="m" style="padding:4px 2px">⚙️</span></div>`).join("")}</div>
     <button type="button" class="btn ghost sm" data-aadd="${k}" style="width:100%;margin-top:4px">+ Робота</button>`;
   const draw=()=>{ const g=aptGeo(rm);
     aptSet(ov,`<h2>${isNew?"Нове приміщення":"🏠 "+esc(rm.name)}</h2>
@@ -4572,7 +4574,11 @@ function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
       const n=String(s).replace(/,/g,".").match(/[\d.]+/g)||[]; if(n.length<2){ toast("Вкажіть ширину і висоту"); return }
       w.ops=w.ops||[]; w.ops.push(ow?{t:"w",w:+n[0],h:+n[1],d:+(n[2]||0.3)}:{t:"d",w:+n[0],h:+n[1]}); draw(); return }
     const op=t.closest("[data-aop]"); if(op){ const [id,k]=op.dataset.aop.split("|"); wall(id).ops.splice(+k,1); draw(); return }
-    const aj=t.closest("[data-aj]"); if(aj){ const [k,i]=aj.dataset.aj.split("|"); aptJob(rm[k][+i],j=>{ rm[k][+i]=j; rm.touched=1; draw() },()=>{ rm[k].splice(+i,1); rm.touched=1; draw() }); return }
+    // 🔁 замінити роботу приміщення на іншу (напр. гіпсову штукатурку на цементну); заміни на ділянках переходять на нову
+    const repJob=(k,i)=>{ const old=rm[k][+i]; aptPick(APT_WHERE[k],(tt,x)=>{ const nj=aptJobOf(tt,x,k); if(k==="tj") nj.n=old.n; else if(nj.pw&&old.pw&&nj.n&&old.n) nj.n=old.n;
+        rm[k][+i]=nj; (rm.ex||[]).forEach(e=>(e.r||[]).forEach(r=>{ if(r.f===old.t) r.f=nj.t })); rm.touched=1; draw(); toast(`🔁 «${old.t}» → «${tt}»`) },1300,`🔁 Замінити «${old.t}» на…`) };
+    const ajr=t.closest("[data-ajr]"); if(ajr){ const [k,i]=ajr.dataset.ajr.split("|"); repJob(k,i); return }
+    const aj=t.closest("[data-aj]"); if(aj){ const [k,i]=aj.dataset.aj.split("|"); aptJob(rm[k][+i],j=>{ rm[k][+i]=j; rm.touched=1; draw() },()=>{ rm[k].splice(+i,1); rm.touched=1; draw() },0,()=>repJob(k,i)); return }
     const ad=t.closest("[data-aadd]"); if(ad){ const k=ad.dataset.aadd; aptPick(APT_WHERE[k],(tt,x)=>{ rm[k]=rm[k]||[]; const ex=rm[k].find(j=>!!j.pw===!!x?.pw&&j.t===tt);
         if(ex){ const add=x?.pw?[]:aptEnable(ex,x?.on); toast(add.length?`✅ Увімкнено «${add.join(", ")}» у «${tt}»${kBy(tt)?.w.some(w=>add.includes(w.n)&&w.ep)?" — на всю площу (⚙️ — змінити)":""}`:`Вже є: «${tt}»`) }
         else { const j=aptJobOf(tt,x,k); rm[k].push(j); if(x?.pw&&k!=="tj"&&!aptPwAuto(k,x.u)) toast(`Вкажіть кількість, ${x.u}`); else if(j.on) toast(`✅ Додано «${tt}» з «${j.on.join(", ")}»`) }
@@ -5868,7 +5874,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v282"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v283"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
