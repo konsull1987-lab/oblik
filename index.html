@@ -1965,10 +1965,16 @@ function buyGroups(onlySite){
       const mat=n.kind==="material"; if(!mat&&whereIs({...n,need:1},st.id).length) return; // інструмент є десь — його везуть, а не купують
       l.push({site:st,i,n,mat,on:!n.ordered}) }); if(l.length) groups.push({site:st,l}) }
   return groups }
+// одне повідомлення менеджеру в одному форматі — і зі «Списку на закупівлю», і з повідомлення людини: дата, 📍 об'єкт, пункти 1, 2, 3
+// «2 мішки», «5 мішків», «3 відра» — для цілих кількостей
+const UPL={"мішок":["мішки","мішків"],"відро":["відра","відер"],"рулон":["рулони","рулонів"],"лист":["листи","листів"],"балон":["балони","балонів"],"туба":["туби","туб"],"каністра":["каністри","каністр"],"пачка":["пачки","пачок"],"упаковка":["упаковки","упаковок"],"плита":["плити","плит"],"мішка":["мішки","мішків"]};
+const qtyU=(q,u)=>{ const n=Math.round((+q||0)*100)/100, f=UPL[u]; if(!f||n!==Math.round(n)) return `${String(n).replace(".",",")} ${u}`; const a=n%10, b=n%100;
+  return `${n} ${a===1&&b!==11?u:a>=2&&a<=4&&(b<10||b>=20)?f[0]:f[1]}` };
+const buyMsg=gs=>`Закупівля ${fmtDay(todayISO())}\n`+gs.map(g=>`\n📍 ${g.name}:\n`+g.l.map((x,j)=>`${j+1}. ${x}`).join("\n")).join("\n");
 function buyList(onlySite,onlyIdx){
   const groups=buyGroups(onlySite); if(onlyIdx!=null) for(const g of groups) for(const x of g.l) x.on=x.i===onlyIdx;
   const text=()=>{ const g=groups.map(g=>({...g,l:g.l.filter(x=>x.on)})).filter(g=>g.l.length); if(!g.length) return "";
-    return `Закупівля ${fmtDay(todayISO())}\n`+g.map(g=>`\n📍 ${g.site.name}:\n`+g.l.map((x,j)=>`${j+1}. ${x.n.name} — ${x.mat?Math.round(((+x.n.qty||1)-(+x.n.got||0))*100)/100:(+x.n.qty||1)} ${x.mat?(x.n.unit||"шт"):"шт"}${x.mat?"":" (інструмент)"}`).join("\n")).join("\n") };
+    return buyMsg(g.map(g=>({name:g.site.name,l:g.l.map(x=>`${x.n.name} — ${qtyU(x.mat?(+x.n.qty||1)-(+x.n.got||0):(+x.n.qty||1),x.mat?(x.n.unit||"шт"):"шт")}${x.mat?"":" (інструмент)"}`)}))) };
   const draw=()=>{ const tot=groups.reduce((a,g)=>a+g.l.filter(x=>x.on).length,0);
     openSheet(`<h2>🛒 Список на закупівлю</h2>
       <div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Матеріали з «Потрібного» на об'єктах і інструмент, якого немає ніде в базі. Зніміть галочку з того, що не треба. Вже замовлене позначене 🛒.</div>
@@ -2021,7 +2027,8 @@ const inboxNew=()=>(S.inbox||[]).filter(m=>m.status==="new");
 const imgFromData=d=>({mime:"image/jpeg",b64:String(d).split(",")[1]||"",thumb:d});
 // 🧱 «потрібно привезти» від людей: ШІ одразу ділить на пункти 1, 2, 3… — у повідомленні, у «Потрібно» і менеджеру на закупівлю
 const ibParsing=new Set(), ibFailed=new Set();
-const ibLine=(x,i)=>`${i+1}. ${x.name} — ${+x.qty||1} ${x.kind==="material"?(x.unit||"шт"):"шт"}${x.kind==="material"?"":" (інструмент)"}`;
+const ibItem=x=>`${x.name} — ${qtyU(+x.qty||1,x.kind==="material"?(x.unit||"шт"):"шт")}${x.kind==="material"?"":" (інструмент)"}`;
+const ibLine=(x,i)=>`${i+1}. ${ibItem(x)}`;
 async function inboxParse(m){ if(!m||m.kind!=="need"||m.items||ibParsing.has(m.id)||!S.canWrite||!window.__fbAI||!(String(m.text||"").trim()||m.photos?.length)) return false;
   ibParsing.add(m.id);
   try{ const l=await aiNeeds(String(m.text||""),(m.photos||[]).map(imgFromData),[]); if(!l?.length){ ibFailed.add(m.id); return false }
@@ -2123,7 +2130,9 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
     <div class="actions"><button class="btn ghost" id="ibBack">Назад</button></div>`);
   $("#ibBack").onclick=inboxSheet;
   if($("#ibPars")) inboxParse(m).then(ok=>{ if(!$("#ibPars")) return; if(ok) inboxMsg(id); else $("#ibPars").remove() });
-  $("#ibBuy")?.addEventListener("click",async()=>{ const t=`Потрібно на «${st?.name||m.siteName||"об'єкт"}»${m.from?` (від ${m.from})`:""}:\n`+m.items.map(ibLine).join("\n");
+  $("#ibBuy")?.addEventListener("click",async()=>{ const sn=st?.name||site($("#ibSite")?.value)?.name||m.siteName;
+    if(!sn){ toast("Виберіть об'єкт — він піде в повідомлення"); $("#ibSite")?.focus(); return }
+    const t=buyMsg([{name:sn,l:m.items.map(ibItem)}]);
     try{ if(navigator.share){ await navigator.share({text:t}); return } }catch(e){ if(e?.name==="AbortError") return } try{ await navigator.clipboard.writeText(t); toast("Скопійовано — вставте менеджеру") }catch(_){ location.href="https://t.me/share/url?url=%20&text="+encodeURIComponent(t) } });
   $("#ibBase")?.querySelectorAll("[data-base]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if((isDuo()?"duo":"trio")!==b.dataset.base){ setBase(b.dataset.base); toast(b.dataset.base==="duo"?"🤝 Вносимо в «Общак на двох»":"👥 Вносимо в «На трьох»") } inboxMsg(id) });
   $("#ibAddP2")?.addEventListener("click",()=>$("#ibAddP")?.click());
@@ -5874,7 +5883,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v283"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v284"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
