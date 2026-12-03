@@ -2832,6 +2832,10 @@ function siteForm(s,pre){
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="test" style="width:22px;height:22px" ${isTestSite(s)?"checked":""}> 🧪 Тестовий (пісочниця) — гроші не рахуються ніде</label></div>
       ${s.type!=="warehouse"?`<div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="perm" style="width:22px;height:22px" ${isPerm(s)?"checked":""}> ♾️ Постійний (як «Шабашка»): дрібні разові роботи, прибуток ділиться одразу, не закривається</label></div>
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="split" style="width:22px;height:22px" ${s.split||isPerm(s)?"checked":""}> Прибуток поділено між власниками</label></div>`:""}
+      ${s.type!=="warehouse"&&!par?`<div class="field" style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px"><label style="font-size:15px;color:var(--text)">📐 Обміри для КП</label>
+        <div class="m" style="font-size:12.5px;margin-bottom:6px">Приміщення з розмірами (довжина × ширина × висота, вікна, двері). У КП обсяги робіт — стіни, стеля, підлога, периметр — порахуються самі.</div>
+        <div id="smRooms"></div><button type="button" class="btn ghost" id="smAdd" style="width:100%">＋ Приміщення з розмірами</button>
+        ${isNew?`<label style="display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--text);font-size:14.5px"><input type="checkbox" id="smKp"> 📄 Після збереження — одразу скласти КП</label>`:`<button type="button" class="btn ghost" id="smGo" style="width:100%;margin-top:6px">📄 Скласти КП за обмірами</button>`}</div>`:""}
       ${S.canWrite?`<div class="actions">${!isNew?`<button type="button" class="btn danger" id="delS">Видалити</button>${s.type!=="warehouse"?`<button type="button" class="btn ghost" id="mrgS">🔀 Об'єднати</button>`:""}`:""}<button type="button" class="btn ghost" data-close>Скасувати</button><button class="btn" type="submit">Зберегти</button></div>`:""}
     </form>`)}
     ${!isNew&&tab!=="data"?`<div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`:""}`);
@@ -2874,10 +2878,20 @@ function siteForm(s,pre){
     $("#sGeoX")?.addEventListener("click",async e=>{ e.preventDefault(); if(!confirm("Прибрати місце об'єкта?")) return; if(isNew){ geoNew=null; geoBox(); return }
       if(await write(db=>db.doc("sites/"+s.id).update({geo:null}))){ s.geo=null; geoBox(); geoHereCalc() } }) };
   geoBox();
+  let smR=(s.rooms||[]).map(r=>({...r}));
+  const smDraw=()=>{ const b=$("#smRooms"); if(!b) return;
+    b.innerHTML=smR.map((r,i)=>`<div class="card" data-sme="${i}" style="margin-bottom:6px;padding:8px 10px;align-items:center"><div class="main"><div class="t">🏠 ${esc(r.name)}</div><div class="m">${esc(roomLine(r))||"розміри не вказані"}</div></div><span class="m">✏️</span></div>`).join("");
+    if($("#smKp")&&smR.length) $("#smKp").checked=true;
+    const sb=$("#siteForm button[type=submit]"); if(sb&&isNew) sb.textContent=$("#smKp")?.checked?"Зберегти й скласти КП":"Зберегти" };
+  $("#smAdd")?.addEventListener("click",()=>roomForm({},rm=>{ smR.push(rm); smDraw() }));
+  $("#smRooms")?.addEventListener("click",e=>{ const c=e.target.closest("[data-sme]"); if(!c) return; const i=+c.dataset.sme; roomForm(smR[i],rm=>{ smR[i]=rm; smDraw() },()=>{ smR.splice(i,1); smDraw() }) });
+  $("#smKp")?.addEventListener("change",smDraw); smDraw();
+  const smOpen=(sid,d)=>{ let n=0; const go=()=>{ if(site(sid)||++n>20) kpFlow(null,{site:sid,client:d.customer||"",object:d.note||d.name||"",rooms:smR,_fresh:true}); else setTimeout(go,200) }; go() };
+  $("#smGo")?.addEventListener("click",async()=>{ if(JSON.stringify(smR)!==JSON.stringify(s.rooms||[])&&S.canWrite) await write(db=>db.doc("sites/"+s.id).update({rooms:smR})); smOpen(s.id,s) });
   $("#siteForm").addEventListener("submit",async e=>{
     e.preventDefault(); const f=Object.fromEntries(new FormData(e.target)); const perm=type!=="warehouse"&&!!f.perm; const data={perm,test:!!f.test,...(myKids.length||type==="warehouse"?{}:{parent:f.parent||""}),name:f.name.trim(),note:f.note.trim(),...(isNew&&geoNew?{geo:geoNew}:{}),type,...(type==="warehouse"&&f.resp?{resp:f.resp}:{}),active:perm?true:!!f.active,split:perm?true:!!f.split,customer:(f.customer||"").trim(),custPhone:(f.custPhone||"").trim(),contacts:[...document.querySelectorAll("#scList .scR")].map(r=>({name:r.querySelector(".scN").value.trim(),tel:r.querySelector(".scT").value.trim()})).filter(c=>c.tel).slice(0,20),contract:parseFloat(String(f.contract||"0").replace(/\s/g,"").replace(",","."))||0}; if(isNew) data.order=Math.max(0,...[...S.sites.values()].map(x=>x.order||0))+1;
-    if(!data.name)return;
-    if(await write(db=>isNew?db.collection("sites").add(data):db.doc("sites/"+s.id).update(data))){closeSheet();toast("Збережено"); if(!isNew&&s.active!==false&&data.active===false) setTimeout(()=>toolsLeftPrompt(s.id),400)}
+    if(!data.name)return; if(type!=="warehouse"&&(smR.length||(s.rooms||[]).length)) data.rooms=smR; const kpGo=isNew&&type!=="warehouse"&&!!$("#smKp")?.checked;
+    let nid=""; if(await write(async db=>{ if(isNew){ const r=await db.collection("sites").add(data); nid=r?.id||"" } else await db.doc("sites/"+s.id).update(data) })){closeSheet();toast("Збережено"); if(!isNew&&s.active!==false&&data.active===false) setTimeout(()=>toolsLeftPrompt(s.id),400); if(kpGo&&nid) smOpen(nid,data)}
   });
   $("#mrgS")?.addEventListener("click",()=>mergeSite(s));
   $("#sPar")?.addEventListener("click",()=>{ S.siteTab="money"; siteForm(par) });
@@ -4301,6 +4315,8 @@ function kpFlow0(saved,opts){
   const items=priceList(); const n2=v=>Math.round((+v||0)*100)/100; loadMatCat(); loadMatPrices();
   let st=saved?{nm:"price",...saved,rows:(saved.rows||[]).filter(r=>!r.tr&&!(saved.fmt==="posad"&&!r.mat&&/^Транспортні витрати [\d.,]+%$/.test(r.name||""))).map(r=>({...r})),text:"",fileParts:[],file:null}:{id:"",nm:"orig",withMat:false,site:opts?.site||"",no:String(new Date().getFullYear()).slice(2)+"-"+String(Date.now()).slice(-4),date:todayISO(),client:opts?.client||site(opts?.site)?.customer||"",object:opts?.object||site(opts?.site)?.name||"",tender:opts?.tender||"",fop:[...S.fops.values()][0]?.id||"",disc:0,valid:14,note:MAT_NOTE[0],text:opts?.text||"",fileParts:[],file:null,rows:[]};
   if(opts?._draft) Object.assign(st,JSON.parse(JSON.stringify(opts._draft.st||{})),{id:"",fileParts:[],file:null});
+  const smRooms=!saved&&!opts?._draft?(opts?.rooms?.length?opts.rooms:site(opts?.site)?.rooms||[]):[];
+  if(smRooms.length){ st.rooms=smRooms.map(r=>({...r})); st.room=st.rooms[0].id }
   else if(!saved){ const fm=kpFmtFor(st.client); if(fm?.fmt==="posad") Object.assign(st,fm,{withMat:true,note:MAT_NOTE[1]}) }
   const tot=()=>n2(st.rows.filter(r=>r.on!==false&&!r.rec&&(st.withMat||!r.mat)).reduce((a,r)=>a+n2((+r.qty||0)*(+r.price||0)),0)+(kpTrRow(st)?.price||0));
   const kpSig=()=>JSON.stringify([st.rows.filter(r=>r.on!==false).map(r=>[kpName(st,r)||"",+r.qty||0,r.unit||"",+r.price||0,!!r.mat,!!r.rec]),+st.disc||0,!!st.withMat,...(isPosad(st)?[+st.trPct||0]:[])]);
@@ -4632,6 +4648,7 @@ ${matCatFor(text).map(m=>m.name+" | "+m.unit).join("\n")}
   if(saved?.id){ let loc=null; try{ for(const k of ["kpDraft:o_"+saved.id,"kpDraft:"+saved.id]){ const x=JSON.parse(localStorage.getItem(k)||"null"); if(x?.st&&(!loc||x.at>loc.at)) loc=x } }catch(_){}
     if(loc&&Date.now()-loc.at<KPD_DAYS*864e5) showDr(loc);
     S.db?.doc(R("kpdrafts")+"/o_"+saved.id).get().then(x=>{ if(!x?.exists) return; const d=x.data(); if(!loc||(+d.at||0)>loc.at+1000){ $("#kpDr")?.remove(); showDr(d) } }).catch(()=>{}) }
+  if(smRooms.length&&!isPosad(st)){ toast(`📐 Обміри з об'єкта: ${st.rooms.length} прим. — додані роботи отримають обсяги самі`,4000); if(ROOM_TPL.some(t=>t.key.source!=="."&&t.key.test(st.rooms[0].name))||(S.kptpl||[]).length) setTimeout(()=>{ if($("#kpNo")) tplSheet() },350) }
   const dTimer=setInterval(()=>{ if(!document.getElementById("kpNo")){ dSave(true); if(!sheetStack.some(x=>x.node?.querySelector?.("#kpNo"))){ clearInterval(dTimer); document.removeEventListener("visibilitychange",dVis) } return } if(!document.getElementById("kpDr")) dSave() },3000);
   const dVis=()=>{ if(document.hidden&&!document.getElementById("kpDr")) dSave(true) }; document.addEventListener("visibilitychange",dVis);
 }
@@ -5520,7 +5537,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v273"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v274"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
