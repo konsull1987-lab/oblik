@@ -1613,6 +1613,7 @@ const TS_STOP=new Set(["для","під","по","на","з","із","зі","та"
 function toolScore(rec,t){
   const a=new Set(normName(rec.name).split(" ").filter(w=>w.length>1&&!TS_STOP.has(w))), b=new Set(normName(t.name+" "+(t.brand||"")+" "+(t.model||"")).split(" ").filter(w=>w.length>1&&!TS_STOP.has(w)));
   let s=0; for(const w of a){ if(b.has(w)) s+=2; else for(const x of b){ if(x.length>3&&w.length>3&&(x.startsWith(w.slice(0,4))||w.startsWith(x.slice(0,4)))){s+=1;break} } }
+  if(!s) return 0; // «Інше» = «Інше» ще не робить акрил ящиком для інструменту
   if(rec.cat&&rec.cat===t.cat) s+=2; if(rec.brand&&normName(rec.brand)===normName(t.brand)) s+=2; return s;
 }
 function notifyDone(text){
@@ -2264,6 +2265,10 @@ function matListDoc(s){
           ${st.prices?`<p style="font-size:11px;color:#666">Ціни орієнтовні, за даними роздрібної мережі на ${dLong(todayISO())}.</p>`:""}</div>`,"Матеріали "+s.name] };
       $("#mlPrint").onclick=()=>savePdf(...mlDoc()); $("#mlXls").onclick=()=>saveXlsx(...mlDoc());
     }; draw() }) }
+const PF_MAT=/акрил|шпакл|штукатур|ґрунт|грунт|фарб|\bклей|цемент|пісок|піщан|герметик|\bпін[аи]\b|затирк|фуг[аи]|плитк|гіпсокартон|\bгкл\b|профіл|утеплюв|мінват|пінопласт|пінополіст|серпянк|стрічк|шпалер|ламінат|суміш|розчин|бетон|арматур|цегл|газоблок|\bosb\b|\bосб\b|фанер|путс|вапн|гідроізол|мастик/i;
+const PF_TOOL=/пістолет|валик|шпател|кельм|терк|правил|рівень|міксер|дриль|перфор|болгарк|шурупов|лобзик|пила|ножиц|молот|викрутк|ключ|степлер|рулетк|відро будівельне|кисть|пензл/i;
+function pfKind(r){ if(!r.kind) r.kind=PF_MAT.test(r.name)&&!PF_TOOL.test(r.name)?"material":"tool";
+  if(r.kind==="material"){ if(r.qf>0) r.qty=Math.round(r.qf*100)/100; r.unit=r.unit||"шт"; r.aiM=""; r.cat="Інше" } delete r.qf; return r }
 function photoFlow(opts){
   opts=opts||{}; loadToolCat(); let mode=opts.mode||"add", imgs=opts.imgs||[], rows=[], listText=opts.listText||"", toSite=opts.to||"";
   if(!opts.mode) try{ const d=JSON.parse(localStorage.getItem("pfDraft")||"null"); if(d&&Date.now()-d.at<48*3600e3&&d.rows?.length){ mode=d.mode; rows=d.rows; imgs=(d.thumbs||[]).map(t=>({thumb:t,b64:"",mime:"image/jpeg",old:1})); } }catch(_){}
@@ -2301,6 +2306,7 @@ function photoFlow(opts){
     if(useText) prompt=prompt.replace(/На фото інструмент, розкладений для обліку\.[^\n]*/,"Нижче — текстовий список інструменту від працівника (з Viber/Telegram), написаний як завгодно: російською, суржиком, скорочено, з помилками. Кожен рядок може містити кілька позицій або кількість («2шт», «х3»). Нічого не вигадуй понад список.").replace(/лише якщо її видно на фото/,"лише якщо вказана").replace(/лише якщо видно напис/,"лише якщо вказана");
     if(useText) prompt+=`\nДодай кожній позиції поле src — точний шматок тексту зі списку, з якого вона взята.\nВАЖЛИВО: зберігай у name усі характеристики так, як написано в списку (розмір, діаметр, мм, довжина, потужність, вольтаж), наприклад «Диск для болгарки 150 мм». Нічого не підміняй.`;
     if(pool.length) prompt+=`\nЗіставляй з базою (m) ЛИШЕ якщо збігаються і тип, і характеристики: «диск 150 мм» ≠ «диск 125 мм», «акумулятор 4 Ah» ≠ «акумулятор 2 Ah». Якщо в базі немає саме такого розміру чи моделі — m = -1.`;
+    prompt+=`\nДодай кожній позиції поле kind: "tool" — інструмент, обладнання, оснастка (у т.ч. пістолет для герметику, валик, шпатель); "material" — будівельний матеріал, що йде в роботу: суміші, акрил, фарба, шпаклівка, штукатурка, клей, ґрунтовка, герметик, піна, цемент, пісок, плитка, профіль, гіпсокартон, сітка, стрічка, саморізи, дюбелі. Для матеріалу додай unit (мішок, відро, кг, л, м², м.п., шт, рулон, туба, балон, лист) і qty саме в цих одиницях («3 відра» → qty 3, unit "відро»), cat для матеріалу — "Інше", m = -1.`;
     if(pool.length) prompt+=`\nТакож зістав кожну позицію з інструментом, що вже є в нашій базі (номер. назва · марка · де зараз). Назви можуть відрізнятися: болгарка = КШМ = УШМ = кутова шліфмашина, шуруповерт = дриль-шуруповерт = акумуляторна дриль, перфоратор = перф, лазерний рівень = нівелір = лазер. Додай поле m — номер з бази або -1, якщо такого немає:\n${pool.map((t,i)=>`${i}. ${t.name}${t.brand?" · "+t.brand:""}${t.model?" "+t.model:""} · ${qtyOf(t)} шт · ${site(t.site)?.name||person(t.holder)?.name||""}`).join("\n")}`;
     try{ if(window.Notification&&Notification.permission==="default") Notification.requestPermission().catch(()=>{}) }catch(_){}
     try{
@@ -2308,9 +2314,9 @@ function photoFlow(opts){
       clearInterval(tick);
       const j=JSON.parse(txt.replace(/^```(json)?|```$/g,"").trim());
       const allCats=Object.values(CATS).flat();
-      rows=(j.items||[]).filter(x=>x&&x.name).map(x=>({on:true,name:String(x.name).trim(),cat:allCats.includes(x.cat)?x.cat:"Інше",brand:String(x.brand||"").trim(),model:String(x.model||"").trim(),qty:Math.max(1,parseInt(x.qty)||1),conf:x.confidence||"medium",note:String(x.note||"").trim(),txt:!!useText,src:String(x.src||"").trim().slice(0,120),aiM:Number.isInteger(+x.m)&&+x.m>=0&&+x.m<pool.length?pool[+x.m].id:""}));
+      rows=(j.items||[]).filter(x=>x&&x.name).map(x=>pfKind({on:true,kind:x.kind==="material"?"material":x.kind==="tool"?"tool":"",unit:String(x.unit||"").trim(),qf:+String(x.qty||"").replace(",",".")||0,name:String(x.name).trim(),cat:allCats.includes(x.cat)?x.cat:"Інше",brand:String(x.brand||"").trim(),model:String(x.model||"").trim(),qty:Math.max(1,parseInt(x.qty)||1),conf:x.confidence||"medium",note:String(x.note||"").trim(),txt:!!useText,src:String(x.src||"").trim().slice(0,120),aiM:Number.isInteger(+x.m)&&+x.m>=0&&+x.m<pool.length?pool[+x.m].id:""}));
       if(!rows.length){toast("Інструмент не знайдено");b.disabled=false;b.textContent=useText?"🔍 Розібрати список":"🔍 Розпізнати";return}
-      if(mode==="move") matchRows();
+      if(mode==="move") matchRows(); else rows.forEach(r=>{ if(r.kind==="material") r.on=false }); // в облік інструменту матеріали не додаємо
       saveDraft(); notifyDone(`Розпізнано ${rows.length} поз. — перевірте й збережіть`);
       if($("#pfRes")) drawRows();
     }catch(err){ clearInterval(tick); notifyDone("Не вдалося розпізнати фото");
@@ -2322,12 +2328,15 @@ function photoFlow(opts){
   // 🔢 характеристики (150 мм, 18V, 4Ah…) мусять збігатися: якщо в рядку є числа, а в інструменті — інші числа, це не він
   const specN=x=>(String(x||"").replace(/(\d),(\d)/g,"$1.$2").match(/\d+(?:\.\d+)?/g)||[]).filter(v=>+v>=3||/\./.test(v));
   const specOk=(r,t)=>{ const a=specN(r.name+" "+(r.model||"")); if(!a.length) return true; const b=specN(t.name+" "+(t.brand||"")+" "+(t.model||"")); return !b.length||a.some(v=>b.includes(v)) };
-  function matchRows(fromSite){
+  function matchRows(fromSite,only){
     const pool=[...S.tools.values()].filter(t=>!fromSite||t.site===fromSite);
     const sc=(r,t)=>Math.max(toolScore(r,t),r.src?toolScore({...r,name:r.src},t):0);
-    for(const r of rows){ const best=pool.map(t=>[sc(r,t),t]).filter(x=>x[0]>=2&&specOk(r,x[1])).sort((a,b)=>b[0]-a[0]); r.cands=best.slice(0,8).map(x=>x[1].id);
+    // у кандидати — лише зі спільними словами в назві (категорія сама по собі нічого не означає)
+    const nm=(r,t)=>Math.max(toolScore({name:r.name},t),r.src?toolScore({name:r.src},t):0);
+    for(const r of only||rows){ if(r.kind==="material"){ r.cands=[]; r.alike=[]; r.match="__mat"; continue }
+      const best=pool.map(t=>[sc(r,t),t]).filter(x=>x[0]>=2&&nm(r,x[1])>=2&&specOk(r,x[1])).sort((a,b)=>b[0]-a[0]); r.cands=best.slice(0,8).map(x=>x[1].id);
       const ai=r.aiM&&S.tools.get(r.aiM)&&(!fromSite||S.tools.get(r.aiM).site===fromSite)&&specOk(r,S.tools.get(r.aiM))&&Math.max(toolScore({name:r.name},S.tools.get(r.aiM)),r.src?toolScore({name:r.src},S.tools.get(r.aiM)):0)>=1?r.aiM:""; if(ai) r.cands=[ai,...r.cands.filter(id=>id!==ai)];
-      r.alike=r.cands.length?[]:pool.filter(t=>sc(r,t)>=2).slice(0,3).map(t=>t.name); // схожі, але інший розмір — лише підказка
+      r.alike=r.cands.length?[]:pool.filter(t=>nm(r,t)>=2).slice(0,3).map(t=>t.name); // схожі, але інший розмір — лише підказка
       r.match=r.cands[0]||(opts.noTask?(pfNewOn()?"__new":""):(r.txt||!pfNewOn())?"__task":"__new"); if(r.match&&S.tools.has(r.match)) r.qty=Math.min(r.qty,qtyOf(S.tools.get(r.match))); }
   }
   function drawRows(){
@@ -2338,29 +2347,40 @@ function photoFlow(opts){
       ${mode==="move"?`<div class="field"><label>Звідки (щоб точніше знайти)</label><select id="pfFrom">${siteOptions(S.pfFrom||"","— будь-де",1)}</select></div>
         <label class="m" style="display:flex;gap:8px;align-items:center;margin:0 0 8px;font-size:13.5px"><input type="checkbox" id="pfNew" ${pfNewOn()?"checked":""} style="width:20px;height:20px"> ➕ Чого немає в базі — зареєструвати як новий і одразу перемістити</label>`:""}
       ${rows.map((r,i)=>`<div class="card" style="display:block;cursor:default;margin-bottom:6px;${r.on?"":"opacity:.5"}">
+        ${r.kind==="material"?`<div class="row" style="align-items:center"><input type="checkbox" class="cb" data-i="${i}" data-k="on" ${r.on?"checked":""} style="flex:0 0 22px"><input data-i="${i}" data-k="name" value="${esc(r.name)}"><input data-i="${i}" data-k="qty" inputmode="decimal" value="${String(r.qty).replace(".",",")}" style="flex:0 0 56px;text-align:center"><input data-i="${i}" data-k="unit" value="${esc(r.unit||"шт")}" placeholder="од." style="flex:0 0 64px;text-align:center"></div>
+        <div class="m" style="margin-top:6px;font-size:13px">🧱 <b>Матеріал</b> — ${mode==="move"?"не шукаю серед інструменту":"в облік інструменту не додаю"}</div>
+        ${mode==="move"?`<div class="field" style="margin:6px 0 0"><select data-i="${i}" data-k="match"><option value="__mat" ${r.match==="__mat"?"selected":""}>🧱 У «Потрібно» на об'єкт (матеріали)</option><option value="__tool">🔧 Це інструмент — шукати в базі</option><option value="" ${r.match===""?"selected":""}>— пропустити</option></select></div>`:`<button type="button" class="btn ghost sm" data-pftool="${i}" style="margin-top:6px">🔧 Це інструмент</button>`}
+        <div class="m" style="margin-top:4px">${esc(r.note)}</div></div>`:`
         <div class="row" style="align-items:center"><input type="checkbox" class="cb" data-i="${i}" data-k="on" ${r.on?"checked":""} style="flex:0 0 22px"><input data-i="${i}" data-k="name" value="${esc(r.name)}"><input data-i="${i}" data-k="qty" inputmode="numeric" value="${r.qty}" style="flex:0 0 64px;text-align:center"></div>
         <div class="row" style="margin-top:6px"><select data-i="${i}" data-k="cat">${catOptions(r.cat,false)}</select><input data-i="${i}" data-k="brand" value="${esc(r.brand)}" placeholder="марка" style="flex:.7"></div>
         ${mode==="move"?`<label class="m" style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:13.5px"><input type="checkbox" data-i="${i}" data-k="buy" ${r.buy?"checked":""} style="width:20px;height:20px"> 🛒 Куплено зараз (новий з магазину)</label>`:""}
         ${mode==="move"&&!r.buy?`<div class="field" style="margin:6px 0 0"><select data-i="${i}" data-k="match"><option value="__new" ${r.match==="__new"?"selected":""}>➕ Новий — додати в базу і перемістити</option><option value="__task" ${r.match==="__task"?"selected":""}>📝 Немає в нас — у справи «привезти на об'єкт»</option><option value="" ${r.match===""?"selected":""}>— пропустити</option>${(r.cands||[]).map(id=>tOpt(id,r.match)).join("")}</select>${!(r.cands||[]).length&&(r.alike||[]).length?`<div class="m" style="font-size:12px;margin-top:3px">У базі є лише схоже з іншими характеристиками: ${esc(r.alike.join(", "))}</div>`:""}</div>`:""}
         <div class="m" style="margin-top:4px">${confTag(r.conf)} ${esc(r.note)}</div>
-        ${mode==="move"?(()=>{const wl=whereIs(r,toSite);return `<details style="margin-top:4px"><summary class="m" style="font-size:12.5px;cursor:pointer">📍 Де є: ${wl.length?wl.map(o=>o.lbl.replace(/^\S+ /,"")+" "+o.qty).slice(0,3).join(", ")+(wl.length>3?"…":""):"ніде"}</summary>${whereHTML(wl)}</details>`})():""}</div>`).join("")}
+        ${mode==="move"?(()=>{const wl=whereIs(r,toSite);return `<details style="margin-top:4px"><summary class="m" style="font-size:12.5px;cursor:pointer">📍 Де є: ${wl.length?wl.map(o=>o.lbl.replace(/^\S+ /,"")+" "+o.qty).slice(0,3).join(", ")+(wl.length>3?"…":""):"ніде"}</summary>${whereHTML(wl)}</details>`})():""}</div>`}`).join("")}
       ${mode==="add"?`<div class="row"><div class="field"><label>У кого</label><select id="pfHolder">${personOptions(meId()||owners()[0]?.id||"","— не вказано")}</select></div><div class="field"><label>Де</label><select id="pfSite">${siteOptions("","— не вказано")}</select></div></div>`
         :`${rows.some(r=>r.on&&r.buy)?`<div class="field"><label>🛒 Куплене спершу оприбуткувати на склад</label><select id="pfBuyWh">${allSites().filter(x=>x.type==="warehouse").map(w=>`<option value="${w.id}" ${pfBuyWh()===w.id?"selected":""}>🏬 ${esc(w.name)}</option>`).join("")||`<option value="">— складів немає</option>`}</select></div>`:""}
           <div class="row"><div class="field"><label>Кому</label><select id="pfHolder">${personOptions(S.pfHolder||"","— не вказано")}</select></div><div class="field"><label>Куди *</label><select id="pfSite">${siteOptions(toSite,"— не вказано")}</select></div></div>
           ${rows.some(r=>r.on&&!r.buy&&r.match==="__task")?`<div class="field"><label>📝 Хто везе (для справи)</label><select id="pfWho"><option value="">— не призначено (хтось візьме)</option>${[...owners(),...[...S.people.values()].filter(p=>p.role==="worker"&&p.active!==false&&!p.crew).sort(byName)].map(p=>`<option value="${p.id}" ${S.pfWho===p.id?"selected":""}>${p.id===meId()?"✋ Я — ":""}${esc(p.name)}</option>`).join("")}</select></div>`:""}`}
-      <button class="btn" id="pfSave" style="width:100%">${mode==="add"?"💾 Додати в облік":"🔄 Перемістити"}</button>`;
+      <button class="btn" id="pfSave" style="width:100%">${mode==="add"?"💾 Додати в облік":rows.some(r=>r.on)&&rows.filter(r=>r.on).every(r=>r.kind==="material"&&r.match==="__mat")?"🧱 Додати в «Потрібно»":"🔄 Перемістити"}</button>`;
     $("#pfRes").oninput=e=>{const i=e.target.dataset.i,k=e.target.dataset.k;if(i==null)return;const r=rows[i];
-      if(k==="on"){r.on=e.target.checked;drawRows();return} if(k==="buy"){r.buy=e.target.checked;drawRows();return} if(k==="qty") r.qty=Math.max(1,parseInt(e.target.value)||1); else r[k]=e.target.value;};
-    $("#pfRes").onchange=e=>{if(e.target.id==="pfNew"){ try{localStorage.setItem("pfNew",e.target.checked?"1":"0")}catch(_){}; for(const r of rows){ if(e.target.checked&&!r.match) r.match="__new"; else if(!e.target.checked&&r.match==="__new") r.match="" } drawRows(); return }
+      if(k==="on"){r.on=e.target.checked;drawRows();return} if(k==="buy"){r.buy=e.target.checked;drawRows();return} if(k==="qty") r.qty=r.kind==="material"?Math.max(0.01,parseFloat(String(e.target.value).replace(",","."))||1):Math.max(1,parseInt(e.target.value)||1); else r[k]=e.target.value;};
+    $("#pfRes").onclick=e=>{ const b=e.target.closest("[data-pftool]"); if(b){ const r=rows[+b.dataset.pftool]; r.kind="tool"; r.qty=Math.max(1,Math.round(r.qty)||1); r.on=true; drawRows() } };
+    $("#pfRes").onchange=e=>{if(e.target.id==="pfNew"){ try{localStorage.setItem("pfNew",e.target.checked?"1":"0")}catch(_){}; for(const r of rows){ if(r.kind==="material") continue; if(e.target.checked&&!r.match) r.match="__new"; else if(!e.target.checked&&r.match==="__new") r.match="" } drawRows(); return }
       if(e.target.id==="pfSite"){toSite=e.target.value;return} if(e.target.id==="pfWho"){S.pfWho=e.target.value;return} if(e.target.id==="pfHolder"){S.pfHolder=e.target.value;return}
       if(e.target.id==="pfBuyWh"){try{localStorage.setItem("pfBuyWh",e.target.value)}catch(_){};return}
-      if(e.target.id==="pfFrom"){S.pfFrom=e.target.value;matchRows(S.pfFrom);drawRows()} else if(e.target.dataset.k==="match"){const r=rows[e.target.dataset.i];r.match=e.target.value;if(r.match&&S.tools.has(r.match))r.qty=Math.min(r.qty,qtyOf(S.tools.get(r.match)));drawRows()}};
+      if(e.target.id==="pfFrom"){S.pfFrom=e.target.value;matchRows(S.pfFrom);drawRows()} else if(e.target.dataset.k==="match"){const r=rows[e.target.dataset.i]; if(e.target.value==="__tool"){ r.kind="tool"; r.qty=Math.max(1,Math.round(r.qty)||1); matchRows(S.pfFrom,[r]); drawRows(); return } r.match=e.target.value;if(r.match&&S.tools.has(r.match))r.qty=Math.min(r.qty,qtyOf(S.tools.get(r.match)));drawRows()}};
     $("#pfSave").onclick=save;
   }
   async function save(){
     const holder=$("#pfHolder").value, siteId=$("#pfSite").value, sel0=rows.filter(r=>r.on&&r.name.trim());
-    const toTask=mode==="move"?sel0.filter(r=>!r.buy&&r.match==="__task"):[], sel=sel0.filter(r=>!toTask.includes(r));
-    if(toTask.length&&!siteId){toast("Виберіть «Куди» — на який об'єкт привезти");return}
+    const toMat=mode==="move"?sel0.filter(r=>r.kind==="material"&&r.match==="__mat"):[];
+    const toTask=mode==="move"?sel0.filter(r=>!r.buy&&r.match==="__task"&&!toMat.includes(r)):[], sel=sel0.filter(r=>!toTask.includes(r)&&!toMat.includes(r));
+    if((toTask.length||toMat.length)&&!siteId){toast(toMat.length?"Виберіть «Куди» — на який об'єкт потрібні матеріали":"Виберіть «Куди» — на який об'єкт привезти");return}
+    if(toMat.length){ const st=site(siteId), add=toMat.map(r=>({name:r.name.trim(),qty:+r.qty||1,unit:(r.unit||"шт").trim(),kind:"material"}));
+      if(!await write(db=>db.doc("sites/"+siteId).update({needs:[...(st?.needs||[]),...add]}))) return;
+      if(st) st.needs=[...(st.needs||[]),...add];
+      if(!sel.length&&!toTask.length){ try{localStorage.removeItem("pfDraft")}catch(_){}; closeSheet(); toast(`🧱 У «Потрібно» на «${st?.name||""}»: ${add.length} матер.`); return }
+      toast(`🧱 У «Потрібно» на «${st?.name||""}»: ${add.length} матер.`) }
     const tWho=$("#pfWho")?.value||""; S.pfWho=tWho;
     if(toTask.length&&!sel.length){ const d={title:"Привезти: "+toTask.map(r=>r.name.trim()).join(", ").slice(0,200),tools:toTask.map(r=>r.name.trim()+" "+r.qty).join("\n"),date:dISO(),from:"",to:"",who:tWho,site:siteId,done:false,by:S.uid||"",byName:S.meName||"",createdAt:Date.now(),updatedAt:Date.now()};
       let nid=""; if(await write(async db=>{ const r=await db.collection("tasks").add(d); nid=r?.id })){ try{localStorage.removeItem("pfDraft")}catch(_){}; closeSheet(); if(nid) taskNeedsSync(nid,d,""); toast(`📝 У справи на сьогодні: ${toTask.length} поз. — привезти на «${site(siteId)?.name||""}»`) } return }
@@ -5883,7 +5903,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v284"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v285"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
