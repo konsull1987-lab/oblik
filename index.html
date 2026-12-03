@@ -2218,17 +2218,28 @@ document.addEventListener("focusin",e=>{ if(e.target.matches?.("select.unitSel")
 document.addEventListener("change",e=>{ const t=e.target; if(!t.matches?.("select.unitSel")||t.value!=="__o") return;
   const v=(prompt("Одиниця виміру:","")||"").trim(); if(!v){ const p=t.dataset.prev; if(p&&[...t.options].some(o=>o.value===p)) t.value=p; else t.selectedIndex=0 } else { const o=document.createElement("option"); o.textContent=v; t.insertBefore(o,t.firstChild); t.value=v }
   setTimeout(()=>t.dispatchEvent(new Event("input",{bubbles:true})),0) },true);
+// 💲 «максимальна» ціна без викидів: одинична дорога спецпозиція (2000 ₴ серед 300–600) не стає ціною кошторису.
+// Відкидаємо все, що дорожче за медіану більш ніж у MP_OUT раз, і беремо найдорожче з решти.
+const MP_OUT=1.6;
+function mpRobustMax(ps){ const a=ps.filter(p=>p>0).sort((x,y)=>x-y); if(!a.length) return null; const m=a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2, cap=m*MP_OUT;
+  const k=a.filter(p=>p<=cap); return {price:k.length?k[k.length-1]:a[0],min:a[0],med:m,cap} }
 async function epicentrPrices(items){ // items: [{name,unit}] → оновлює S.matprices і meta/matprices
   if(!window.__fbAIWeb) throw new Error("ШІ недоступний");
   const prompt=`Знайди АКТУАЛЬНІ роздрібні ціни в гривнях на РИНКУ України на будівельні матеріали нижче: Епіцентр і Нова Лінія, Rozetka, Prom.ua, великі будівельні магазини та офіційні дилери/виробники. Нам потрібна ВЕРХНЯ межа ринку, щоб кошторис був із запасом. Якщо в назві ВКАЗАНО бренд чи модель (Ceresit CM 11, Knauf Rotband…) — бери МАКСИМАЛЬНУ звичайну ціну саме цього товару серед кількох магазинів. Якщо бренд НЕ вказано (просто «Клей для плитки», «Ґрунтовка») — подивись 4–6 поширених брендів цього типу і стандартної фасовки в кількох магазинах (без рідкісних преміум-спецсумішей, акційних, уцінених і явно завищених одиничних пропозицій) і поверни МАКСИМАЛЬНУ ціну серед них (найдорожчий із поширених брендів) — щоб кошторис був із запасом; у title напиши діапазон і бренди, напр. «макс. з 5: Ceresit, Kreisel, Siltek… 290–480 ₴/25 кг». Ціну перерахуй на ОДИНИЦЮ зі списку: якщо одиниця «кг», а товар продається мішком 25 кг — поділи; якщо «л», а каністра 10 л — поділи; «мішок», «лист», «балон», «шт» — ціна за упаковку/штуку.
 Список (номер. назва | одиниця):
 ${items.map((x,i)=>`${i}. ${x.name} | ${x.unit||"шт"}`).join("\n")}
-ВАЖЛИВО: price — завжди за ОДИНИЦЮ зі списку (за 1 лист, 1 мішок, 1 балон, 1 л…). Якщо точного товару немає — дай ціну найдорожчого з поширених схожих товарів (avg:true), а не 0.
-Відповідь — лише JSON без пояснень: {"items":[{"i":0,"price":0,"unit":"","title":"товар або «макс. з N: бренди, діапазон»","avg":true,"url":""}]}. Якщо не знайшов — price 0.`;
+ВАЖЛИВО: усі ціни — за ОДИНИЦЮ зі списку (за 1 лист, 1 мішок, 1 балон, 1 л…).
+Для КОЖНОЇ позиції дай offers — 3–8 знайдених пропозицій звичайних поширених товарів цього типу (бренд/товар, ціна за одиницю, магазин). Не відсіюй дорогі самостійно — ми самі відкинемо одиничні завищені ціни.
+Якщо точного товару немає — дай пропозиції найближчих схожих (avg:true), а не 0.
+Відповідь — лише JSON без пояснень: {"items":[{"i":0,"offers":[{"p":0,"b":"бренд / товар","s":"магазин"}],"price":0,"unit":"","title":"","avg":true,"url":""}]}. price — твоя оцінка верхньої межі звичайних цін. Якщо не знайшов — offers [] і price 0.`;
   const r=await window.__fbAIWeb(prompt); const j=JSON.parse(String(r.text).replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/,"$1"));
   const map={...(S.matprices||{})}, at=Date.now(); let n=0;
-  for(const x of (j.items||[])){ const it=items[+x.i]; if(!it||!(+x.price>0)) continue; n++;
-    map[normName(it.name)]={mode:"rmax",price:Math.round(+x.price*100)/100,unit:normUnit(it.unit||x.unit),title:String(x.title||"").slice(0,160),avg:!!x.avg,url:String(x.url||"").slice(0,300),src:r.web?"ринок (макс.)":"орієнтовно",at} }
+  for(const x of (j.items||[])){ const it=items[+x.i]; if(!it) continue;
+    const of=(Array.isArray(x.offers)?x.offers:[]).map(o=>({p:Math.round((+String(o.p??o.price??"").replace(/[\s ₴грн]/g,"").replace(",",".")||0)*100)/100,b:String(o.b||o.brand||o.title||"").slice(0,60),s:String(o.s||o.shop||"").slice(0,30)})).filter(o=>o.p>0).slice(0,10);
+    const rm=of.length?mpRobustMax(of.map(o=>o.p)):null, price=rm?rm.price:+x.price; if(!(price>0)) continue; n++;
+    const cut=rm?of.filter(o=>o.p>rm.cap):[], kept=rm?of.filter(o=>o.p<=rm.cap):[];
+    const title=rm?`макс. з ${kept.length}${cut.length?` (без ${cut.length} завищ.: ${cut.map(o=>Math.round(o.p)).join(", ")} ₴)`:""}: ${[...new Set(kept.map(o=>o.b.split(/[\s,/]/)[0]).filter(Boolean))].slice(0,5).join(", ")} ${Math.round(rm.min)}–${Math.round(price)} ₴`:String(x.title||"");
+    map[normName(it.name)]={mode:"rmax",price:Math.round(price*100)/100,unit:normUnit(it.unit||x.unit),title:title.slice(0,160),avg:!!x.avg,url:String(x.url||"").slice(0,300),src:r.web?"ринок (макс.)":"орієнтовно",at,...(of.length?{offers:of}:{})} }
   if(n) await write(db=>db.doc("meta/matprices").set({map,updatedAt:at})); S.matprices=map; return {n,web:r.web} }
 function matListDoc(s){
   loadMatPrices(()=>{ const mats=(s.needs||[]).map((n,i)=>({n,i})).filter(x=>x.n.kind==="material");
@@ -5903,7 +5914,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v285"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v286"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
