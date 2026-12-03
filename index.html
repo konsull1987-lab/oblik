@@ -367,7 +367,7 @@ async function init(){
   try{ navigator.serviceWorker?.addEventListener("message",e=>{ if(e.data?.job) jobOpen(e.data.job); if(e.data?.site) sitePhotosSoon(e.data.site) }) }catch(_){}
   setTimeout(()=>{ loadSugg().then(render); if(navigator.onLine!==false) setTimeout(()=>tzScan(),8000) },6000);
   phSub(db,"photos","trio");
-  try{ db.collection("inbox").orderBy("at","desc").limit(150).onSnapshot(snap=>{ S.inbox=snap.docs.map(d=>({id:d.id,...d.data()})); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
+  try{ db.collection("inbox").orderBy("at","desc").limit(150).onSnapshot(snap=>{ S.inbox=snap.docs.map(d=>({id:d.id,...d.data()})); setTimeout(()=>inboxAutoParse(),1500+Math.random()*3000); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
   try{ db.collection("tasks").orderBy("date","desc").limit(300).onSnapshot(snap=>{ S.tasksT=snap.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); tasksNotify(); setTimeout(taskNeedsFix,1500); render() },()=>{}) }catch(_){}
   sub("moves",db.collection("moves").orderBy("at","desc").limit(500),snap=>{S.moves=snap.docs.map(d=>({id:d.id,...d.data()})); notifyNew("moves",new Map(S.moves.map(m=>[m.id,m])),""); setTimeout(toolSiteFix,1500)});
 }
@@ -1967,7 +1967,7 @@ function buyGroups(onlySite){
 function buyList(onlySite,onlyIdx){
   const groups=buyGroups(onlySite); if(onlyIdx!=null) for(const g of groups) for(const x of g.l) x.on=x.i===onlyIdx;
   const text=()=>{ const g=groups.map(g=>({...g,l:g.l.filter(x=>x.on)})).filter(g=>g.l.length); if(!g.length) return "";
-    return `Закупівля ${fmtDay(todayISO())}\n`+g.map(g=>`\n📍 ${g.site.name}:\n`+g.l.map(x=>`— ${x.n.name} — ${x.mat?Math.round(((+x.n.qty||1)-(+x.n.got||0))*100)/100:(+x.n.qty||1)} ${x.mat?(x.n.unit||"шт"):"шт"}${x.mat?"":" (інструмент)"}`).join("\n")).join("\n") };
+    return `Закупівля ${fmtDay(todayISO())}\n`+g.map(g=>`\n📍 ${g.site.name}:\n`+g.l.map((x,j)=>`${j+1}. ${x.n.name} — ${x.mat?Math.round(((+x.n.qty||1)-(+x.n.got||0))*100)/100:(+x.n.qty||1)} ${x.mat?(x.n.unit||"шт"):"шт"}${x.mat?"":" (інструмент)"}`).join("\n")).join("\n") };
   const draw=()=>{ const tot=groups.reduce((a,g)=>a+g.l.filter(x=>x.on).length,0);
     openSheet(`<h2>🛒 Список на закупівлю</h2>
       <div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Матеріали з «Потрібного» на об'єктах і інструмент, якого немає ніде в базі. Зніміть галочку з того, що не треба. Вже замовлене позначене 🛒.</div>
@@ -2018,13 +2018,27 @@ function skillsFromInbox(){ if(S.canWrite===false) return; for(const m of S.inbo
 const INBOX_KIND={lead:"🧾 Заявка на ремонт",key:"💰 Запит розрахунку",skills:"🛠 Вміння",join:"🆕 Анкета",need:"🧱 Що привезти",tools:"🧰 Інструмент на об'єкті",done:"📋 Що зроблено",other:"💬 Інше"};
 const inboxNew=()=>(S.inbox||[]).filter(m=>m.status==="new");
 const imgFromData=d=>({mime:"image/jpeg",b64:String(d).split(",")[1]||"",thumb:d});
+// 🧱 «потрібно привезти» від людей: ШІ одразу ділить на пункти 1, 2, 3… — у повідомленні, у «Потрібно» і менеджеру на закупівлю
+const ibParsing=new Set(), ibFailed=new Set();
+const ibLine=(x,i)=>`${i+1}. ${x.name} — ${+x.qty||1} ${x.kind==="material"?(x.unit||"шт"):"шт"}${x.kind==="material"?"":" (інструмент)"}`;
+async function inboxParse(m){ if(!m||m.kind!=="need"||m.items||ibParsing.has(m.id)||!S.canWrite||!window.__fbAI||!(String(m.text||"").trim()||m.photos?.length)) return false;
+  ibParsing.add(m.id);
+  try{ const l=await aiNeeds(String(m.text||""),(m.photos||[]).map(imgFromData),[]); if(!l?.length){ ibFailed.add(m.id); return false }
+    const items=l.map(x=>({name:x.name,qty:+x.qty||1,unit:x.unit||"шт",kind:x.kind,...(x.qtySet?{q:true}:{})}));
+    await S.db.doc("inbox/"+m.id).update({items}); m.items=items; const c=(S.inbox||[]).find(y=>y.id===m.id); if(c) c.items=items; return true }
+  catch(_){ ibFailed.add(m.id); return false } finally{ ibParsing.delete(m.id) } }
+let ibAutoBusy=false; document.addEventListener("visibilitychange",()=>{ if(!document.hidden) setTimeout(()=>inboxAutoParse(),1200) });
+async function inboxAutoParse(){ if(ibAutoBusy||!S.canWrite||!window.__fbAI||document.hidden) return; ibAutoBusy=true;
+  try{ for(let k=0;k<5;k++){ const m=(S.inbox||[]).find(x=>x.kind==="need"&&x.status==="new"&&!x.items&&!ibParsing.has(x.id)&&!ibFailed.has(x.id)&&Date.now()-(+x.at||0)<3*864e5&&(String(x.text||"").trim()||x.photos?.length)); if(!m) break;
+    if(!await inboxParse(m)) ibFailed.add(m.id) } }
+  finally{ ibAutoBusy=false } }
 function inboxSheet(){ const td=dISO(), oldDone=m=>m.status!=="new"&&dISO(new Date(+m.doneAt||+m.at||0))<td; // опрацьовані до сьогодні ховаємо (у базі лишаються)
   const seen=new Set((S.inbox||[]).map(m=>m.id)), all=[...(S.inbox||[]),...(S.ibAll?(S.ibArch||[]).filter(m=>!seen.has(m.id)):[])], hid=all.filter(oldDone).length, l=S.ibAll?all:all.filter(m=>!oldDone(m));
   openSheet(`<h2>📨 Від працівників</h2>
     <div class="actions" style="margin:0 0 8px"><button class="btn ghost sm" id="ibLinks">🔗 Запросити (бригаду, майстра, нову людину)</button></div>
     ${l.length?`<div class="list">${l.map(m=>`<div class="card" data-ib="${m.id}" style="${m.status==="new"?"":"opacity:.55"}"><div class="main"><div class="t">${m.status==="new"?"🔵 ":"✓ "}${esc(inboxPerson(m)?.name||m.from||"?")} · ${esc(INBOX_KIND[m.kind]||"")}</div>
       <div class="m" style="font-size:12.5px">${esc(site(m.site)?.name||m.siteName||"без об'єкта")} · ${new Date(m.at).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${m.photos?.length?" · 📷 "+m.photos.length:""}</div>
-      <div class="m" style="font-size:13px;white-space:pre-line">${esc(String(m.text||"").slice(0,120))}</div></div></div>`).join("")}</div>`:`<div class="empty">${hid?"Нових повідомлень немає.":"Повідомлень ще немає."}<br><span class="m">Надішліть бригаді посилання — вони зможуть скидати списки й фото сюди.</span></div>`}
+      <div class="m" style="font-size:13px;white-space:pre-line">${m.items?.length?esc(m.items.slice(0,4).map(ibLine).join("\n")+(m.items.length>4?`\n… ще ${m.items.length-4}`:"")):esc(String(m.text||"").slice(0,120))}</div></div></div>`).join("")}</div>`:`<div class="empty">${hid?"Нових повідомлень немає.":"Повідомлень ще немає."}<br><span class="m">Надішліть бригаді посилання — вони зможуть скидати списки й фото сюди.</span></div>`}
     ${hid?`<div class="m" id="ibOld" style="text-align:center;padding:8px;cursor:pointer;color:var(--muted)">${S.ibAll?"▲ Сховати старі опрацьовані":`🗂 Старі опрацьовані: ${hid} — показати`}</div>`:""}
     <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`);
   $("#modal").querySelectorAll("[data-ib]").forEach(c=>c.onclick=()=>inboxMsg(c.dataset.ib));
@@ -2094,17 +2108,22 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
   const st=site(m.site), who=inboxPerson(m);
   openSheet(`<h2>📨 ${esc(m.from||"")}</h2><div class="m" style="margin-bottom:4px">${esc(INBOX_KIND[m.kind]||"")} · ${esc(st?.name||m.siteName||"без об'єкта")} · ${new Date(m.at).toLocaleString("uk-UA")}</div>
     <div class="m" style="margin-bottom:8px">${m.phone?`📞 <a href="${telHref(m.phone)}">${esc(m.phone)}</a>`:""}${m.trade?" · "+esc(m.trade):""}${Array.isArray(m.skills)&&m.skills.length?`<div style="margin-top:4px">🛠 ${m.skills.filter(k=>SKILL[k]).map(k=>esc(SKILL[k])).join(" · ")}</div>`:""}${m.exp?" · досвід "+esc(m.exp):""}${m.city?" · "+esc(m.city):""}${m.crew?" · "+esc(m.crew):""}${who?` · ✅ у «Людях»: <b>${esc(who.name)}</b>`:S.canWrite&&m.from?` · <a href="#" id="ibAddP" onclick="return false">👤 Додати в «Люди»</a>`:""}</div>
-    ${m.text?`<div class="card" style="display:block;cursor:default;white-space:pre-line;margin-bottom:8px">${esc(m.text)}</div>`:""}
+    ${m.kind==="need"&&m.items?.length?`<div class="card" style="display:block;cursor:default;margin-bottom:8px"><div class="m" style="margin:0 0 4px">🤖 Розібрано на пункти (${m.items.length}):</div>${m.items.map((x,i)=>`<div style="padding:4px 0;${i?"border-top:1px solid var(--line)":""}">${x.kind==="material"?"🧱":"🧰"} ${esc(ibLine(x,i))}</div>`).join("")}</div>${m.text?`<details style="margin-bottom:8px"><summary class="m" style="cursor:pointer">Як написав${m.from?" "+esc(m.from):""}</summary><div class="card" style="display:block;cursor:default;white-space:pre-line;margin-top:6px">${esc(m.text)}</div></details>`:""}`
+      :m.text?`<div class="card" style="display:block;cursor:default;white-space:pre-line;margin-bottom:8px">${esc(m.text)}</div>`:""}
+    ${m.kind==="need"&&!m.items&&S.canWrite&&window.__fbAI&&!ibFailed.has(m.id)?`<div class="m" id="ibPars" style="margin-bottom:8px">⏳ ШІ ділить на пункти…</div>`:""}
     ${m.photos?.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${m.photos.map((p,i)=>`<img src="${p}" data-ph="${i}" style="width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:pointer">`).join("")}</div>`:""}
     ${m.kind==="lead"?leadHTML(m):""}
     ${S.canWrite&&!["join","lead"].includes(m.kind)&&S.duoOk?`<div class="m" style="margin:4px 0 4px">Вносимо в базу:</div><div id="ibBase">${baseSwitch()}</div>`:""}
     ${!st&&!["join","lead"].includes(m.kind)?`<div class="field"><label>Об'єкт</label><select id="ibSite">${siteOptions("","— виберіть")}</select></div>`:""}
     ${m.kind==="join"&&S.canWrite?`<div class="banner" style="margin-bottom:8px">🆕 Анкета нової людини. ${who?"Вже є в «Людях».":`<button class="btn sm" id="ibAddP2">👤 Додати в «Люди»</button>`}</div>`:""}
     ${S.canWrite&&!["join","lead"].includes(m.kind)?`<div class="m" style="margin:4px 0 6px">Куди це перенести (застосунок розбере через ШІ, ви перевірите перед збереженням):</div>
-    <div class="actions" style="flex-wrap:wrap;margin-top:0"><button class="btn ${m.kind==="need"?"":"ghost "}sm" data-ia="need">🧱 У «Потрібно»</button><button class="btn ${m.kind==="tools"?"":"ghost "}sm" data-ia="tools">🧰 Інструмент на об'єкті</button><button class="btn ${m.kind==="done"?"":"ghost "}sm" data-ia="done">📋 Звіт робіт</button>${m.photos?.length?`<button class="btn ghost sm" id="ibPh">📷 Фото → в об'єкт</button>`:""}</div>`:""}
+    <div class="actions" style="flex-wrap:wrap;margin-top:0"><button class="btn ${m.kind==="need"?"":"ghost "}sm" data-ia="need">🧱 У «Потрібно»</button>${m.kind==="need"&&m.items?.length?`<button class="btn ghost sm" id="ibBuy">🛒 Менеджеру</button>`:""}<button class="btn ${m.kind==="tools"?"":"ghost "}sm" data-ia="tools">🧰 Інструмент на об'єкті</button><button class="btn ${m.kind==="done"?"":"ghost "}sm" data-ia="done">📋 Звіт робіт</button>${m.photos?.length?`<button class="btn ghost sm" id="ibPh">📷 Фото → в об'єкт</button>`:""}</div>`:""}
     ${S.canWrite?`<div class="actions"><button class="btn danger sm" id="ibDel">🗑 Видалити</button><button class="btn ghost sm" id="ibDone">${m.status==="new"?"✓ Опрацьовано":"↩️ Нове"}</button></div>`:""}
     <div class="actions"><button class="btn ghost" id="ibBack">Назад</button></div>`);
   $("#ibBack").onclick=inboxSheet;
+  if($("#ibPars")) inboxParse(m).then(ok=>{ if(!$("#ibPars")) return; if(ok) inboxMsg(id); else $("#ibPars").remove() });
+  $("#ibBuy")?.addEventListener("click",async()=>{ const t=`Потрібно на «${st?.name||m.siteName||"об'єкт"}»${m.from?` (від ${m.from})`:""}:\n`+m.items.map(ibLine).join("\n");
+    try{ if(navigator.share){ await navigator.share({text:t}); return } }catch(e){ if(e?.name==="AbortError") return } try{ await navigator.clipboard.writeText(t); toast("Скопійовано — вставте менеджеру") }catch(_){ location.href="https://t.me/share/url?url=%20&text="+encodeURIComponent(t) } });
   $("#ibBase")?.querySelectorAll("[data-base]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if((isDuo()?"duo":"trio")!==b.dataset.base){ setBase(b.dataset.base); toast(b.dataset.base==="duo"?"🤝 Вносимо в «Общак на двох»":"👥 Вносимо в «На трьох»") } inboxMsg(id) });
   $("#ibAddP2")?.addEventListener("click",()=>$("#ibAddP")?.click());
   if(m.kind==="lead") leadBind(m);
@@ -2118,7 +2137,7 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
   $("#modal").querySelectorAll("[data-ia]").forEach(b=>b.onclick=async()=>{ const sid=st?.id||$("#ibSite")?.value||""; const a=b.dataset.ia, imgs=(m.photos||[]).map(imgFromData);
     if(a!=="tools"&&!sid){ toast("Виберіть об'єкт"); return }
     await mark("done");
-    if(a==="need"){ S.needsPrefill={text:m.text||"",imgs}; S.siteTab="needs"; siteForm(S.sites.get(sid)); setTimeout(()=>$("#nAdd")?.click(),60) }
+    if(a==="need"){ S.needsPrefill=m.items?.length?{text:m.items.map(x=>`${x.name} ${+x.qty||1} ${x.kind==="material"?(x.unit||"шт"):"шт"}`).join("\n"),imgs:[]}:{text:m.text||"",imgs}; S.siteTab="needs"; siteForm(S.sites.get(sid)); setTimeout(()=>$("#nAdd")?.click(),60) }
     else if(a==="tools") photoFlow({mode:"add",to:sid,imgs,listText:imgs.length?"":m.text||""});
     else workReport(who&&who.role!=="owner"?who.id:null,{site:sid,text:m.text||"",imgs,auto:!!(imgs.length||m.text)}) }) }
 
@@ -5501,7 +5520,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v272"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v273"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
