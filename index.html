@@ -4479,7 +4479,7 @@ const aptExLine=(rm,e)=>{ const g=aptGeo(rm), w=g.walls.find(x=>x.id===e.at), wh
   return `${where} · ${a}: `+(e.r||[]).map(r=>r.f?`${r.f.split(" (")[0]} → ${r.to?r.to.split(" (")[0]:"не робити"}`:`+ ${r.to.split(" (")[0]}`).join("; ") };
 // приміщення: розміри, стіни, вікна/двері, роботи
 function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
-  const save=()=>{ if(!rm.name) rm.name="Приміщення"; if(isNew&&!A.rooms.includes(rm)) A.rooms.push(rm); back() };
+  const save=()=>{ if(!rm.name) rm.name="Приміщення"; delete rm.sOpen; if(isNew&&!A.rooms.includes(rm)) A.rooms.push(rm); back() };
   const jobs=(k,ttl,hint)=>`<div class="section-t" style="margin-top:12px">${ttl}</div>${hint?`<div class="m" style="font-size:12px;margin:-2px 0 4px">${hint}</div>`:""}
     <div class="list">${(rm[k]||[]).map((j,i)=>`<div class="card" data-aj="${k}|${i}" style="padding:7px 10px;align-items:center"><div class="main" style="font-size:13.5px">${aptJobLine(j)}</div><span class="m">⚙️</span></div>`).join("")}</div>
     <button type="button" class="btn ghost sm" data-aadd="${k}" style="width:100%;margin-top:4px">+ Робота</button>`;
@@ -4495,7 +4495,12 @@ function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(w.ops||[]).map((o,k)=>`<span class="chip" data-aop="${w.id}|${k}" style="font-size:12.5px">${o.t==="w"?"🪟":"🚪"} ${aF(o.w)}×${aF(o.h)}${o.t==="w"?` · укіс ${aF(o.d||0.3)}`:""} ✕</span>`).join("")}
         <button type="button" class="chip" data-aow="${w.id}" style="font:inherit;font-size:12.5px">+ 🪟 вікно</button><button type="button" class="chip" data-aod="${w.id}" style="font:inherit;font-size:12.5px">+ 🚪 двері</button></div></div>`).join("")}
       <div class="row"><button type="button" class="btn ghost sm" id="arW" style="flex:1">+ Стіна</button><button type="button" class="btn ghost sm" id="ar4" style="flex:1">▭ 4 стіни за розмірами</button></div>
-      <div class="field" style="margin-top:8px"><label>Площа підлоги, м² <span class="m">(порахована: ${aF(aptGeo({...rm,S:0}).S)||"—"}; для Г-подібної — впишіть)</span></label><input id="arS" inputmode="decimal" value="${esc(aNum(rm.S)?aF(rm.S):"")}" placeholder="${esc(aF(g.S))}"></div>
+      ${(()=>{ const au=aptGeo({...rm,S:0}).S, man=aNum(rm.S), ws=g.walls;
+        // прямокутна кімната — площа з двох сусідніх стін; вручну — лише для Г-подібної, з нішею, або коли стіни не дають прямокутник
+        if(au&&!man&&!rm.sOpen) return `<div class="card" style="display:block;cursor:default;margin-top:8px;padding:9px 12px">Підлога і стеля: <b>${aF(ws[0].L)} × ${aF(ws[1].L)} = ${aF(au)} м²</b><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span class="m" style="flex:1;font-size:12px">Рахується зі стін 1 і 2 самостійно</span><button type="button" class="btn ghost sm" id="arSe" style="padding:4px 10px">✏️ Інша площа</button></div></div>`;
+        return `<div class="field" style="margin-top:8px"><label>Площа підлоги і стелі, м²</label><input id="arS" inputmode="decimal" value="${esc(man?aF(man):"")}" placeholder="${au?esc(aF(au)):"напр. 14,5"}">
+          <div class="m" style="font-size:12px;margin-top:4px">${au?`Впишіть, якщо кімната Г-подібна чи з нішею — тоді площа не дорівнює ${aF(ws[0].L)} × ${aF(ws[1].L)}.`:ws.length?`Стіни не складаються в прямокутник — площу підлоги порахувати не можу, впишіть її.`:`Або додайте стіни — площа порахується сама.`}</div>
+          ${au?`<button type="button" class="btn ghost sm" id="arSr" style="margin-top:6px">↩️ Рахувати зі стін (${aF(au)} м²)</button>`:""}</div>` })()}
       ${jobs("wj","Роботи на стінах (на всі стіни)","обсяг = площа всіх стін; окрему стіну чи ділянку — заміною нижче")}
       <div class="section-t" style="margin-top:12px">✂️ Заміни на стіні / ділянці / зоні</div>
       ${(rm.ex||[]).map((e,i)=>`<div class="card" data-aex="${i}" style="padding:7px 10px"><div class="main" style="font-size:13px">${esc(aptExLine(rm,e))}</div></div>`).join("")}
@@ -4524,6 +4529,8 @@ function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
     if(t===ov){ save(); ov.remove(); return }
     if(t.closest("#arOk")){ save(); ov.remove(); return }
     if(t.closest("#arP")){ parse(); return }
+    if(t.closest("#arSe")){ rm.sOpen=1; draw(); ov.querySelector("#arS")?.focus(); return }
+    if(t.closest("#arSr")){ delete rm.S; delete rm.sOpen; draw(); return }
     if(t.closest("#arW")){ rm.walls.push({id:aId(),L:3,ops:[]}); draw(); return }
     if(t.closest("#ar4")){ const a=prompt("Довжина × ширина, м (напр. 4,5 × 3,2)"); if(!a) return; const m=String(a).replace(/,/g,".").match(/([\d.]+)\D+([\d.]+)/); if(!m){ toast("Формат: 4,5 × 3,2"); return }
       rm.walls=[+m[1],+m[2],+m[1],+m[2]].map(L=>({id:aId(),L,ops:[]})); delete rm.S; draw(); return }
@@ -5825,7 +5832,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v279"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v280"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
