@@ -1314,8 +1314,8 @@ function renderPartners(){ const all=[...(S.partners?.values()||[])].sort((a,b)=
   hh+=l.length?`<div class="list">${l.map(card).join("")}</div>`:`<div class="empty">${act.length?"Нічого не знайдено":"Тут — субпідрядники (стяжка, гіпсокартон…), магазини й бази, послуги й техніка.<br>Контакти, чим займаються, умови — і скільки їм заплачено по об'єктах."}</div>`;
   if(arch.length) hh+=`<details style="margin-top:8px"><summary class="m" style="cursor:pointer;padding:6px 0">🗄 Архів (${arch.length})</summary><div class="list" style="opacity:.65">${arch.map(card).join("")}</div></details>`;
   if(S.canWrite) hh+=`<button class="btn" id="ptNew" style="width:100%;margin-top:10px">＋ Новий партнер</button>`;
-  $("#view").innerHTML=hh;
-  const qi=$("#ptQ"); if(qi) qi.oninput=e=>{ S.ptq=e.target.value; const pos=e.target.selectionStart; renderPartners(); const n=$("#ptQ"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos) }catch(_){} } };
+  morphKeep($("#view"),hh,"ptQ");
+  const qi=$("#ptQ"); if(qi) qi.oninput=e=>{ S.ptq=e.target.value; renderPartners() };
   $("#view").querySelectorAll("[data-ptt]").forEach(b=>b.onclick=()=>{ S.ptType=b.dataset.ptt; renderPartners() });
   $("#view").querySelectorAll("[data-ptg]").forEach(b=>b.onclick=()=>{ S.ptTag=S.ptTag===b.dataset.ptg?"":b.dataset.ptg; renderPartners() });
   $("#view").querySelectorAll("[data-ptcall]").forEach(a=>a.onclick=e=>e.stopPropagation());
@@ -1796,10 +1796,10 @@ const toolCatList=()=>toolCat().map(c=>`${c.name}${c.alt?` (так пишуть:
 function catCount(name){ const k=normName(name); let q=0; for(const t of S.tools.values()) if(normName(t.name)===k) q+=qtyOf(t); return q }
 function toolCatSheet(){
   loadToolCat(()=>{ let q="", open="";
-    const draw=()=>{ const l=toolCat().map((c,i)=>({...c,i})), unk=new Set(); const known=new Set(l.map(c=>normName(c.name)));
+    const draw=lite=>{ const l=toolCat().map((c,i)=>({...c,i})), unk=new Set(); const known=new Set(l.map(c=>normName(c.name)));
       for(const t of S.tools.values()) if(!known.has(normName(t.name))) unk.add(t.name);
       const groups={}; for(const c of l){ if(q&&!wordHit(c.name+" "+(c.alt||"")+" "+c.cat,q)) continue; (groups[c.cat]=groups[c.cat]||[]).push(c) }
-      openSheet(`<h2>📚 Довідник інструменту</h2>
+      const sh=$("#modal .sheet"), html=`<h2>📚 Довідник інструменту</h2>
         <div class="seg" style="margin-bottom:8px"><button type="button" class="on">🧰 Інструмент</button><button type="button" id="tcMats" title="Матеріали — у прайсі">🧱 Матеріали</button></div>
         <div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Правильні назви інструменту і як їх пишуть люди. За ним застосунок розпізнає списки, фото й потрібне на об'єкт. ${unk.size?`<b>У базі ${unk.size} назв не з довідника.</b>`:"Усі назви в базі — з довідника ✅"}</div>
         ${S.canWrite&&unk.size?`<button class="btn" id="tcNorm" style="width:100%;margin-bottom:8px">✨ Привести назви інструменту до довідника</button>`:""}
@@ -1807,8 +1807,9 @@ function toolCatSheet(){
         ${Object.keys(groups).sort((a,b)=>Object.keys(CAT_GROUP).indexOf(a)-Object.keys(CAT_GROUP).indexOf(b)).map(cat=>{ const g=groups[cat], op=q||open===cat;
           return `<div class="card" style="display:block;cursor:pointer;margin-bottom:6px" data-tcc="${esc(cat)}"><div style="display:flex"><b style="flex:1">${op?"▾":"▸"} ${esc(cat)}</b><span class="count">${g.reduce((a,c)=>a+catCount(c.name),0)} шт</span></div>
             ${op?g.map(c=>{const n=catCount(c.name);return `<div data-tci="${c.i}" style="padding:7px 0;border-top:1px solid var(--line,#2a2f38)"><div style="display:flex"><span style="flex:1">${esc(c.name)}</span><b style="color:${n?"inherit":"var(--muted)"}">${n} шт</b></div>${c.alt?`<div class="m" style="font-size:11.5px;color:var(--muted)">${esc(c.alt)}</div>`:""}</div>`}).join("")+(S.canWrite?`<button class="btn ghost sm" data-tcadd="${esc(cat)}" style="margin-top:6px">+ Додати назву</button>`:""):""}</div>` }).join("")||`<div class="empty">Нічого не знайдено</div>`}
-        <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`);
-      const qi=$("#tcQ"); qi.oninput=()=>{ q=qi.value; const p=qi.selectionStart; draw(); const n=$("#tcQ"); n.focus(); try{n.setSelectionRange(p,p)}catch(_){} };
+        <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`;
+      if(lite&&sh?.querySelector("#tcQ")) morphKeep(sh,html,"tcQ"); else openSheet(html);
+      const qi=$("#tcQ"); qi.oninput=()=>{ q=qi.value; draw(true) };
       $("#modal").onclick=e=>{ const it=e.target.closest("[data-tci]"); if(it&&S.canWrite){ e.stopPropagation(); tcItemForm(+it.dataset.tci,null,draw); return }
         const ad=e.target.closest("[data-tcadd]"); if(ad){ e.stopPropagation(); tcItemForm(-1,ad.dataset.tcadd,draw); return }
         const c=e.target.closest("[data-tcc]"); if(c&&!q){ open=open===c.dataset.tcc?"":c.dataset.tcc; draw() } };
@@ -4132,8 +4133,8 @@ function renderMoneyPrice(){
     h+=`<div class="card" style="display:block;cursor:pointer;margin-bottom:6px" data-pcat="${esc(c)}"><div style="display:flex"><b style="flex:1">${open?"▾":"▸"} ${esc(c)}</b><span class="count">${l.length}</span></div>
       ${open?`<div style="margin-top:6px">${l.map(it=>`<div data-pi="${it.i}" style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line,#2a2f38)"><span style="flex:1">${esc(it.name)}${it.src&&it.src!=="Медіон"?` <span style="color:var(--muted);font-size:11px">${esc(it.src)}</span>`:""}</span><b style="white-space:nowrap">${money(it.price)}<span style="color:var(--muted);font-weight:400">/${esc(it.unit)}</span></b></div>`).join("")}
         ${S.canWrite?`<button class="btn ghost sm" data-padd="${esc(c)}" style="margin-top:6px">+ Додати роботу</button>${S.wmRun?"":` <button class="btn ghost sm" data-wmc="${esc(c)}" style="margin-top:6px">📈 Ціни ринку для «${esc(c)}» (${l.length})</button>`}`:""}</div>`:""}</div>`; }
-  $("#view").innerHTML=h;
-  const qi=$("#priceQ"); qi.oninput=()=>{S.priceQ=qi.value; const p=qi.selectionStart; renderMoneyPrice(); const n=$("#priceQ"); n.focus(); try{n.setSelectionRange(p,p)}catch(_){}};
+  morphKeep($("#view"),h,"priceQ");
+  const qi=$("#priceQ"); qi.oninput=()=>{ S.priceQ=qi.value; renderMoneyPrice() };
   $("#view").onclick=e=>{ const pm=e.target.closest("[data-pm]"); if(pm){ S.priceMode=pm.dataset.pm; renderMoneyPrice(); return }
     if(e.target.closest("#wmStop")){ if(S.wmRun) S.wmRun.stop=true; return }
     if(e.target.closest("#wmAll")){ const l=priceList().filter(x=>x.unit!=="%"); if(confirm(`Знайти актуальні (${new Date().getFullYear()}) ціни для ${l.length} робіт і взяти максимальні?\nЦе займе приблизно ${Math.ceil(l.length/12*0.5)} хв. Прайс зміниться лише після вашого перегляду.`)) wmUpdate(l); return }
@@ -4164,10 +4165,10 @@ function renderMoneyMat(){
     h+=`<div class="card" style="display:block;cursor:pointer;margin-bottom:6px" data-mpc="${esc(c)}"><div style="display:flex"><b style="flex:1">${open?"▾":"▸"} ${esc(c)}</b><span class="count">${g0.length}</span></div>
       ${open?`<div style="margin-top:6px">${g.map(x=>`<div data-mpi="${x.i}" style="display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line,#2a2f38)"><span style="flex:1">${esc(x.name)}<div class="m" style="font-size:11.5px">${matPriceBadge(x.p)}${x.p&&x.p.title&&!x.p.base?` · ${esc(String(x.p.title).slice(0,60))}`:""}</div></span><b style="white-space:nowrap">${x.p?money(x.p.price):"—"}</b><span class="m" style="white-space:nowrap">/${esc(x.unit)}</span></div>`).join("")}${g0.length>g.length?`<div class="m" style="padding:6px 0;font-size:12.5px">…ще ${g0.length-g.length} — уточніть пошук</div>`:""}
         ${S.canWrite&&!run?`<button class="btn ghost sm" data-mpcu="${esc(c)}" style="width:100%;margin-top:6px">🔄 Оновити ціни категорії з інтернету (${g0.length})</button>`:""}</div>`:""}</div>`; }
-  $("#view").innerHTML=h; bindMatView();
+  morphKeep($("#view"),h,"matQ"); bindMatView();
 }
 function bindMatView(){
-  const qi=$("#matQ"); if(qi) qi.oninput=()=>{ S.matQ=qi.value; const p=qi.selectionStart; renderMoneyMat(); const n=$("#matQ"); n.focus(); try{n.setSelectionRange(p,p)}catch(_){} };
+  const qi=$("#matQ"); if(qi) qi.oninput=()=>{ S.matQ=qi.value; renderMoneyMat() };
   $("#view").onclick=e=>{ const pm=e.target.closest("[data-pm]"); if(pm){ S.priceMode=pm.dataset.pm; renderMoneyPrice(); return }
     if(e.target.closest("#mpStop")){ if(S.mpRun) S.mpRun.stop=true; return }
     if(e.target.closest("#mpRes")){ let n=[]; try{ n=JSON.parse(localStorage.getItem("mpResume")||"[]") }catch(_){} const set=new Set(n.map(normName)); updateMatPrices(matCat().filter(x=>set.has(normName(x.name)))); return }
@@ -5927,7 +5928,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v288"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v289"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6267,6 +6268,15 @@ function micStart(btn,field){
   r.onerror=e=>{ if(e.error==="not-allowed") toast("Дозвольте мікрофон для застосунку в налаштуваннях браузера"); else if(e.error!=="no-speech"&&e.error!=="aborted") toast("Мікрофон: "+e.error); micStop() };
   r.onend=()=>{ if(micBtn===btn){ field.value=field.value.replace(/\n+$/,isArea?"\n":""); field.dispatchEvent(new Event("change",{bubbles:true})); micStop() } };
   try{ r.start(); micRec=r; micBtn=btn; btn.classList.add("rec"); btn.textContent="⏹"; toast(isArea?"Говоріть — кожна позиція з нового речення. ⏹ — стоп":"Говоріть…") }catch(e){ toast("Не вдалося увімкнути мікрофон") } }
+// перемалювати вміст, НЕ чіпаючи поле пошуку: інакше на телефоні після кожної літери закривається клавіатура
+// (не можна затиснути «стерти»), а диктування обривається. Решту вузлів навколо поля замінюємо новими.
+function morphKeep(box,html,id){ const O=document.getElementById(id), W=O&&(O.parentNode?.querySelector(":scope>.micBtn")?O.parentNode:O);
+  if(!box||!W||W.parentNode!==box){ if(box) box.innerHTML=html; return }
+  const t=document.createElement("template"); t.innerHTML=html; const N=t.content.getElementById(id);
+  if(!N||N.parentNode!==t.content){ box.innerHTML=html; return }
+  const kids=[...t.content.childNodes], k=kids.indexOf(N); if(O.placeholder!==N.placeholder) O.placeholder=N.placeholder;
+  while(W.previousSibling) W.previousSibling.remove(); while(W.nextSibling) W.nextSibling.remove();
+  W.before(...kids.slice(0,k)); W.after(...kids.slice(k+1)) }
 function addMics(root){ if(!SR) return;
   (root||document).querySelectorAll('textarea:not([data-mic]),input[type=search]:not([data-mic])').forEach(f=>{ f.dataset.mic="1";
     const b=document.createElement("button"); b.type="button"; b.className="micBtn"; b.textContent="🎤"; b.title="Надиктувати голосом";
