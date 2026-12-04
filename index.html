@@ -302,7 +302,7 @@ async function cacheLoad(){ try{ const db=await IDB(); const x=await new Promise
   for(const c of ["docs","contracts"]){ if(!S.B.trio[c]?.size&&x[c]) S.B.trio[c]=M(x[c]); if(x.duo&&!S.B.duo[c]?.size&&x["d_"+c]) S.B.duo[c]=M(x["d_"+c]) }
   if(!S.tasksT&&x.tasksT) S.tasksT=x.tasksT; if(!S.tasksD&&x.tasksD) S.tasksD=x.tasksD; if(!S.inbox&&x.inbox) S.inbox=x.inbox;
   if(x.meName&&!S.meName) S.meName=x.meName; S.cacheAt=x.at; S.fromCache=true; applyBase(); document.body.classList.remove("snap"); render(); return true }catch(_){ return false } }
-function cacheSave(){ clearTimeout(S._csT); S._csT=setTimeout(async()=>{ if(!S.db||!S.loaded||!Object.values(S.loaded).every(Boolean)||window.__demo) return;
+function cacheSave(){ clearTimeout(S._csT); S._csT=setTimeout(async()=>{ if(!S.db||!S.loaded||!Object.values(S.loaded).every(Boolean)) return;
   try{ const A=m=>[...(m?.values?.()||[])]; const x={at:Date.now(),people:A(S.people),tools:A(S.tools),tSites:A(S.B.trio.sites),tFin:A(S.B.trio.finRaw||S.B.trio.fin),
       duo:!!(S.duoOk&&S.duoLoaded),dSites:S.duoOk?A(S.B.duo.sites):[],dFin:S.duoOk?A(S.B.duo.finRaw||S.B.duo.fin):[],tasksT:S.tasksT||[],tasksD:S.duoOk?(S.tasksD||[]):[],
       inbox:(S.inbox||[]).map(({photos,...m})=>({...m,photos:[]})).slice(0,80),meName:S.meName||""};
@@ -427,9 +427,8 @@ function render(){
   else if(S.slow&&!S.fromCache) ban.push("Дані поки не завантажились — перевірте інтернет.");
   else if(S.fromCache&&!(S.loaded&&Object.keys(S.loaded).length&&Object.values(S.loaded).every(Boolean))) ban.push(`<span style="font-size:13px">⚡ Збережені дані${S.cacheAt?" від "+new Date(S.cacheAt).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):""} — оновлюю…${S.slow?" (повільний інтернет)":""}</span>`);
   if(S.err) ban.push(S.err==="permission-denied"?"Ця пошта не має доступу до бази. Попросіть Андрія додати вас.":"Помилка доступу до бази ("+esc(S.err)+").");
-  if(window.__demo) ban.push('🧪 Демо-режим: це окрема копія даних для тесту — усе, що ви тут змінюєте, зберігається лише в ній і не зачіпає реальну базу. <a href="#" id="demoReset" style="color:inherit;text-decoration:underline;white-space:nowrap">Скинути демо</a>');
   else if(!S.canWrite) ban.push("Режим перегляду: зміни можуть вносити лише власники.");
-  if(S.canWrite&&!window.__demo&&S.backupLoaded&&Date.now()-(bkRef()||0)>BACKUP_DAYS*864e5&&S.tools.size+S.fin.size>0) ban.push(`☁️ ${bkRef()?`Резервна копія на Google Диску — ${Math.floor((Date.now()-bkRef())/864e5)} дн. тому, час зробити свіжу`:"Резервної копії на Google Диску ще немає"}. <a href="#" id="bkNow" style="color:inherit;text-decoration:underline;white-space:nowrap">Зберегти зараз</a> <span id="bkMsg"></span>`);
+  if(S.canWrite&&S.backupLoaded&&Date.now()-(bkRef()||0)>BACKUP_DAYS*864e5&&S.tools.size+S.fin.size>0) ban.push(`☁️ ${bkRef()?`Резервна копія на Google Диску — ${Math.floor((Date.now()-bkRef())/864e5)} дн. тому, час зробити свіжу`:"Резервної копії на Google Диску ще немає"}. <a href="#" id="bkNow" style="color:inherit;text-decoration:underline;white-space:nowrap">Зберегти зараз</a> <span id="bkMsg"></span>`);
   $("#banner").innerHTML=ban.map(b=>`<div class="banner">${b}</div>`).join("");
   $("#fab").style.display=(S.canWrite&&!S.select&&S.tab!=="history")?"":"none";
   // поки дані з кешу ще не прийшли — лишаємо знімок, не малюємо порожній екран
@@ -6005,7 +6004,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v299"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v300"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6844,14 +6843,19 @@ function fabMenu(){
   const duo=isDuo(), it=(id,ic,t,sub)=>`<button type="button" class="card" data-fa="${id}" style="display:flex;gap:10px;align-items:center;text-align:left;width:100%;margin-bottom:6px;cursor:pointer;color:var(--text);background:var(--card);border:1px solid var(--line);font:inherit;padding:12px 14px"><span style="font-size:24px;width:32px;text-align:center">${ic}</span><span style="flex:1"><b>${t}</b>${sub?`<div class="m" style="font-size:12px;color:var(--muted)">${sub}</div>`:""}</span></button>`;
   geoGet();
   openSheet(`<h2>Що додати?</h2>${hereIn()?`<div class="m" style="margin:-4px 0 8px">📍 Ви на об'єкті <b>«${esc(site(hereIn()).name)}»</b> — його буде підставлено</div>`:""}
-    ${it("ph","📷","Фото з об'єкта","кілька фото підряд — одразу зберігаються на об'єкт")}
-    <div class="section-t">💰 Гроші</div>
     ${it("out","💸","Витрата")}${it("rc","🧾","Витрата з чеком","сфотографуйте — сума зчитається сама")}${it("in","💰","Прихід від замовника")}
     ${it("acc","👷","Нарахування / виплата виконавцю")}${it("rep","📋","Звіт робіт від хлопців","перевірити, нарахувати, в акт")}
-    ${`<div class="section-t">🧰 Інструмент і матеріали</div>
-    ${it("tlist","📝","Список інструменту (з Viber/Telegram)","перемістити, зареєструвати, «куплено»")}${it("tphoto","📷","Інструмент з фото","інвентаризація або переміщення")}${it("tnew","🔧","Новий інструмент вручну")}${it("need","📝","Потрібно на об'єкт: інструмент і матеріали","одним списком — застосунок сам розкладе")}`}
-    <div class="section-t">📁 Інше</div>
-    ${it("inbox","📨","Від працівників"+(inboxNew().length?" ("+inboxNew().length+" нових)":""),"списки й фото з об'єктів; посилання для бригад")}${it("site","🏗️","Новий об'єкт / склад")}${it("person","👤","Нова людина / бригада")}${it("ptn","🤝","Новий партнер","субпідрядник, магазин, база, послуги")}${it("kp","📄","Нова комерційна пропозиція","тендер чи пропозиція; погодять — стане об'єктом")}${it("kpl","📂","Збережені пропозиції","відкрити, погодити")}${it("doc","🧾","Рахунок / акт")}
+    ${it("ph","📷","Фото з об'єкта","кілька фото підряд — одразу зберігаються на об'єкт")}${it("tlist","🚚","Перемістити інструмент","список з Viber/Telegram: перемістити, зареєструвати, «куплено»")}
+    ${inboxNew().length?it("inbox","📨","Від працівників ("+inboxNew().length+" нових)","списки й фото з об'єктів; посилання для бригад"):""}
+    <details style="margin-top:8px"><summary style="color:var(--muted);font-size:14px;cursor:pointer;padding:8px 2px">Ще: нове, документи, інструмент…</summary>
+    <div class="section-t">📁 Створити</div>
+    ${it("site","🏗️","Новий об'єкт / склад")}${it("person","👤","Нова людина / бригада")}${it("ptn","🤝","Новий партнер","субпідрядник, магазин, база, послуги")}
+    <div class="section-t">📄 Документи</div>
+    ${it("kp","📄","Нова комерційна пропозиція","тендер чи пропозиція; погодять — стане об'єктом")}${it("kpl","📂","Збережені пропозиції","відкрити, погодити")}${it("doc","🧾","Рахунок / акт")}
+    <div class="section-t">🧰 Інструмент і матеріали</div>
+    ${it("need","📝","Потрібно на об'єкт: інструмент і матеріали","одним списком — застосунок сам розкладе")}${it("tphoto","📷","Інструмент з фото","інвентаризація або переміщення")}${it("tnew","🔧","Новий інструмент вручну")}
+    ${inboxNew().length?"":it("inbox","📨","Від працівників","списки й фото з об'єктів; посилання для бригад")}
+    </details>
     <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`);
   $("#modal").onclick=e=>{ const b=e.target.closest("[data-fa]"); if(!b) return; const a=b.dataset.fa;
     if(a==="out") finForm(null,{type:"out"});
@@ -6942,8 +6946,7 @@ init();
 </script>
 <script type="module">
 import * as CFG from "./firebase-config.js";
-const {firebaseConfig, ALLOWED}=CFG; const DEMO_EMAILS=(CFG.DEMO_EMAILS||[]).map(x=>x.toLowerCase()), DEMO_HASHES=CFG.DEMO_HASHES||[]; let DEMO=false;
-const sha=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const {firebaseConfig, ALLOWED}=CFG;
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, query, orderBy, limit, where, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, getDoc, getDocs} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
@@ -6955,35 +6958,17 @@ let fs; try{ fs=initializeFirestore(app,{localCache:persistentLocalCache({tabMan
 const auth=getAuth(app); auth.languageCode="uk";
 const L=document.getElementById("login"), msg=document.getElementById("loginMsg"), lo2=document.getElementById("logoutBtn2");
 
-// ---- Демо-режим: Сергій працює у власних колекціях demo_* (копія реальних даних), реальні не чіпає ----
-const px=c=>DEMO&&!String(c).startsWith("demo_")?"demo_"+c:c;
-const pxPath=p=>{ const i=p.indexOf("/"); return px(p.slice(0,i))+p.slice(i) };
 const snapW=s=>({docs:s.docs.map(d=>({id:d.id,exists:true,data:()=>d.data(),metadata:d.metadata})),metadata:s.metadata});
 const wrapQ=q=>({ onSnapshot:(next,err)=>onSnapshot(q,{includeMetadataChanges:true},s=>next(snapW(s)),e=>err&&err({code:e.code,message:e.message})),
   orderBy:(f,d)=>wrapQ(query(q,orderBy(f,d))), limit:n=>wrapQ(query(q,limit(n))), where:(f,op,v)=>wrapQ(query(q,where(f,op,v))), get:async()=>snapW(await getDocs(q)) });
 const wrapD=r=>({id:r.id,path:r.path,get:async()=>{ let x=await getDoc(r);
-    if(DEMO&&!x.exists()&&r.parent.path==="demo_files") x=await getDoc(doc(fs,"files",r.id)); // оригінали файлів читаємо з реальної бази
     return{exists:x.exists(),data:()=>x.data()}},set:d=>setDoc(r,d),update:d=>updateDoc(r,d),delete:()=>deleteDoc(r)});
 const wrapC=c=>({...wrapQ(c),path:c.path,add:async d=>wrapD(await addDoc(c,d)),doc:id=>wrapD(id?doc(c,id):doc(c))});
-const db={collection:p=>wrapC(collection(fs,px(p))),doc:p=>wrapD(doc(fs,pxPath(p))),newId:()=>doc(collection(fs,"x")).id,
-  batchSet:async ops=>{ const b=writeBatch(fs); for(const [p,d] of ops) b.set(doc(fs,pxPath(p)),d); await b.commit() }};
-const DEMO_COLS=["tools","people","sites","fin","fops","clients","docs","contracts","moves"];
-const batchOps=async(ops)=>{ for(let i=0;i<ops.length;i+=400){ const b=writeBatch(fs); ops.slice(i,i+400).forEach(f=>f(b)); await b.commit(); } };
-const DEMO_DUO=["duo_fin","duo_sites"]; // копіюються лише тим, кому правила дозволяють читати общак на двох
-async function demoWipe(){ for(const c of [...DEMO_COLS,"files","meta",...DEMO_DUO,"duo_meta"]){ try{ const sn=await getDocs(collection(fs,"demo_"+c)); await batchOps(sn.docs.map(d=>b=>b.delete(d.ref))); }catch(_){} } }
-async function demoSeedDuo(){ try{ for(const c of DEMO_DUO){ const sn=await getDocs(collection(fs,c)); await batchOps(sn.docs.map(d=>b=>b.set(doc(fs,"demo_"+c,d.id),d.data()))); }
-  await setDoc(doc(fs,"demo_duo_meta","seed"),{at:Date.now()}); await setDoc(doc(fs,"demo_duo_meta","info"),{at:Date.now()}); }catch(_){ /* немає доступу до общаку — нічого не копіюємо */ } }
-async function demoSeed(){ for(const c of DEMO_COLS){ const sn=await getDocs(collection(fs,c)); await batchOps(sn.docs.map(d=>b=>b.set(doc(fs,"demo_"+c,d.id),d.data()))); }
-  await setDoc(doc(fs,"demo_meta","seed"),{at:Date.now()}); await demoSeedDuo(); }
-async function demoPrepare(){ try{ const m=await getDoc(doc(fs,"demo_meta","seed")); if(!m.exists()) await demoSeed(); }catch(e){ console.warn("demo seed",e) }
-  try{ const d=await getDoc(doc(fs,"demo_duo_meta","seed")); if(!d.exists()) await demoSeedDuo(); }catch(_){} }
-window.__demoReset=async()=>{ await demoWipe(); await demoSeed(); };
-document.addEventListener("click",async e=>{ if(e.target.id!=="demoReset") return; e.preventDefault();
-  if(!confirm("Видалити всі ваші демо-записи й завантажити свіжу копію реальних даних?")) return;
-  e.target.textContent="Скидаю…"; try{ await window.__demoReset(); location.reload() }catch(err){ alert("Не вдалося: "+(err.code||err.message)); e.target.textContent="Скинути демо" } });
+const db={collection:p=>wrapC(collection(fs,p)),doc:p=>wrapD(doc(fs,p)),newId:()=>doc(collection(fs,"x")).id,
+  batchSet:async ops=>{ const b=writeBatch(fs); for(const [p,d] of ops) b.set(doc(fs,p),d); await b.commit() }};
 
-window.__fbBulk=async(items,prog)=>{ for(let i=0;i<items.length;i+=400){ const b=writeBatch(fs); for(const [c,d] of items.slice(i,i+400)){const {id,...rest}=d; b.set(doc(fs,px(c),String(id)),rest)} await b.commit(); prog&&prog(Math.min(i+400,items.length)); } };
-window.__fbDelete=async(paths)=>{ for(let i=0;i<paths.length;i+=400){ const b=writeBatch(fs); for(const [c,id] of paths.slice(i,i+400)) b.delete(doc(fs,px(c),String(id))); await b.commit(); } };
+window.__fbBulk=async(items,prog)=>{ for(let i=0;i<items.length;i+=400){ const b=writeBatch(fs); for(const [c,d] of items.slice(i,i+400)){const {id,...rest}=d; b.set(doc(fs,c,String(id)),rest)} await b.commit(); prog&&prog(Math.min(i+400,items.length)); } };
+window.__fbDelete=async(paths)=>{ for(let i=0;i<paths.length;i+=400){ const b=writeBatch(fs); for(const [c,id] of paths.slice(i,i+400)) b.delete(doc(fs,c,String(id))); await b.commit(); } };
 let aiMod=null, aiOk=null;
 // ШІ з пошуком у Google (для цін Епіцентру); якщо пошук недоступний — відповідь без нього з позначкою
 window.__fbAIWeb=async(prompt)=>{
@@ -7016,7 +7001,7 @@ window.__fbAI=async(imgs,prompt,onTry)=>{
   throw new Error(errs.join(" | "));
 };
 window.__fbDump=async()=>{ const out={exportedAt:new Date().toISOString(),exportedAtMs:Date.now()};
-  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,px(c))); out[c]=sn.docs.map(d=>({id:d.id,...d.data()})); }catch(e){ if(!c.startsWith("duo_")) throw e } }
+  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,c)); out[c]=sn.docs.map(d=>({id:d.id,...d.data()})); }catch(e){ if(!c.startsWith("duo_")) throw e } }
   return out; };
 let drvTok=null, drvExp=0;
 window.__driveToken=async()=>{ if(drvTok&&Date.now()<drvExp) return drvTok;
@@ -7028,7 +7013,7 @@ window.__sheetsToken=async()=>{ if(shTok&&Date.now()<shExp) return shTok;
   const p=new GoogleAuthProvider(); p.addScope("https://www.googleapis.com/auth/spreadsheets.readonly"); p.addScope("https://www.googleapis.com/auth/drive.file"); if(auth.currentUser?.email) p.setCustomParameters({login_hint:auth.currentUser.email});
   const r=await reauthenticateWithPopup(auth.currentUser,p); const c=GoogleAuthProvider.credentialFromResult(r); if(!c?.accessToken) throw new Error("Немає доступу до Google-таблиць");
   shTok=drvTok=c.accessToken; shExp=drvExp=Date.now()+50*60e3; return shTok; };
-window.__fbList=async c=>{ const sn=await getDocs(collection(fs,px(c))); return sn.docs.map(d=>({id:d.id,...d.data()})) };
+window.__fbList=async c=>{ const sn=await getDocs(collection(fs,c)); return sn.docs.map(d=>({id:d.id,...d.data()})) };
 window.__fbSignOut=async()=>{ try{ localStorage.removeItem("oblikSnap") }catch(_){} try{ await window.cacheClear?.() }catch(_){} await signOut(auth); location.reload(); };
 
 document.getElementById("loginBtn").onclick=async()=>{
@@ -7046,11 +7031,9 @@ onAuthStateChanged(auth,async u=>{
   if(ALLOWED.length&&!ALLOWED.includes(email)){ L.style.display="flex"; msg.innerHTML="Пошта <b>"+email+"</b> не має доступу.<br>Попросіть Андрія додати її."; document.getElementById("loginBtn").style.display="none"; lo2.style.display=""; return; }
   L.style.display="none"; window.__fbEmail=email;
   if(started) return; started=true;
-  try{ DEMO=DEMO_EMAILS.includes(email)||DEMO_HASHES.includes(await sha(email))||new URLSearchParams(location.search).has("demo") }catch(_){ DEMO=new URLSearchParams(location.search).has("demo") }
-  window.__demo=DEMO;
   const name=u.displayName||email;
   const user={ id:async()=>u.uid, me:async()=>({name}), can:async()=>true };
-  (DEMO?demoPrepare():Promise.resolve()).then(()=>window.__fbResolve([db,user]));
+  window.__fbResolve([db,user]);
 });
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
 </script>

@@ -12,5 +12,3 @@ export const ALLOWED = [];
 // Ключ сайту reCAPTCHA v3 для App Check (публічний; потрібен для розпізнавання фото)
 export const RECAPTCHA_KEY = "6Lf3kSAuAAAAALkdn1RBve1QGP_UzjlrytNO2TGt";
 
-// Демо-режим (редагують окрему копію, реальна база не змінюється): SHA-256 від пошти, щоб не світити адреси
-export const DEMO_HASHES = [];
