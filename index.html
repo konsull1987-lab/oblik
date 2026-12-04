@@ -238,7 +238,10 @@ const DUO_OWNERS=["andriy","serhiy"];
 const isDuo=()=>S.base==="duo"&&S.duoOk;
 // 🧪 Тестовий об'єкт (пісочниця): його платежі не входять у жодні підсумки, баланси, борги й аналітику
 const isTestSite=x=>!!x&&(x.test===true||(x.test!==false&&/^\s*(тест|test|пісочниця)(\s|$)/i.test(x.name||"")));
-function testFilter(k){ const b=S.B[k]; if(!b.finRaw) b.finRaw=b.fin; const t=new Set([...b.sites.values()].filter(isTestSite).map(x=>x.id)); b.testIds=t; b.fin=t.size?new Map([...b.finRaw].filter(([,f])=>!t.has(f.site))):b.finRaw }
+// 🧪 тестова людина: її нарахування й виплати теж не входять у підсумки (але в її картці й кабінеті все видно)
+const isTestPerson=p=>!!p&&p.test===true;
+const testPeople=()=>new Set([...(S.people?.values?.()||[])].filter(isTestPerson).map(p=>p.id));
+function testFilter(k){ const b=S.B[k]; if(!b.finRaw) b.finRaw=b.fin; const t=new Set([...b.sites.values()].filter(isTestSite).map(x=>x.id)), tp=testPeople(); b.testIds=t; b.fin=t.size||tp.size?new Map([...b.finRaw].filter(([,f])=>!t.has(f.site)&&!tp.has(f.worker))):b.finRaw }
 function applyBase(){ testFilter("trio"); if(S.B.duo.sites) testFilter("duo"); const k=isDuo()?"duo":"trio"; S.fin=S.B[k].fin; S.finAll=S.B[k].finRaw||S.B[k].fin; S.sites=S.B[k].sites; S.docs=S.B[k].docs||new Map(); S.contracts=S.B[k].contracts||new Map(); }
 const R=c=>isDuo()&&(c==="fin"||c==="sites"||c==="del"||c==="log"||c==="files"||c==="offers"||c==="kpdrafts"||c==="photos"||c==="tasks"||c==="docs"||c==="contracts")?"duo_"+c:c;
 // документ з відомим id пишемо в ту базу, де він лежить, — навіть якщо зараз відкрита інша (напр., інструмент на об'єкт «на двох» з вкладки «на трьох»)
@@ -336,7 +339,7 @@ async function init(){
   const sub=(name,q,fn)=>q.onSnapshot(snap=>{fn(snap); if(!snap.metadata.fromCache){S.loaded[name]=true; if(Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false;S.fromCache=false}} render(); cacheSave();},
     err=>{S.loaded[name]=true; S.err=err?.code||"error"; render();});
   sub("tools",db.collection("tools"),snap=>{S.tools=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}])); if(/^#t=/.test(location.hash)) setTimeout(hashTool,300)});
-  sub("people",db.collection("people"),snap=>{S.people=new Map(snap.docs.map(d=>{ const x={id:d.id,...d.data()}; if(x.helper===undefined&&/^\s*(підсоб|подсоб|помічник|разнораб|різнороб)/i.test(x.name||"")) x.helper=true; return [d.id,x] }))});
+  sub("people",db.collection("people"),snap=>{S.people=new Map(snap.docs.map(d=>{ const x={id:d.id,...d.data()}; if(x.helper===undefined&&/^\s*(підсоб|подсоб|помічник|разнораб|різнороб)/i.test(x.name||"")) x.helper=true; return [d.id,x] })); if(S.B?.trio?.sites) applyBase()});
   sub("partners",db.collection("partners"),snap=>{S.partners=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]))});
   sub("sites",db.collection("sites"),snap=>{S.B.trio.sites=new Map(snap.docs.map(d=>[d.id,siteN({id:d.id,...d.data()})]));applyBase()});
   sub("fin",db.collection("fin"),snap=>{S.B.trio.finRaw=S.B.trio.fin=new Map(snap.docs.map(d=>[d.id,finN({id:d.id,...d.data()})])); S.pend.trio=new Set(snap.docs.filter(d=>d.metadata?.hasPendingWrites).map(d=>d.id)); applyBase(); notifyNew("fin",S.B.trio.finRaw,"trio"); if(!snap.metadata.fromCache) setTimeout(()=>xferRepair("trio"),2000)});
@@ -3047,6 +3050,7 @@ function personForm(p){
       <div class="field"><div class="seg" id="segR"><button type="button" data-v="owner" class="${p.role==="owner"?"on":""}">👤 Власник</button><button type="button" data-v="worker" class="${p.role==="worker"?"on":""}">🔧 Виконавець</button></div></div>
       <label class="m" id="crewTgl" style="display:${p.role==="worker"?"flex":"none"};gap:8px;align-items:center;margin:0 0 10px;font-size:14px"><input type="checkbox" id="isCrew" ${p.crew?"checked":""} style="width:20px;height:20px"> 👥 Це бригада (2–3 людини, спільна оплата)</label>
       <label class="m" id="helpTgl" style="display:${p.role==="worker"&&!p.crew?"flex":"none"};gap:8px;align-items:center;margin:0 0 10px;font-size:14px"><input type="checkbox" id="isHelp" ${p.helper?"checked":""} style="width:20px;height:20px"> 💵 Підсоба — розрахунок одразу (без нарахувань і боргів)</label>
+      <label class="m" style="display:${p.role==="owner"?"none":"flex"};gap:8px;align-items:center;margin:0 0 10px;font-size:14px"><input type="checkbox" id="isTestP" ${p.test?"checked":""} style="width:20px;height:20px"> 🧪 Тестова людина — її нарахування й виплати не входять у жодні підсумки</label>
       <div class="field" id="skBox" style="display:${p.role==="owner"?"none":"block"}"><label>🛠 Що вміє ${Array.isArray(p.skills)&&p.skills.length&&p.skillsAt?`<span class="m">(з анкети ${fmtDay(new Date(+p.skillsAt).toISOString().slice(0,10))})</span>`:""}</label><div style="display:flex;flex-wrap:wrap;gap:6px">${SKILLS.map(([k,l])=>`<label class="btn ghost sm" style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" class="pSk" value="${k}" ${skillsOf(p).includes(k)?"checked":""} style="width:18px;height:18px">${esc(l)}</label>`).join("")}</div></div>
       <div class="field"><label id="nmLbl">${p.crew?"Назва бригади *":"Ім'я *"}</label><input name="name" required value="${esc(p.name)}" placeholder="${p.crew?"напр. Бригада Юри":""}"></div>
       ${!isNew&&p.crew&&S.canWrite?`<button type="button" class="btn ghost sm" id="unCrew" style="width:100%;margin-bottom:10px">👤 Це була окрема людина — розділити на людину і бригаду</button>`:""}
@@ -3085,7 +3089,7 @@ function personForm(p){
   $("#showP")?.addEventListener("click",()=>placeSheet("h:"+p.id));
   $("#pForm").addEventListener("submit",async e=>{
     e.preventDefault(); const f=Object.fromEntries(new FormData(e.target)); const data={name:f.name.trim(),phone:f.phone.trim(),role,since:f.since||"",phones:[...document.querySelectorAll("#phList .phr")].map(r=>({label:r.querySelector(".phL").value.trim(),tel:r.querySelector(".phT").value.trim()})).filter(x=>x.tel)};
-    const crew=role==="worker"&&$("#isCrew").checked; data.crew=crew; data.helper=role==="worker"&&!crew&&$("#isHelp").checked; if(role!=="owner"){ const sk=[...document.querySelectorAll(".pSk:checked")].map(x=>x.value); if(sk.join()!==(Array.isArray(p.skills)?p.skills:[]).join()||sk.length) data.skills=sk } data.members=crew?[...document.querySelectorAll(".crewM:checked")].map(x=>x.value):[];
+    const crew=role==="worker"&&$("#isCrew").checked; data.crew=crew; data.helper=role==="worker"&&!crew&&$("#isHelp").checked; data.test=role!=="owner"&&!!$("#isTestP")?.checked; if(role!=="owner"){ const sk=[...document.querySelectorAll(".pSk:checked")].map(x=>x.value); if(sk.join()!==(Array.isArray(p.skills)?p.skills:[]).join()||sk.length) data.skills=sk } data.members=crew?[...document.querySelectorAll(".crewM:checked")].map(x=>x.value):[];
     if(!data.name)return;
     if(!isNew&&!p.crew&&crew){ // людину не перетворюємо на бригаду — створюємо окрему бригаду, а людина лишається сама собою
       const cname=data.name===p.name?p.name+" — бригада":data.name, members=[...new Set([p.id,...data.members])];
@@ -3207,7 +3211,8 @@ function bothBalances(){ if(!S.duoOk||!S.duoLoaded) return null;
   return duoO.map(o=>({o,trio:t[o.id]||0,duo:d[o.id]||0,sum:(t[o.id]||0)+(d[o.id]||0)})); }
 const isHelperPay=f=>f.type==="out"&&(f.kind==="Підсоба"||!!person(f.worker)?.helper);
 // 👷 розрахунки з людьми: Андрій і Сергій бачать обидві бази разом (на трьох + на двох), Дмитро — лише «на трьох»
-const wFins=()=>S.duoOk?[...S.B.trio.fin.values(),...S.B.duo.fin.values()]:[...S.fin.values()];
+const wFins=()=>{ const tp=testPeople(), raw=b=>[...(S.B[b].finRaw||S.B[b].fin).values()].filter(f=>tp.has(f.worker)); // тестові люди — у підсумках ні, але у своїй картці так
+  return S.duoOk?[...S.B.trio.fin.values(),...S.B.duo.fin.values(),...raw("trio"),...raw("duo")]:[...S.fin.values(),...raw(isDuo()?"duo":"trio")] };
 const finBase=f=>S.duoOk&&S.B.duo.fin.has(f.id)&&!S.B.trio.fin.has(f.id)?"duo":"trio";
 const siteOfF=f=>S.B[finBase(f)].sites?.get(f.site);
 function workerTotals(){const t={};for(const f of wFins()){if(!f.worker)continue;const x=t[f.worker]||(t[f.worker]={acc:0,paid:0,n:0});if(f.type==="accrual"){ const v=+f.amount||0; if(v<0) x.paid-=v; else x.acc+=v }else if(f.type==="out"){x.paid+=+f.amount||0; if(isHelperPay(f)) x.acc+=+f.amount||0}x.n++}
@@ -3283,10 +3288,10 @@ function renderMoneyWorkers(){
   const rows=Object.entries(t).map(([id,x])=>({id,...x,p:person(id)})).filter(r=>r.p).sort((a,b)=>(b.acc-b.paid)-(a.acc-a.paid));
   let h=`${S.canWrite?`<button class="btn" id="wrOpen" onclick="workReport()" style="width:100%;margin-bottom:8px">📋 Звіт робіт — перевірити й нарахувати</button>`:""}<div class="sum" style="color:var(--muted)">Нарахування — домовлена сума за роботу. Виплата — зарплата з вибраним виконавцем. Різниця — борг.</div>`;
   if(!rows.length){$("#view").innerHTML=h+`<div class="empty">Поки немає записів з виконавцями.<br>Натисніть «+» → «Нарахування», або вкажіть виконавця при записі зарплати.</div>`;return}
-  let owe=0; for(const r of rows) if(r.acc-r.paid>0) owe+=r.acc-r.paid;
+  let owe=0; for(const r of rows) if(r.acc-r.paid>0&&!isTestPerson(r.p)) owe+=r.acc-r.paid; // тестова людина — у списку, але не в «разом винні»
   h+=`<div class="sum">Разом винні виконавцям: <b class="out">${money(owe)}</b></div><div class="list">`;
   for(const r of rows){const d=r.acc-r.paid;
-    h+=`<div class="card" data-mworker="${r.id}"><div class="stripe wrk"></div><div class="main"><div class="t">${esc(r.p.name)}</div>
+    h+=`<div class="card" data-mworker="${r.id}"><div class="stripe wrk"></div><div class="main"><div class="t">${isTestPerson(r.p)?"🧪 ":""}${esc(r.p.name)}</div>
       <div class="m">нараховано ${money(r.acc)} · виплачено ${money(r.paid)}</div></div>
       <span class="amt ${!r.acc?"":d>0?"out":d<0?"acc":""}">${!r.acc?"виплачено "+money(r.paid):d>0?"винні "+money(d):d<0?"аванс "+money(-d):"0 ₴"}</span></div>`}
   $("#view").innerHTML=h+`</div>`;
@@ -5993,7 +5998,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v294"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v295"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6191,7 +6196,8 @@ function wpubData(p){ const crews=[...S.people.values()].filter(c=>c.crew&&(c.me
     .sort((a,b)=>(a.done-b.done)||String(a.date).localeCompare(String(b.date))||String(a.to||a.from||"99").localeCompare(String(b.to||b.from||"99")))
     .slice(0,30).map(t=>({id:t.id,title:String(t.title||"").slice(0,300)+(t.tools?" · 🧰 "+String(t.tools).replace(/\n+/g,", ").slice(0,200):"")+(t.mats?" · 🧱 "+String(t.mats).replace(/\n+/g,", ").slice(0,200):""),date:t.date,from:t.from||"",to:t.to||"",site:site(t.site)?.name||(S.B.duo.sites?.get(t.site)?.name)||"",done:!!t.done}));
   const ops=[], by={}; let acc=0, paid=0;
-  for(const [b,fin] of [["t",S.B.trio.fin],["d",S.B.duo.fin]]) for(const f of (fin||new Map()).values()){ if(!ids.has(f.worker)||isHelperPay(f)||!(f.type==="accrual"||f.type==="out")) continue;
+  const tst=isTestPerson(p)||crews.some(isTestPerson);
+  for(const [b,fin] of [["t",tst?S.B.trio.finRaw||S.B.trio.fin:S.B.trio.fin],["d",tst?S.B.duo.finRaw||S.B.duo.fin:S.B.duo.fin]]) for(const f of (fin||new Map()).values()){ if(!ids.has(f.worker)||isHelperPay(f)||!(f.type==="accrual"||f.type==="out")) continue;
     const a=+f.amount||0, sn=(b==="t"?S.B.trio.sites:S.B.duo.sites)?.get(f.site)?.name||"", k=sn||"—", s=by[k]||(by[k]={site:sn,acc:0,paid:0});
     const isAcc=f.type==="accrual"&&a>=0, v=f.type==="accrual"&&a<0?-a:a; // мінусове нарахування = аванс, виданий раніше
     if(isAcc){ acc+=v; s.acc+=v } else { paid+=v; s.paid+=v }
@@ -6199,7 +6205,7 @@ function wpubData(p){ const crews=[...S.people.values()].filter(c=>c.crew&&(c.me
   ops.sort((x,y)=>String(y.d).localeCompare(String(x.d)));
   const tools=[...S.tools.values()].filter(t=>ids.has(t.holder)&&t.status!=="lost").sort(byName).slice(0,200).map(t=>({id:t.id,n:String(t.name||"").slice(0,80),i:t.inv||"",q:qtyOf(t),s:site(t.site)?.name||"",a:ackOk(t)?1:0,m:t.checkMiss?1:0}));
   const works=[]; for(const [b,B] of [["t",S.B.trio],["d",S.B.duo]]) for(const s of (B.sites||new Map()).values()){ const ap=s.approved; if(!ap?.items?.length||!cwList(s).some(a=>ids.has(a.k))) continue;
-    const got=apProgress(s,B.fin||new Map()), bl=apBilled(s), dn=new Set(s.approvedDone||[]), cwm=(S.inbox||[]).filter(m=>m.kind==="cw"&&m.site===s.id);
+    const got=apProgress(s,(isTestSite(s)||tst?B.finRaw:B.fin)||new Map()), bl=apBilled(s), dn=new Set(s.approvedDone||[]), cwm=(S.inbox||[]).filter(m=>m.kind==="cw"&&m.site===s.id);
     for(const a of cwList(s)){ if(!ids.has(a.k)) continue; const pend={};
       for(const m of cwm) if(m.status==="new"&&m.ak===a.k) for(const x of m.items||[]) pend[x.i]=(pend[x.i]||0)+(+x.qty||0);
       const rej=cwm.filter(m=>m.status==="rej"&&m.ak===a.k&&(+m.doneAt||0)>Date.now()-7*864e5).slice(0,3).map(m=>({t:(m.items||[]).map(x=>x.name).join(", ").slice(0,200),r:String(m.why||"").slice(0,200)}));
@@ -6390,7 +6396,7 @@ async function approveOffer(o,stIn){
 // скільки виконано по кожному рядку погодженої смети — за звітами робіт по об'єкту
 function apProgress(s,fin){ const ap=s.approved, out={}; if(!ap?.items) return out; const key=x=>normW(x).split(" ").filter(w=>w.length>2).slice(0,6).join(" ");
   const idx=ap.items.map((r,i)=>({i,k:key(r.name),n:normName(r.name),u:normUnit(r.unit||"")}));
-  for(const f of (fin||S.fin).values()){ if(f.site!==s.id||f.type!=="accrual"||!f.report) continue;
+  for(const f of (fin||(isTestSite(s)||testPeople().size?S.finAll:S.fin)).values()){ if(f.site!==s.id||f.type!=="accrual"||!f.report) continue;
     for(const it of f.report.items||[]){ const n=normName(it.name||""), u=normUnit(it.unit||""), q=+it.qty||0; if(!q) continue;
       const hit=(Number.isInteger(it.ai)&&idx[it.ai]?.n===n?idx[it.ai]:null)||idx.find(x=>x.n===n)||idx.find(x=>x.k&&x.k===key(it.name||"")&&(!u||!x.u||u===x.u)); if(hit) out[hit.i]=(out[hit.i]||0)+q } }
   return out }
