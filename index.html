@@ -5993,7 +5993,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v293"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v294"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6199,12 +6199,12 @@ function wpubData(p){ const crews=[...S.people.values()].filter(c=>c.crew&&(c.me
   ops.sort((x,y)=>String(y.d).localeCompare(String(x.d)));
   const tools=[...S.tools.values()].filter(t=>ids.has(t.holder)&&t.status!=="lost").sort(byName).slice(0,200).map(t=>({id:t.id,n:String(t.name||"").slice(0,80),i:t.inv||"",q:qtyOf(t),s:site(t.site)?.name||"",a:ackOk(t)?1:0,m:t.checkMiss?1:0}));
   const works=[]; for(const [b,B] of [["t",S.B.trio],["d",S.B.duo]]) for(const s of (B.sites||new Map()).values()){ const ap=s.approved; if(!ap?.items?.length||!cwList(s).some(a=>ids.has(a.k))) continue;
-    const got=apProgress(s,B.fin||new Map()), cwm=(S.inbox||[]).filter(m=>m.kind==="cw"&&m.site===s.id);
+    const got=apProgress(s,B.fin||new Map()), bl=apBilled(s), dn=new Set(s.approvedDone||[]), cwm=(S.inbox||[]).filter(m=>m.kind==="cw"&&m.site===s.id);
     for(const a of cwList(s)){ if(!ids.has(a.k)) continue; const pend={};
       for(const m of cwm) if(m.status==="new"&&m.ak===a.k) for(const x of m.items||[]) pend[x.i]=(pend[x.i]||0)+(+x.qty||0);
       const rej=cwm.filter(m=>m.status==="rej"&&m.ak===a.k&&(+m.doneAt||0)>Date.now()-7*864e5).slice(0,3).map(m=>({t:(m.items||[]).map(x=>x.name).join(", ").slice(0,200),r:String(m.why||"").slice(0,200)}));
       works.push({sid:s.id,b,k:a.k,site:s.name,all:Math.round(ap.items.reduce((x,it)=>x+(it.mat?0:(+it.qty||0)*cwP(it,a)),0)),rej,
-        rows:(a.rows||[]).filter(i=>ap.items[i]&&!ap.items[i].mat).slice(0,150).map(i=>{ const it=ap.items[i]; return {i,n:String(it.name||"").slice(0,160),u:it.unit||"",q:+it.qty||0,p:cwP(it,a),d:Math.round((got[i]||0)*1000)/1000,w:Math.round((pend[i]||0)*1000)/1000} })}) } }
+        rows:(a.rows||[]).filter(i=>ap.items[i]&&!ap.items[i].mat).slice(0,150).map(i=>{ const it=ap.items[i]; return {i,n:String(it.name||"").slice(0,160),u:it.unit||"",q:+it.qty||0,p:cwP(it,a),d:Math.round((got[i]||0)*1000)/1000,w:Math.round((pend[i]||0)*1000)/1000,x:dn.has(i)?+it.qty||0:Math.round(Math.max(got[i]||0,bl[i]||0)*1000)/1000} })}) } }
   return {name:p.name,crews:crews.map(c=>c.name),tasks,works:works.slice(0,20),tools,chk:+p.toolCheckAt||0,acc:Math.round(acc),paid:Math.round(paid),debt:Math.round(acc-paid),sites:Object.values(by).map(s=>({...s,acc:Math.round(s.acc),paid:Math.round(s.paid)})).filter(s=>s.acc||s.paid).sort((a,b)=>(b.acc-b.paid)-(a.acc-a.paid)).slice(0,20),ops:ops.slice(0,25)} }
 // 🔑 працівник написав з телефону (є uid) і його впізнано за посиланням чи телефоном → кладемо ключ кабінету в wlink/{uid}; читати може лише він сам
 async function wlinkSync(){ const done=(()=>{ try{ return JSON.parse(localStorage.getItem("wlinkDone")||"{}") }catch(_){ return {} } })(); let ch=0;
@@ -6410,15 +6410,16 @@ function cwHTML(s){ const ap=s.approved, l=cwList(s); if(!ap?.items?.length) ret
   ${S.canWrite?`<button class="btn ghost" id="cwAdd" style="width:100%;margin:6px 0">👷 Віддати роботи бригаді</button>`:""}` }
 function cwSheet(s,j){ const ap=s.approved; if(!ap?.items?.length) return; const L=cwList(s), a0=j!=null?L[j]:null, back=()=>{ S.siteTab="works"; siteForm(site(s.id)||s) };
   const taken=new Set(L.filter((_,x)=>x!==j).flatMap(a=>a.rows||[])), items=ap.items.map((r,i)=>({...r,i})).filter(r=>!r.mat&&r.name);
+  const bl=apBilled(s), got=apProgress(s), dn=new Set(s.approvedDone||[]), closed=i=>dn.has(i)||Math.max(bl[i]||0,got[i]||0)>=(+ap.items[i].qty||0)*0.999;
   const pct0=(()=>{ try{ const v=parseFloat(localStorage.getItem("wrPct")); return isFinite(v)?v:40 }catch(_){ return 40 } })();
-  const st={k:a0?.k||"",pct:a0?cwPct(a0):pct0,rows:new Set(a0?(a0.rows||[]):items.map(r=>r.i).filter(i=>!taken.has(i)))};
+  const st={k:a0?.k||"",pct:a0?cwPct(a0):pct0,rows:new Set(a0?(a0.rows||[]):items.map(r=>r.i).filter(i=>!taken.has(i)&&!closed(i)))};
   const ppl=[...S.people.values()].filter(p=>p.role!=="owner"&&!p.helper&&p.active!==false).sort((a,b)=>(b.crew?1:0)-(a.crew?1:0)||byName(a,b));
   const tot=()=>money(Math.round(items.filter(r=>st.rows.has(r.i)).reduce((x,r)=>x+(+r.qty||0)*cwP(r,st),0)));
   const draw=()=>{ openSheet(`<h2>👷 Роботи бригаді</h2><div class="m" style="margin:-4px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>
     <div class="field"><label>Кому — людині чи бригаді</label><select id="cwK"><option value="">— виберіть</option>${ppl.map(p=>`<option value="${p.id}" ${p.id===st.k?"selected":""}>${p.crew?"👥 ":""}${esc(p.name)}</option>`).join("")}</select></div>
     <div class="row" style="align-items:center;margin-bottom:8px"><span class="m" style="flex:1">Мінус від цін замовника, %</span><input id="cwPct" inputmode="decimal" value="${st.pct}" style="width:70px;text-align:center"></div>
     <div class="row" style="gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="cwAll">Усі</button><button type="button" class="btn ghost sm" id="cwNone">Жодної</button></div>
-    <div class="card" style="display:block;cursor:default">${items.map(r=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:13.5px"><input type="checkbox" data-cwr="${r.i}" ${st.rows.has(r.i)?"checked":""} style="width:20px;height:20px;flex:0 0 20px"><span style="flex:1;min-width:0">${esc(r.name)}<div class="m" style="font-size:11.5px">${+r.qty} ${esc(r.unit||"")} × <b>${money(cwP(r,st))}</b> <span style="color:var(--muted)">(замовнику ${money(r.price)})</span>${taken.has(r.i)?` · <span style="color:#f59e0b">вже віддано іншим</span>`:""}</div></span><b style="white-space:nowrap">${money(Math.round((+r.qty||0)*cwP(r,st)))}</b></label>`).join("")}
+    <div class="card" style="display:block;cursor:default">${items.map(r=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:13.5px"><input type="checkbox" data-cwr="${r.i}" ${st.rows.has(r.i)?"checked":""} style="width:20px;height:20px;flex:0 0 20px"><span style="flex:1;min-width:0">${esc(r.name)}<div class="m" style="font-size:11.5px">${+r.qty} ${esc(r.unit||"")} × <b>${money(cwP(r,st))}</b> <span style="color:var(--muted)">(замовнику ${money(r.price)})</span>${taken.has(r.i)?` · <span style="color:#f59e0b">вже віддано іншим</span>`:""}${closed(r.i)?` · <span style="color:#7c3aed">✅ виконано / виставлено</span>`:bl[r.i]?` · <span style="color:#7c3aed">📑 виставлено ${+bl[r.i]}</span>`:""}</div></span><b style="white-space:nowrap">${money(Math.round((+r.qty||0)*cwP(r,st)))}</b></label>`).join("")}
       <div style="display:flex;margin-top:6px"><span style="flex:1">Разом бригаді:</span><b id="cwTot">${tot()}</b></div></div>
     <div class="actions">${a0?`<button class="btn danger sm" id="cwDel">Забрати</button>`:""}<button class="btn ghost" id="cwBack">Назад</button><button class="btn" id="cwSave">Зберегти</button></div>`);
     $("#cwK").onchange=e=>{ st.k=e.target.value };
