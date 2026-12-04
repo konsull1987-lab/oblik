@@ -6004,7 +6004,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v300"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v301"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -7001,7 +7001,7 @@ window.__fbAI=async(imgs,prompt,onTry)=>{
   throw new Error(errs.join(" | "));
 };
 window.__fbDump=async()=>{ const out={exportedAt:new Date().toISOString(),exportedAtMs:Date.now()};
-  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,c)); out[c]=sn.docs.map(d=>({id:d.id,...d.data()})); }catch(e){ if(!c.startsWith("duo_")) throw e } }
+  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,c)); out[c]=sn.docs.map(d=>{ const x=d.data(); return x.id!=null&&String(x.id)!==d.id?{...x,__docId:d.id}:{id:d.id,...x} }); /* у журналі дій поле id — це номер зміненого запису, тож власний номер документа зберігаємо в __docId */ }catch(e){ if(!c.startsWith("duo_")) throw e } }
   return out; };
 let drvTok=null, drvExp=0;
 window.__driveToken=async()=>{ if(drvTok&&Date.now()<drvExp) return drvTok;
