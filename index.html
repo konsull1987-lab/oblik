@@ -358,7 +358,7 @@ async function init(){
   }).catch(()=>{ S.duoOk=false; S.duoChecked=true; applyBase(); render(); });
   for(const c of ["fops","clients"]) sub(c,db.collection(c),snap=>{S[c]=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]))});
   for(const c of ["docs","contracts"]) sub(c,db.collection(c),snap=>{S.B.trio[c]=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}])); applyBase()});
-  try{ db.doc("meta/backup").get().then(x=>{S.backupAt=x.exists?+x.data().at||0:0;S.backupLoaded=true;render()}).catch(()=>{}) }catch(_){}
+  try{ db.doc("meta/backup").get().then(x=>{S.backupAt=x.exists?+x.data().at||0:0; S.backupFullAt=x.exists&&x.data().fullAt!=null?+x.data().fullAt:null;S.backupLoaded=true;render()}).catch(()=>{}) }catch(_){}
   // 🔔 перший запуск: спитати про сповіщення (один раз)
   setTimeout(()=>{ try{ if(!S.canWrite||localStorage.getItem("notifAsked")||!window.Notification||Notification.permission!=="default"||$("#modal").children.length) return;
     localStorage.setItem("notifAsked","1");
@@ -429,7 +429,7 @@ function render(){
   if(S.err) ban.push(S.err==="permission-denied"?"Ця пошта не має доступу до бази. Попросіть Андрія додати вас.":"Помилка доступу до бази ("+esc(S.err)+").");
   if(window.__demo) ban.push('🧪 Демо-режим: це окрема копія даних для тесту — усе, що ви тут змінюєте, зберігається лише в ній і не зачіпає реальну базу. <a href="#" id="demoReset" style="color:inherit;text-decoration:underline;white-space:nowrap">Скинути демо</a>');
   else if(!S.canWrite) ban.push("Режим перегляду: зміни можуть вносити лише власники.");
-  if(S.canWrite&&!window.__demo&&S.backupLoaded&&Date.now()-(S.backupAt||0)>BACKUP_DAYS*864e5&&S.tools.size+S.fin.size>0) ban.push(`☁️ ${S.backupAt?`Резервна копія на Google Диску — ${Math.floor((Date.now()-S.backupAt)/864e5)} дн. тому, час зробити свіжу`:"Резервної копії на Google Диску ще немає"}. <a href="#" id="bkNow" style="color:inherit;text-decoration:underline;white-space:nowrap">Зберегти зараз</a> <span id="bkMsg"></span>`);
+  if(S.canWrite&&!window.__demo&&S.backupLoaded&&Date.now()-(bkRef()||0)>BACKUP_DAYS*864e5&&S.tools.size+S.fin.size>0) ban.push(`☁️ ${bkRef()?`Резервна копія на Google Диску — ${Math.floor((Date.now()-bkRef())/864e5)} дн. тому, час зробити свіжу`:"Резервної копії на Google Диску ще немає"}. <a href="#" id="bkNow" style="color:inherit;text-decoration:underline;white-space:nowrap">Зберегти зараз</a> <span id="bkMsg"></span>`);
   $("#banner").innerHTML=ban.map(b=>`<div class="banner">${b}</div>`).join("");
   $("#fab").style.display=(S.canWrite&&!S.select&&S.tab!=="history")?"":"none";
   // поки дані з кешу ще не прийшли — лишаємо знімок, не малюємо порожній екран
@@ -5833,6 +5833,8 @@ function returnAllForm(kind,id,ids){ const l=toolsWhere(kind,id).filter(t=>t.sta
 
 // ---------- Резервна копія на Google Диск ----------
 const BACKUP_DAYS=7;
+// Копія Дмитра не містить общаку на двох — тому Андрію й Сергію нагадуємо від останньої ПОВНОЇ копії
+function bkRef(){ return S.duoOk&&S.backupFullAt!=null?S.backupFullAt:S.backupAt }
 async function driveBackup(silent){
   if(!window.__fbDump||!window.__driveToken){toast("Недоступно");return false}
   const bar=$("#bkMsg"); const say=t=>{ if(bar) bar.textContent=t };
@@ -5851,7 +5853,8 @@ async function driveBackup(silent){
     // залишаємо 20 останніх копій (≈ 5 місяців при щотижневих)
     r=await fetch(api+"?q="+encodeURIComponent(`'${folder}' in parents and trashed=false`)+"&orderBy=createdTime desc&fields=files(id)&pageSize=100",{headers:H});
     if(r.ok){ const old=((await r.json()).files||[]).slice(20); for(const f of old) await fetch(api+"/"+f.id,{method:"DELETE",headers:H}).catch(()=>{}) }
-    await write(db=>db.doc("meta/backup").set({at:Date.now(),by:window.__fbEmail||"",size:body.length}));
+    const now=Date.now(), fullAt=S.duoOk?now:(S.backupFullAt??S.backupAt??0);
+    await write(db=>db.doc("meta/backup").set({at:now,by:window.__fbEmail||"",size:body.length,fullAt})); S.backupFullAt=fullAt;
     say("⏳ Записи для таблиць…"); let n3=0,n2=0;
     try{ const dels=async c=>{ try{ return (await window.__fbList(c)).map(x=>({id:x.id,at:x.at})) }catch(_){ return [] } };
       const t=syncPayload(S.B.trio,await dels("del")); n3=t.rows.length; await driveSave("oblik-sync-3.json",JSON.stringify({at:new Date().toISOString(),table:"ОБЩАК НА 3",...t}),H);
@@ -6002,7 +6005,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v298"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v299"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -7013,7 +7016,7 @@ window.__fbAI=async(imgs,prompt,onTry)=>{
   throw new Error(errs.join(" | "));
 };
 window.__fbDump=async()=>{ const out={exportedAt:new Date().toISOString(),exportedAtMs:Date.now()};
-  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log"]){ try{ const sn=await getDocs(collection(fs,px(c))); out[c]=sn.docs.map(d=>({id:d.id,...d.data()})); }catch(e){ if(!c.startsWith("duo_")) throw e } }
+  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,px(c))); out[c]=sn.docs.map(d=>({id:d.id,...d.data()})); }catch(e){ if(!c.startsWith("duo_")) throw e } }
   return out; };
 let drvTok=null, drvExp=0;
 window.__driveToken=async()=>{ if(drvTok&&Date.now()<drvExp) return drvTok;
