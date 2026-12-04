@@ -191,6 +191,39 @@ function toolsBind(x){
     if(miss.length&&!confirm(`Не знайшли ${miss.length} поз.? Власники побачать це.`)) return; const b=e.target; b.disabled=true; b.textContent="…";
     try{ await wSend("check",{ok,miss},`📋 Перекличка: є ${ok.length}${miss.length?", не знайшли "+miss.length+": "+(x.tools||[]).filter(t=>miss.includes(t.id)).map(t=>t.n).join(", ").slice(0,400):""}`); rcOn=false; ok.forEach(i=>sentA[i]=1); x.chk=Date.now(); cabDraw(x); alert("✅ Перекличку надіслано") }
     catch(er){ b.disabled=false; b.textContent="Надіслати"; alert("Не вдалося ("+(er.code||er.message)+")") } }) }
+// 📄 роботи з кошторису за цінами бригади: позначив зроблене → власникам на підтвердження → нарахування
+let cwSel={}, cwSent={}; try{ cwSent=JSON.parse(localStorage.getItem("wCwSent")||"{}") }catch(_){}
+const r3=v=>Math.round((+v||0)*1000)/1000;
+const cwLoc=(x,k)=>{ const s=cwSent[k]; return s&&s.at>(+x.at||0)?+s.q||0:0 }; // надіслане, поки власники ще не оновили кабінет
+function worksCard(x){ return (x.works||[]).map((w,wi)=>{ const key=i=>w.sid+"|"+i;
+  const rows=(w.rows||[]).map(r=>{ const pend=r3((+r.w||0)+cwLoc(x,key(r.i))); return {...r,pend,left:Math.max(0,r3(r.q-r.d-pend))} });
+  const mine=rows.reduce((a,r)=>a+r.q*r.p,0), got=rows.reduce((a,r)=>a+Math.min(r.q,r.d)*r.p,0), pw=rows.reduce((a,r)=>a+r.pend*r.p,0), nSel=rows.filter(r=>cwSel[key(r.i)]!=null).length;
+  return `<div class="card"><b>📄 Роботи: ${E(w.site)}</b>
+    <div class="rw" style="margin-top:6px"><span>Весь об'єкт за вашими цінами</span><b>${M(w.all)}</b></div>
+    <div class="rw"><span>Ваші роботи</span><b>${M(mine)}</b></div>
+    <div class="rw"><span>✅ Прийнято</span><b class="acc">${M(got)}</b></div>
+    ${pw?`<div class="rw"><span>⏳ На перевірці</span><b style="color:#f59e0b">${M(pw)}</b></div>`:""}
+    <div class="rw"><span>Лишилось зробити</span><b>${M(Math.max(0,mine-got-pw))}</b></div>
+    ${(w.rej||[]).map(j=>`<div class="m" style="color:#f59e0b;margin-top:4px">↩️ Повернули: ${E(j.t)}${j.r?" — "+E(j.r):""}</div>`).join("")}
+    <div class="m" style="margin:8px 0 2px">Позначте, що зробили, і впишіть скільки:</div>
+    ${rows.map(r=>{ const k=key(r.i), on=cwSel[k]!=null, full=r.d>=r.q-1e-9;
+      return `<div class="tk" style="${r.left<=0&&!on?"opacity:.55":""}"><label style="display:flex;gap:10px;align-items:flex-start;flex:1;cursor:pointer"><input type="checkbox" data-cwk="${wi}:${r.i}" ${on?"checked":""} style="width:24px;height:24px;flex:none;margin-top:2px"><span style="flex:1"><span style="${full?"text-decoration:line-through":""}">${E(r.n)}</span>
+        <div class="m">${r.q} ${E(r.u)} × ${M(r.p)} = ${M(r.q*r.p)}${r.d?` · ✅ ${r.d}`:""}${r.pend?` · ⏳ ${r.pend}`:""}${r.left>0&&(r.d||r.pend)?` · лишилось ${r.left}`:""}</div></span></label>
+        ${on?`<input data-cwv="${wi}:${r.i}" inputmode="decimal" value="${E(cwSel[k])}" style="width:74px;text-align:center;font-size:16px;flex:none"><span class="m">${E(r.u)}</span>`:""}</div>` }).join("")}
+    <button class="btn" data-cwgo="${wi}" style="width:100%;margin-top:10px" ${nSel?"":"disabled"}>✅ Надіслати зроблене${nSel?` (${nSel})`:""}</button></div>` }).join("") }
+function worksBind(x){ const W=x.works||[], cab=$("#cab");
+  cab.querySelectorAll("[data-cwk]").forEach(c=>c.onchange=()=>{ const [wi,i]=c.dataset.cwk.split(":"), w=W[+wi], r=w?.rows.find(y=>y.i===+i); if(!r) return; const k=w.sid+"|"+r.i;
+    if(c.checked){ const left=Math.max(0,r3(r.q-r.d-(+r.w||0)-cwLoc(x,k))); cwSel[k]=String(left||"") } else delete cwSel[k]; cabDraw(x); setTimeout(()=>{ const v=document.querySelector(`[data-cwv="${wi}:${i}"]`); if(v&&!v.value) v.focus() },30) });
+  cab.querySelectorAll("[data-cwv]").forEach(v=>v.oninput=()=>{ const [wi,i]=v.dataset.cwv.split(":"); cwSel[W[+wi].sid+"|"+i]=v.value });
+  cab.querySelectorAll("[data-cwgo]").forEach(b=>b.onclick=async()=>{ const w=W[+b.dataset.cwgo]; if(!w) return;
+    if(!(prof.name&&prof.phone)){ $("#pfBox").style.display="block"; alert("Спершу заповніть «Про вас» і натисніть «Зберегти»"); return }
+    const items=w.rows.filter(r=>cwSel[w.sid+"|"+r.i]!=null).map(r=>({i:r.i,name:String(r.n).slice(0,160),unit:r.u||"",qty:parseFloat(String(cwSel[w.sid+"|"+r.i]).replace(",","."))||0,price:r.p}));
+    if(!items.length) return; if(items.some(y=>!(y.qty>0))){ alert("Впишіть, скільки зробили, у кожному позначеному рядку"); return }
+    b.disabled=true; b.textContent="…";
+    try{ await wSend("cw",{b:w.b,site:w.sid,siteName:w.b==="d"?"":String(w.site||"").slice(0,80),ak:w.k,items},("✅ Зроблено: "+items.map(y=>`${y.name} — ${y.qty} ${y.unit}`).join("; ")).slice(0,900));
+      const now=Date.now(); for(const y of items){ const k=w.sid+"|"+y.i; cwSent[k]={q:cwLoc(x,k)+y.qty,at:now}; delete cwSel[k] } try{ localStorage.setItem("wCwSent",JSON.stringify(cwSent)) }catch(_){}
+      cabDraw(x); alert("✅ Надіслано. Власник перевірить і нарахує") }
+    catch(er){ b.disabled=false; b.textContent="✅ Надіслати зроблене"; alert("Не вдалося ("+(er.code||er.message)+"). Перевірте інтернет.") } }) }
 function cabDraw(x){ if(!x){ $("#cab").innerHTML=`<div class="card m">📋 Ваші завдання і розрахунок з'являться тут, щойно власники відкриють застосунок.</div>`; return }
   const td=loc(), tm=loc(new Date(Date.now()+864e5)), hm=new Date().toTimeString().slice(0,5);
   const tl=(x.tasks||[]).map(t=>{ const done=t.done||sentT[t.id], late=!done&&(t.date<td||(t.date===td&&t.to&&t.to<hm));
@@ -198,7 +231,7 @@ function cabDraw(x){ if(!x){ $("#cab").innerHTML=`<div class="card m">📋 Ва�
     return `<div class="tk" style="${done?"opacity:.55":""}"><div style="flex:1"><div style="${done?"text-decoration:line-through":""}">${E(t.title)}</div><div class="m ${late?"late":""}">${late?"⏰ ":"🕒 "}${E(when)}${t.site?" · 🏗️ "+E(t.site):""}</div></div>
       ${done?`<span class="m">✅</span>`:`<button class="btn ghost" data-td="${E(t.id)}" style="padding:8px 10px;font-size:14px">✅ Виконав</button>`}</div>` }).join("");
   const debt=+x.debt||0;
-  $("#cab").innerHTML=`<div class="card"><b>📋 Мої завдання</b>${tl||`<div class="m" style="margin-top:6px">Завдань немає</div>`}</div>${toolsCard(x)}
+  $("#cab").innerHTML=`<div class="card"><b>📋 Мої завдання</b>${tl||`<div class="m" style="margin-top:6px">Завдань немає</div>`}</div>${worksCard(x)}${toolsCard(x)}
     <div class="card"><b>💰 Розрахунок</b>
       ${(x.crews||[]).length?`<div class="m" style="margin-top:4px">👥 Разом із бригадою: ${E(x.crews.join(", "))}</div>`:""}<div class="rw" style="margin-top:6px"><span>Нараховано за роботу</span><b class="acc">${M(x.acc)}</b></div>
       <div class="rw"><span>Виплачено (аванси, оплата)</span><b>${M(x.paid)}</b></div>
@@ -206,7 +239,7 @@ function cabDraw(x){ if(!x){ $("#cab").innerHTML=`<div class="card m">📋 Ва�
       ${(x.sites||[]).length>1||((x.sites||[])[0]?.site)?`<details style="margin-top:8px"><summary class="m" style="cursor:pointer">По об'єктах</summary>${x.sites.map(s=>`<div class="rw m"><span>${E(s.site||"без об'єкта")}</span><span>${M(s.acc)} / ${M(s.paid)} → <b style="color:#e8eaed">${M(s.acc-s.paid)}</b></span></div>`).join("")}<div class="m" style="font-size:12px">нараховано / виплачено → залишок</div></details>`:""}
       ${(x.ops||[]).length?`<details style="margin-top:6px"><summary class="m" style="cursor:pointer">Останні записи</summary>${x.ops.map(o=>`<div class="rw m"><span>${D(o.d)} · ${o.t==="a"?"🔧 нараховано":"💵 виплачено"}${o.s?" · "+E(o.s):""}</span><b style="color:${o.t==="a"?"#38bdf8":"#e8eaed"}">${M(o.a)}</b></div>`).join("")}</details>`:""}
       <div class="m" style="font-size:12px;margin-top:6px">Оновлено ${x.at?new Date(x.at).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):""}. Якщо щось не так — напишіть нижче «💬 Інше».</div></div>`;
-  toolsBind(x);
+  toolsBind(x); worksBind(x);
   $("#cab").querySelectorAll("[data-td]").forEach(b=>b.onclick=async()=>{ const t=(x.tasks||[]).find(y=>y.id===b.dataset.td); if(!t) return;
     if(!(prof.name&&prof.phone)){ $("#pfBox").style.display="block"; alert("Спершу заповніть «Про вас» і натисніть «Зберегти»"); return }
     b.disabled=true; b.textContent="…";

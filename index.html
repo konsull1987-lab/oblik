@@ -341,7 +341,7 @@ async function init(){
   sub("sites",db.collection("sites"),snap=>{S.B.trio.sites=new Map(snap.docs.map(d=>[d.id,siteN({id:d.id,...d.data()})]));applyBase()});
   sub("fin",db.collection("fin"),snap=>{S.B.trio.finRaw=S.B.trio.fin=new Map(snap.docs.map(d=>[d.id,finN({id:d.id,...d.data()})])); S.pend.trio=new Set(snap.docs.filter(d=>d.metadata?.hasPendingWrites).map(d=>d.id)); applyBase(); notifyNew("fin",S.B.trio.finRaw,"trio"); if(!snap.metadata.fromCache) setTimeout(()=>xferRepair("trio"),2000)});
   // доступ до общаку на двох вирішують правила бази: якщо читати можна — показуємо перемикач
-  db.doc("duo_meta/info").get().then(()=>{ S.duoOk=true; S.duoChecked=true;
+  db.doc("duo_meta/info").get().then(()=>{ S.duoOk=true; S.duoChecked=true; if(S.inboxRaw) S.inbox=S.inboxRaw.filter(ibOk);
     const mk=c=>snap=>{S.B.duo[c]=new Map(snap.docs.map(d=>[d.id,c==="sites"?siteN({id:d.id,...d.data()}):c==="fin"?finN({id:d.id,...d.data()}):{id:d.id,...d.data()}])); if(c==="fin"){ S.B.duo.finRaw=S.B.duo.fin; S.pend.duo=new Set(snap.docs.filter(d=>d.metadata?.hasPendingWrites).map(d=>d.id)); notifyNew("fin",S.B.duo.finRaw,"duo"); if(!snap.metadata?.fromCache) setTimeout(()=>xferRepair("duo"),2000) } applyBase();render()};
     let n=0; const done=()=>{if(++n===2){S.duoLoaded=true;render()}};
     let f1=0,f2=0;
@@ -368,7 +368,7 @@ async function init(){
   try{ navigator.serviceWorker?.addEventListener("message",e=>{ if(e.data?.job) jobOpen(e.data.job); if(e.data?.site) sitePhotosSoon(e.data.site) }) }catch(_){}
   setTimeout(()=>{ loadSugg().then(render); if(navigator.onLine!==false) setTimeout(()=>tzScan(),8000) },6000);
   phSub(db,"photos","trio");
-  try{ db.collection("inbox").orderBy("at","desc").limit(150).onSnapshot(snap=>{ S.inbox=snap.docs.map(d=>({id:d.id,...d.data()})); setTimeout(()=>inboxAutoParse(),1500+Math.random()*3000); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
+  try{ db.collection("inbox").orderBy("at","desc").limit(150).onSnapshot(snap=>{ S.inboxRaw=snap.docs.map(d=>({id:d.id,...d.data()})); S.inbox=S.inboxRaw.filter(ibOk); setTimeout(()=>inboxAutoParse(),1500+Math.random()*3000); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
   try{ db.collection("tasks").orderBy("date","desc").limit(300).onSnapshot(snap=>{ S.tasksT=snap.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); tasksNotify(); setTimeout(taskNeedsFix,1500); render() },()=>{}) }catch(_){}
   sub("moves",db.collection("moves").orderBy("at","desc").limit(500),snap=>{S.moves=snap.docs.map(d=>({id:d.id,...d.data()})); notifyNew("moves",new Map(S.moves.map(m=>[m.id,m])),""); setTimeout(toolSiteFix,1500)});
 }
@@ -2029,7 +2029,7 @@ const skillsOf=p=>{ const l=Array.isArray(p?.skills)&&p.skills.length?p.skills:s
 function skillsFromInbox(){ if(S.canWrite===false) return; for(const m of S.inbox||[]){ if(!Array.isArray(m.skills)||!m.skills.length) continue; const p=inboxPerson(m); if(!p) continue;
   const sk=m.skills.filter(k=>SKILL[k]); if(+p.skillsAt>=+m.at||S._skIb?.[m.id]) continue; (S._skIb=S._skIb||{})[m.id]=1;
   S.db?.collection("people").doc(p.id).update({skills:sk,skillsAt:+m.at||Date.now()}).catch(()=>{}) } }
-const INBOX_KIND={lead:"🧾 Заявка на ремонт",key:"💰 Запит розрахунку",skills:"🛠 Вміння",join:"🆕 Анкета",need:"🧱 Що привезти",tools:"🧰 Інструмент на об'єкті",done:"📋 Що зроблено",other:"💬 Інше"};
+const INBOX_KIND={lead:"🧾 Заявка на ремонт",key:"💰 Запит розрахунку",skills:"🛠 Вміння",join:"🆕 Анкета",need:"🧱 Що привезти",tools:"🧰 Інструмент на об'єкті",done:"📋 Що зроблено",cw:"✅ Зроблено за кошторисом",other:"💬 Інше"};
 const inboxNew=()=>(S.inbox||[]).filter(m=>m.status==="new");
 const imgFromData=d=>({mime:"image/jpeg",b64:String(d).split(",")[1]||"",thumb:d});
 // 🧱 «потрібно привезти» від людей: ШІ одразу ділить на пункти 1, 2, 3… — у повідомленні, у «Потрібно» і менеджеру на закупівлю
@@ -2127,11 +2127,11 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
       :m.text?`<div class="card" style="display:block;cursor:default;white-space:pre-line;margin-bottom:8px">${esc(m.text)}</div>`:""}
     ${m.kind==="need"&&!m.items&&S.canWrite&&window.__fbAI&&!ibFailed.has(m.id)?`<div class="m" id="ibPars" style="margin-bottom:8px">⏳ ШІ ділить на пункти…</div>`:""}
     ${m.photos?.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${m.photos.map((p,i)=>`<img src="${p}" data-ph="${i}" style="width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:pointer">`).join("")}</div>`:""}
-    ${m.kind==="lead"?leadHTML(m):""}
-    ${S.canWrite&&!["join","lead"].includes(m.kind)&&S.duoOk?`<div class="m" style="margin:4px 0 4px">Вносимо в базу:</div><div id="ibBase">${baseSwitch()}</div>`:""}
-    ${!st&&!["join","lead"].includes(m.kind)?`<div class="field"><label>Об'єкт</label><select id="ibSite">${siteOptions("","— виберіть")}</select></div>`:""}
+    ${m.kind==="lead"?leadHTML(m):""}${m.kind==="cw"?cwMsgHTML(m,st):""}
+    ${S.canWrite&&!["join","lead","cw"].includes(m.kind)&&S.duoOk?`<div class="m" style="margin:4px 0 4px">Вносимо в базу:</div><div id="ibBase">${baseSwitch()}</div>`:""}
+    ${!st&&!["join","lead","cw"].includes(m.kind)?`<div class="field"><label>Об'єкт</label><select id="ibSite">${siteOptions("","— виберіть")}</select></div>`:""}
     ${m.kind==="join"&&S.canWrite?`<div class="banner" style="margin-bottom:8px">🆕 Анкета нової людини. ${who?"Вже є в «Людях».":`<button class="btn sm" id="ibAddP2">👤 Додати в «Люди»</button>`}</div>`:""}
-    ${S.canWrite&&!["join","lead"].includes(m.kind)?`<div class="m" style="margin:4px 0 6px">Куди це перенести (застосунок розбере через ШІ, ви перевірите перед збереженням):</div>
+    ${S.canWrite&&!["join","lead","cw"].includes(m.kind)?`<div class="m" style="margin:4px 0 6px">Куди це перенести (застосунок розбере через ШІ, ви перевірите перед збереженням):</div>
     <div class="actions" style="flex-wrap:wrap;margin-top:0"><button class="btn ${m.kind==="need"?"":"ghost "}sm" data-ia="need">🧱 У «Потрібно»</button>${m.kind==="need"&&m.items?.length?`<button class="btn ghost sm" id="ibBuy">🛒 Менеджеру</button>`:""}<button class="btn ${m.kind==="tools"?"":"ghost "}sm" data-ia="tools">🧰 Інструмент на об'єкті</button><button class="btn ${m.kind==="done"?"":"ghost "}sm" data-ia="done">📋 Звіт робіт</button>${m.photos?.length?`<button class="btn ghost sm" id="ibPh">📷 Фото → в об'єкт</button>`:""}</div>`:""}
     ${S.canWrite?`<div class="actions"><button class="btn danger sm" id="ibDel">🗑 Видалити</button><button class="btn ghost sm" id="ibDone">${m.status==="new"?"✓ Опрацьовано":"↩️ Нове"}</button></div>`:""}
     <div class="actions"><button class="btn ghost" id="ibBack">Назад</button></div>`);
@@ -2143,7 +2143,7 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
     try{ if(navigator.share){ await navigator.share({text:t}); return } }catch(e){ if(e?.name==="AbortError") return } try{ await navigator.clipboard.writeText(t); toast("Скопійовано — вставте менеджеру") }catch(_){ location.href="https://t.me/share/url?url=%20&text="+encodeURIComponent(t) } });
   $("#ibBase")?.querySelectorAll("[data-base]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if((isDuo()?"duo":"trio")!==b.dataset.base){ setBase(b.dataset.base); toast(b.dataset.base==="duo"?"🤝 Вносимо в «Общак на двох»":"👥 Вносимо в «На трьох»") } inboxMsg(id) });
   $("#ibAddP2")?.addEventListener("click",()=>$("#ibAddP")?.click());
-  if(m.kind==="lead") leadBind(m);
+  if(m.kind==="lead") leadBind(m); if(m.kind==="cw") cwMsgBind(m,st);
   $("#ibAddP")?.addEventListener("click",async()=>{ const data={name:m.from,role:"worker",phone:m.phone||"",phones:m.phone?[{tel:m.phone,label:""}]:[],trade:m.trade||"",...(Array.isArray(m.skills)&&m.skills.length?{skills:m.skills.filter(k=>SKILL[k]),skillsAt:+m.at||Date.now(),...(m.skills.length===1&&m.skills[0]==="helper"?{helper:true}:{})}:{}),note:[m.crew,m.exp&&"досвід "+m.exp,m.city,m.kind==="join"?"з анкети":"додано з повідомлення"].filter(Boolean).join(" · "),since:todayISO(),active:true};
     if(await write(db=>db.collection("people").add(data))){ toast("Додано в «Люди»"); setTimeout(()=>inboxMsg(id),400) } });
   $("#modal").querySelectorAll("[data-ph]").forEach(i=>i.onclick=()=>{ const w=window.open(); if(w) w.document.write(`<img src="${m.photos[+i.dataset.ph]}" style="max-width:100%">`) });
@@ -2163,21 +2163,17 @@ function boughtSheet(groups,back){ if(!groups.length) return;
   const rest=x=>x.mat?Math.max(0,Math.round(((+x.n.qty||1)-(+x.n.got||0))*100)/100):(+x.n.qty||1);
   const rows=[]; for(const g of groups) for(const x of g.l){ const p=x.mat?matPriceOf(x.n):null; rows.push({g,x,qty:rest(x),price:"",hint:p?Math.round(p.price):0}) }
   let rcFile=null;
-  const draw=()=>{ openSheet(`<h2>🧾 Купив</h2><div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Вкажіть скільки купили і <b>реальну ціну з чека</b> (сіра — лише орієнтир з прайсу, не рахується). Або впишіть одразу суму чека. По кожному об'єкту запишеться витрата «Матеріали», а позиції позначаться привезеними.</div>
-    ${groups.map(g=>`<div class="section-t">📍 ${esc(g.site.name)}<span class="count" data-gs="${g.site.id}"></span></div><div class="row" style="align-items:center;margin-bottom:6px"><span class="m" style="flex:1">Сума чека по об'єкту, ₴</span><input data-gt="${g.site.id}" inputmode="decimal" placeholder="або по позиціях" style="width:130px;text-align:center"></div>${rows.map((r,ri)=>r.g!==g?"":`<div class="card" style="display:block;cursor:default;margin-bottom:6px"><div style="margin-bottom:4px">${esc(r.x.n.name)}${r.x.mat?"":` <span class="tag">інструмент</span>`}</div>
-      <div class="row" style="align-items:center;gap:6px"><input data-bq="${ri}" inputmode="decimal" value="${r.qty}" style="width:70px;text-align:center"><span class="m">${esc(r.x.mat?(r.x.n.unit||"шт"):"шт")} ×</span><input data-bp="${ri}" inputmode="decimal" placeholder="${r.hint?"≈"+r.hint:"ціна"}" value="${r.price}" style="width:90px;text-align:center" title="Реальна ціна з чека"><span class="m">₴ =</span><b data-bs="${ri}"></b></div>${r.x.mat?`<button type="button" class="btn ${r.sync?"":"ghost "}sm" data-bsy="${ri}" style="margin-top:6px" title="Записати цю ціну з чека у ваш прайс матеріалів">${r.sync?"✅ Ціна піде в прайс":"📌 Ціну — у мій прайс"}${r.hint?` <span style="opacity:.7">(зараз ${money(r.hint)})</span>`:""}</button>`:""}</div>`).join("")}`).join("")}
-    <div class="sum">Разом: <b id="bTot"></b></div>
+  const draw=()=>{ openSheet(`<h2>🧾 Купив</h2><div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Впишіть суму чека по об'єкту. Запишеться витрата «Матеріали», а позиції позначаться купленими${groups.length>1?" (по кожному об'єкту окремо)":""}.</div>
+    ${groups.map(g=>`<div class="section-t">📍 ${esc(g.site.name)}</div><div class="row" style="align-items:center;margin-bottom:4px"><span class="m" style="flex:1">Сума чека, ₴</span><input data-gt="${g.site.id}" inputmode="decimal" placeholder="0" style="width:140px;text-align:center;font-size:17px"></div>
+      <div class="m" style="font-size:12.5px;color:var(--muted);margin:0 2px 10px;line-height:1.5">${rows.filter(r=>r.g===g).map(r=>`${esc(r.x.n.name)} — ${+r.qty} ${esc(r.x.mat?(r.x.n.unit||"шт"):"шт")}`).join(" · ")}</div>`).join("")}
+    ${groups.length>1?`<div class="sum">Разом: <b id="bTot"></b></div>`:""}
     <div class="field"><label>Хто платив</label><select id="bOwn">${owners().map(o=>`<option value="${o.id}" ${o.id===(myOwner()||owners()[0]?.id)?"selected":""}>${esc(o.name)}</option>`).join("")}</select></div>
     <div class="field"><label>Магазин / примітка</label><input id="bNote" placeholder="напр. Епіцентр"></div>
     <label class="m" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="bDel" checked style="width:20px;height:20px"> Одразу позначити як привезене на об'єкт</label>
     <div class="actions" style="margin-top:4px"><label class="btn ghost sm" style="cursor:pointer">📷 Фото чека<input type="file" id="bRc" accept="image/*,application/pdf" style="display:none"></label><span class="m" id="bRcN" style="align-self:center">${rcFile?"✅ "+esc(rcFile.name):""}</span></div>
     <div class="actions"><button class="btn ghost" id="bBack">Назад</button><button class="btn" id="bSave">Записати витрату</button></div>`);
-    const upd=()=>{ let tot=0; const gs={}; rows.forEach((r,ri)=>{ const v=(+String(r.qty).replace(",","."))*(+String(r.price).replace(",",".")||0); const el=$(`[data-bs="${ri}"]`); if(el) el.textContent=v?money(Math.round(v)):"—"; tot+=v||0; gs[r.g.site.id]=(gs[r.g.site.id]||0)+(v||0) });
-      for(const g of groups){ const gt=+String($(`[data-gt="${g.site.id}"]`)?.value||"").replace(",",".")||0; if(gt>0){ tot+=gt-(gs[g.site.id]||0); gs[g.site.id]=gt } }
-      $("#bTot").textContent=money(Math.round(tot)); for(const [k,v] of Object.entries(gs)){ const e=$(`[data-gs="${k}"]`); if(e) e.textContent=v?money(Math.round(v)):"" } };
-    $("#modal").querySelectorAll("[data-bq]").forEach(i=>i.oninput=()=>{ rows[+i.dataset.bq].qty=i.value; upd() });
-    $("#modal").querySelectorAll("[data-bp]").forEach(i=>i.oninput=()=>{ rows[+i.dataset.bp].price=i.value; upd() }); $("#modal").querySelectorAll("[data-gt]").forEach(i=>i.oninput=upd); upd();
-    $("#modal").querySelectorAll("[data-bsy]").forEach(b=>b.onclick=()=>{ const r=rows[+b.dataset.bsy]; r.sync=!r.sync; b.className="btn "+(r.sync?"":"ghost ")+"sm"; b.innerHTML=(r.sync?"✅ Ціна піде в прайс":"📌 Ціну — у мій прайс")+(r.hint?` <span style="opacity:.7">(зараз ${money(r.hint)})</span>`:"") });
+    const upd=()=>{ const t=groups.reduce((a,g)=>a+(+String($(`[data-gt="${g.site.id}"]`)?.value||"").replace(",",".")||0),0); if($("#bTot")) $("#bTot").textContent=money(Math.round(t)) };
+    $("#modal").querySelectorAll("[data-gt]").forEach(i=>i.oninput=upd); upd(); setTimeout(()=>$("#modal [data-gt]")?.focus(),80);
     $("#bRc").onchange=e=>{ rcFile=e.target.files[0]||null; $("#bRcN").textContent=rcFile?"✅ "+rcFile.name:"" };
     $("#bBack").onclick=()=>back?back():closeSheet();
     $("#bSave").onclick=async()=>{ const num=v=>+String(v||"").replace(",",".")||0, by=new Map();
@@ -5997,7 +5993,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v291"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v292"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6202,7 +6198,14 @@ function wpubData(p){ const crews=[...S.people.values()].filter(c=>c.crew&&(c.me
     ops.push({d:f.date||"",t:isAcc?"a":"p",a:Math.round(v),s:sn+(f.worker!==p.id?(sn?" · ":"")+"👥 "+(person(f.worker)?.name||"бригада"):"")}) }
   ops.sort((x,y)=>String(y.d).localeCompare(String(x.d)));
   const tools=[...S.tools.values()].filter(t=>ids.has(t.holder)&&t.status!=="lost").sort(byName).slice(0,200).map(t=>({id:t.id,n:String(t.name||"").slice(0,80),i:t.inv||"",q:qtyOf(t),s:site(t.site)?.name||"",a:ackOk(t)?1:0,m:t.checkMiss?1:0}));
-  return {name:p.name,crews:crews.map(c=>c.name),tasks,tools,chk:+p.toolCheckAt||0,acc:Math.round(acc),paid:Math.round(paid),debt:Math.round(acc-paid),sites:Object.values(by).map(s=>({...s,acc:Math.round(s.acc),paid:Math.round(s.paid)})).filter(s=>s.acc||s.paid).sort((a,b)=>(b.acc-b.paid)-(a.acc-a.paid)).slice(0,20),ops:ops.slice(0,25)} }
+  const works=[]; for(const [b,B] of [["t",S.B.trio],["d",S.B.duo]]) for(const s of (B.sites||new Map()).values()){ const ap=s.approved; if(!ap?.items?.length||!cwList(s).some(a=>ids.has(a.k))) continue;
+    const got=apProgress(s,B.fin||new Map()), cwm=(S.inbox||[]).filter(m=>m.kind==="cw"&&m.site===s.id);
+    for(const a of cwList(s)){ if(!ids.has(a.k)) continue; const pend={};
+      for(const m of cwm) if(m.status==="new"&&m.ak===a.k) for(const x of m.items||[]) pend[x.i]=(pend[x.i]||0)+(+x.qty||0);
+      const rej=cwm.filter(m=>m.status==="rej"&&m.ak===a.k&&(+m.doneAt||0)>Date.now()-7*864e5).slice(0,3).map(m=>({t:(m.items||[]).map(x=>x.name).join(", ").slice(0,200),r:String(m.why||"").slice(0,200)}));
+      works.push({sid:s.id,b,k:a.k,site:s.name,all:Math.round(ap.items.reduce((x,it)=>x+(it.mat?0:(+it.qty||0)*cwP(it,a)),0)),rej,
+        rows:(a.rows||[]).filter(i=>ap.items[i]&&!ap.items[i].mat).slice(0,150).map(i=>{ const it=ap.items[i]; return {i,n:String(it.name||"").slice(0,160),u:it.unit||"",q:+it.qty||0,p:cwP(it,a),d:Math.round((got[i]||0)*1000)/1000,w:Math.round((pend[i]||0)*1000)/1000} })}) } }
+  return {name:p.name,crews:crews.map(c=>c.name),tasks,works:works.slice(0,20),tools,chk:+p.toolCheckAt||0,acc:Math.round(acc),paid:Math.round(paid),debt:Math.round(acc-paid),sites:Object.values(by).map(s=>({...s,acc:Math.round(s.acc),paid:Math.round(s.paid)})).filter(s=>s.acc||s.paid).sort((a,b)=>(b.acc-b.paid)-(a.acc-a.paid)).slice(0,20),ops:ops.slice(0,25)} }
 // 🔑 працівник написав з телефону (є uid) і його впізнано за посиланням чи телефоном → кладемо ключ кабінету в wlink/{uid}; читати може лише він сам
 async function wlinkSync(){ const done=(()=>{ try{ return JSON.parse(localStorage.getItem("wlinkDone")||"{}") }catch(_){ return {} } })(); let ch=0;
   for(const m of S.inbox||[]){ if(!m.uid||done[m.uid]) continue; const p=m.pid&&person(m.pid)?person(m.pid):(()=>{ const d=digits(m.phone); return d?[...S.people.values()].find(x=>[x.phone,...(x.phones||[]).map(y=>y.tel)].some(t=>digits(t)===d)):null })();
@@ -6385,12 +6388,81 @@ async function approveOffer(o,stIn){
       if(oldAp) try{ await db.doc(R("offers")+"/"+oldAp).update({replacedBy:o.id||"",replacedAt:Date.now()}) }catch(_){}
       if(o.id) try{ await db.doc(R("offers")+"/"+o.id).update({replacedBy:null}) }catch(_){} })){ Object.assign(st,upd); toast(`✅ Погоджено: тепер № ${o.no||""} — кошторис об'єкта${oldAp?"; попередній позначено «замінено»":""}`) } }
 // скільки виконано по кожному рядку погодженої смети — за звітами робіт по об'єкту
-function apProgress(s){ const ap=s.approved, out={}; if(!ap?.items) return out; const key=x=>normW(x).split(" ").filter(w=>w.length>2).slice(0,6).join(" ");
+function apProgress(s,fin){ const ap=s.approved, out={}; if(!ap?.items) return out; const key=x=>normW(x).split(" ").filter(w=>w.length>2).slice(0,6).join(" ");
   const idx=ap.items.map((r,i)=>({i,k:key(r.name),n:normName(r.name),u:normUnit(r.unit||"")}));
-  for(const f of S.fin.values()){ if(f.site!==s.id||f.type!=="accrual"||!f.report) continue;
+  for(const f of (fin||S.fin).values()){ if(f.site!==s.id||f.type!=="accrual"||!f.report) continue;
     for(const it of f.report.items||[]){ const n=normName(it.name||""), u=normUnit(it.unit||""), q=+it.qty||0; if(!q) continue;
-      const hit=idx.find(x=>x.n===n)||idx.find(x=>x.k&&x.k===key(it.name||"")&&(!u||!x.u||u===x.u)); if(hit) out[hit.i]=(out[hit.i]||0)+q } }
+      const hit=(Number.isInteger(it.ai)&&idx[it.ai]?.n===n?idx[it.ai]:null)||idx.find(x=>x.n===n)||idx.find(x=>x.k&&x.k===key(it.name||"")&&(!u||!x.u||u===x.u)); if(hit) out[hit.i]=(out[hit.i]||0)+q } }
   return out }
+// 👷 Роботи бригаді з погодженого кошторису: ціна = ціна замовника −% (вгору до 10 ₴). Бригада в кабінеті (w.html) позначає зроблене →
+// «📨 Від працівників» → «Підтвердити» → нарахування зі звітом (report.items з ai — номер рядка кошторису, щоб прогрес рахувався точно)
+const ibOk=m=>m.b!=="d"||!!S.duoOk; // зроблене на об'єктах «на двох» Дмитро не бачить
+const cwList=s=>Array.isArray(s?.crewW)?s.crewW:[];
+const cwPct=a=>isFinite(parseFloat(a?.pct))?parseFloat(a.pct):40;
+const cwP=(it,a)=>Math.ceil((+it?.price||0)*(1-cwPct(a)/100)/10-1e-9)*10;
+const r2=n=>Math.round((+n||0)*100)/100;
+function cwHTML(s){ const ap=s.approved, l=cwList(s); if(!ap?.items?.length) return ""; const got=apProgress(s);
+  return `<div class="section-t" style="margin-top:10px">👷 Віддано бригадам</div>${l.length?`<div class="list">${l.map((a,j)=>{ const p=person(a.k), rs=(a.rows||[]).filter(i=>ap.items[i]&&!ap.items[i].mat),
+      tot=rs.reduce((x,i)=>x+(+ap.items[i].qty||0)*cwP(ap.items[i],a),0), dn=rs.reduce((x,i)=>x+Math.min(+ap.items[i].qty||0,got[i]||0)*cwP(ap.items[i],a),0),
+      pn=(S.inbox||[]).filter(m=>m.kind==="cw"&&m.status==="new"&&m.site===s.id&&m.ak===a.k).length;
+    return `<div class="card" data-cw="${j}"><div class="main"><div class="t">${p?.crew?"👥":"👷"} ${esc(p?.name||"?")}</div><div class="m">${rs.length} робіт · −${cwPct(a)}% · прийнято ${money(Math.round(dn))}${pn?` · <b style="color:#f59e0b">⏳ ${pn} на перевірці</b>`:""}</div></div><span class="amt">${money(Math.round(tot))}</span></div>` }).join("")}</div>`
+    :`<div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:4px">Бригада бачить роботи зі своїми цінами у своєму посиланні й позначає, що зроблено. Вам приходить на підтвердження — після нього нарахування створюється саме.</div>`}
+  ${S.canWrite?`<button class="btn ghost" id="cwAdd" style="width:100%;margin:6px 0">👷 Віддати роботи бригаді</button>`:""}` }
+function cwSheet(s,j){ const ap=s.approved; if(!ap?.items?.length) return; const L=cwList(s), a0=j!=null?L[j]:null, back=()=>{ S.siteTab="works"; siteForm(site(s.id)||s) };
+  const taken=new Set(L.filter((_,x)=>x!==j).flatMap(a=>a.rows||[])), items=ap.items.map((r,i)=>({...r,i})).filter(r=>!r.mat&&r.name);
+  const pct0=(()=>{ try{ const v=parseFloat(localStorage.getItem("wrPct")); return isFinite(v)?v:40 }catch(_){ return 40 } })();
+  const st={k:a0?.k||"",pct:a0?cwPct(a0):pct0,rows:new Set(a0?(a0.rows||[]):items.map(r=>r.i).filter(i=>!taken.has(i)))};
+  const ppl=[...S.people.values()].filter(p=>p.role!=="owner"&&!p.helper&&p.active!==false).sort((a,b)=>(b.crew?1:0)-(a.crew?1:0)||byName(a,b));
+  const tot=()=>money(Math.round(items.filter(r=>st.rows.has(r.i)).reduce((x,r)=>x+(+r.qty||0)*cwP(r,st),0)));
+  const draw=()=>{ openSheet(`<h2>👷 Роботи бригаді</h2><div class="m" style="margin:-4px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>
+    <div class="field"><label>Кому — людині чи бригаді</label><select id="cwK"><option value="">— виберіть</option>${ppl.map(p=>`<option value="${p.id}" ${p.id===st.k?"selected":""}>${p.crew?"👥 ":""}${esc(p.name)}</option>`).join("")}</select></div>
+    <div class="row" style="align-items:center;margin-bottom:8px"><span class="m" style="flex:1">Мінус від цін замовника, %</span><input id="cwPct" inputmode="decimal" value="${st.pct}" style="width:70px;text-align:center"></div>
+    <div class="row" style="gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="cwAll">Усі</button><button type="button" class="btn ghost sm" id="cwNone">Жодної</button></div>
+    <div class="card" style="display:block;cursor:default">${items.map(r=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:13.5px"><input type="checkbox" data-cwr="${r.i}" ${st.rows.has(r.i)?"checked":""} style="width:20px;height:20px;flex:0 0 20px"><span style="flex:1;min-width:0">${esc(r.name)}<div class="m" style="font-size:11.5px">${+r.qty} ${esc(r.unit||"")} × <b>${money(cwP(r,st))}</b> <span style="color:var(--muted)">(замовнику ${money(r.price)})</span>${taken.has(r.i)?` · <span style="color:#f59e0b">вже віддано іншим</span>`:""}</div></span><b style="white-space:nowrap">${money(Math.round((+r.qty||0)*cwP(r,st)))}</b></label>`).join("")}
+      <div style="display:flex;margin-top:6px"><span style="flex:1">Разом бригаді:</span><b id="cwTot">${tot()}</b></div></div>
+    <div class="actions">${a0?`<button class="btn danger sm" id="cwDel">Забрати</button>`:""}<button class="btn ghost" id="cwBack">Назад</button><button class="btn" id="cwSave">Зберегти</button></div>`);
+    $("#cwK").onchange=e=>{ st.k=e.target.value };
+    $("#cwPct").onchange=e=>{ const v=parseFloat(String(e.target.value).replace(",",".")); if(isFinite(v)&&v>=0&&v<100) st.pct=v; draw() };
+    $("#modal").querySelectorAll("[data-cwr]").forEach(c=>c.onchange=()=>{ c.checked?st.rows.add(+c.dataset.cwr):st.rows.delete(+c.dataset.cwr); $("#cwTot").textContent=tot() });
+    $("#cwAll").onclick=()=>{ items.forEach(r=>st.rows.add(r.i)); draw() }; $("#cwNone").onclick=()=>{ st.rows.clear(); draw() };
+    $("#cwBack").onclick=back;
+    $("#cwDel")?.addEventListener("click",async()=>{ if(!confirm(`Забрати роботи в «${person(a0.k)?.name||""}»? Уже нараховане лишиться.`)) return; const nl=L.filter((_,x)=>x!==j);
+      if(await write(db=>db.doc("sites/"+s.id).update({crewW:nl}))){ s.crewW=nl; toast("Забрано"); back() } });
+    $("#cwSave").onclick=async()=>{ if(!st.k){ toast("Виберіть, кому"); return } if(!st.rows.size){ toast("Позначте роботи"); return }
+      const rec={k:st.k,pct:st.pct,rows:[...st.rows].sort((x,y)=>x-y),at:Date.now()}, nl=L.slice(), d=L.findIndex((a,x)=>x!==j&&a.k===st.k);
+      if(d>=0){ nl[d]={...rec,rows:[...new Set([...(L[d].rows||[]),...rec.rows])].sort((x,y)=>x-y)}; if(j!=null) nl.splice(j,1) } else if(j!=null) nl[j]=rec; else nl.push(rec);
+      if(await write(db=>db.doc("sites/"+s.id).update({crewW:nl}))){ s.crewW=nl; try{ localStorage.setItem("wrPct",String(st.pct)) }catch(_){} cwDone(s,person(st.k)) } } };
+  draw() }
+async function cwShare(p){ if(!p) return; const base=location.href.replace(/[#?].*$/,"").replace(/[^/]*$/,"")+"w.html", wk=S.duoOk?await wkeyOf(p):"";
+  const url=base+`?p=${encodeURIComponent(p.id)}&pn=${encodeURIComponent(p.name)}${wk?"&k="+wk:""}`, text=`Привіт! 👋 Тут роботи на об'єкті з вашими цінами. Що зробили — позначайте галочкою і впишіть скільки, ми перевіримо й нарахуємо. Там же ваші завдання і розрахунок:\n${url}`;
+  try{ if(navigator.share){ await navigator.share({text}); return } }catch(e){ if(e?.name==="AbortError") return } try{ await navigator.clipboard.writeText(text); toast("Скопійовано — вставте у Viber чи Telegram") }catch(_){ prompt("Скопіюйте:",text) } }
+function cwDone(s,p){ const ms=p?.crew?(p.members||[]).map(person).filter(Boolean):[p].filter(Boolean);
+  openSheet(`<h2>✅ Роботи віддано</h2><div class="m" style="margin-bottom:8px">«${esc(p?.name||"")}» бачить їх у своєму посиланні з цінами бригади і позначає, що зроблено. Вам приходить у «📨 Від працівників» → «Підтвердити» → нарахування.</div>
+    ${ms.length?`<div class="m" style="margin-bottom:6px">Надіслати посилання (якщо ще не надсилали):</div>${ms.map(m=>`<button class="btn ghost" data-cws="${m.id}" style="width:100%;margin-bottom:6px">📨 ${esc(m.name)}</button>`).join("")}`:""}
+    <div class="actions"><button class="btn" id="cwOk">Готово</button></div>`);
+  $("#modal").querySelectorAll("[data-cws]").forEach(b=>b.onclick=()=>cwShare(person(b.dataset.cws)));
+  $("#cwOk").onclick=()=>{ S.siteTab="works"; siteForm(site(s.id)||s) } }
+function cwMsgRows(m,st){ const a=cwList(st).find(x=>x.k===m.ak), it=i=>st?.approved?.items?.[i];
+  return (m.items||[]).map(x=>({...x,ref:it(x.i)&&normName(it(x.i).name)===normName(x.name)?it(x.i):null})).map(x=>({...x,p:a&&x.ref?cwP(x.ref,a):+x.price||0,a})) }
+function cwMsgHTML(m,st){ const L=cwMsgRows(m,st), edit=m.status==="new"&&S.canWrite, tot=L.reduce((s,x)=>s+(+x.qty||0)*x.p,0);
+  return `<div class="card" style="display:block;cursor:default;margin-bottom:8px"><div class="m" style="margin-bottom:4px">✅ Позначили зробленим${person(m.ak)?` · <b>${esc(person(m.ak).name)}</b>`:""}${edit?" — обсяг можна виправити":""}:</div>
+    ${L.map((x,j)=>`<div style="display:flex;gap:8px;align-items:center;padding:5px 0;${j?"border-top:1px solid var(--line)":""}"><span style="flex:1;min-width:0;font-size:13.5px">${esc(x.name)}<div class="m" style="font-size:11.5px">× ${money(x.p)}${x.ref?` · у кошторисі ${+x.ref.qty} ${esc(x.ref.unit||"")}`:" · ⚠️ рядка вже немає в кошторисі"}</div></span>${edit?`<input data-cwq="${j}" inputmode="decimal" value="${+x.qty}" style="width:72px;text-align:center">`:`<b>${+x.qty}</b>`}<span class="m">${esc(x.unit||"")}</span></div>`).join("")}
+    <div style="display:flex;margin-top:6px"><span style="flex:1">Разом до нарахування:</span><b id="cwSum">${money(Math.round(tot))}</b></div>
+    ${m.status==="rej"?`<div class="m" style="color:#f59e0b;margin-top:6px">↩️ Повернуто${m.why?": "+esc(m.why):""}</div>`:m.conf?`<div class="m" style="color:#22c55e;margin-top:6px">✅ Підтверджено й нараховано</div>`:""}</div>
+    ${edit?`<div class="actions" style="margin-top:0"><button class="btn ghost" id="cwRej">↩️ Повернути</button><button class="btn" id="cwOkB">✅ Підтвердити й нарахувати</button></div>`:""}` }
+function cwMsgBind(m,st){ const L=cwMsgRows(m,st), qs=()=>[...$("#modal").querySelectorAll("[data-cwq]")].map(e=>parseFloat(String(e.value).replace(",","."))||0);
+  $("#modal").querySelectorAll("[data-cwq]").forEach(e=>e.oninput=()=>{ const q=qs(); $("#cwSum").textContent=money(Math.round(L.reduce((s,x,j)=>s+q[j]*x.p,0))) });
+  $("#cwRej")?.addEventListener("click",async()=>{ const why=prompt("Що не так? Це побачить бригада","");
+    if(why===null) return; if(await write(db=>db.doc("inbox/"+m.id).update({status:"rej",why:why.slice(0,200),doneAt:Date.now()}))){ m.status="rej"; m.why=why; toast("↩️ Повернуто бригаді"); inboxSheet() } });
+  $("#cwOkB")?.addEventListener("click",async e=>{ if(!st){ toast("Об'єкт не знайдено"); return } const w=person(m.ak)?m.ak:inboxPerson(m)?.id; if(!w){ toast("Людини немає в «Людях» — додайте її"); return }
+    const q=qs(), on=L.map((x,j)=>({...x,qty:q[j]})).filter(x=>x.qty>0); if(!on.length){ toast("Немає обсягу"); return }
+    const items=on.map(x=>{ const c=+x.ref?.price||0; return {name:x.ref?.name||x.name,qty:x.qty,unit:x.ref?.unit||x.unit||"",rate:x.p,pay:r2(x.qty*x.p),price:c,sum:r2(x.qty*c),est:c,...(x.ref?{ai:x.i}:{})} }), sum=r2(items.reduce((s,x)=>s+x.pay,0));
+    const b=e.currentTarget; b.disabled=true; const now=Date.now(), date=todayISO();
+    const ok=await write(async db=>{ await db.collection("fin").add({date,site:st.id,worker:w,amount:sum,createdAt:now,updatedAt:now,by:S.uid||"",byName:S.meName||"",type:"accrual",owner:"",kind:"",
+        note:("Звіт бригади: "+items.map(x=>`${x.name} ${x.qty} ${x.unit}×${x.rate}=${x.pay}`).join("; ")).slice(0,900),report:{pct:cwPct(on[0].a),their:0,items},cw:m.id});
+      await db.doc("inbox/"+m.id).update({status:"done",conf:true,doneAt:now}) });
+    if(ok){ m.status="done"; m.conf=true; toast(`✅ Нараховано ${money(sum)} · ${person(w)?.name||""}`); inboxSheet() } else b.disabled=false });
+}
 // ✖ зняти погодження: смета перестає бути кошторисом, сума договору з неї обнуляється
 function unapproveUpd(st){ const ap=st.approved||{}, c=ctrBase(st), fromAp=c>0&&[ap.total,ap.docTotal].some(v=>Math.abs((+v||0)-c)<0.5); return {approved:null,approvedDone:[],...(fromAp?{contract:0}:{})} }
 async function unapproveOffer(oid){ const l=[...S.sites.values()].filter(x=>x.approved?.id===oid); if(!l.length) return;
@@ -6410,6 +6482,7 @@ function approvedHTML(s){ const ap=s.approved; if(!ap) return `<div class="empty
       <div style="display:flex;margin-top:6px"><span style="flex:1">Разом${mode==="crew"?" людям":""}:</span><b>${money(sum(items))}</b></div>
       ${done.size?`<div style="display:flex"><span style="flex:1;color:var(--muted)">Залишилось:</span><b>${money(sum(left))}</b></div>`:""}
       ${mode==="client"&&bSum>0?`<div style="display:flex"><span style="flex:1;color:var(--muted)">📑 Виставлено замовнику:</span><b>${money(bSum)}</b></div><div style="display:flex"><span style="flex:1;color:var(--muted)">Ще не виставлено:</span><b>${money(Math.max(0,aSum-bSum))}</b></div>`:""}</div>
+    ${cwHTML(s)}
     ${mode==="client"&&S.canWrite?`<button class="btn" id="apBill" style="width:100%;margin:6px 0">📑 Виставити замовнику — акт і видаткова</button>`:""}
     ${mode==="client"?billsHTML(s):""}
     <div class="m" style="color:var(--muted);font-size:12px;margin:4px 0 6px">Галочки ставляться самі, коли звіти робіт закривають обсяг; можна ставити й вручну. На гроші й зарплати не впливають.</div>
@@ -6419,6 +6492,7 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
     if(await write(db=>db.doc("sites/"+s.id).update(u))){ Object.assign(s,u); re(); toast("Погодження знято") } });
   $("#apMode")?.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ S.apMode=b.dataset.v; re() } });
   $("#apBill")?.addEventListener("click",()=>billSheet(s));
+  $("#cwAdd")?.addEventListener("click",()=>cwSheet(s)); box.querySelectorAll("[data-cw]").forEach(c=>c.onclick=()=>cwSheet(s,+c.dataset.cw));
   box.querySelectorAll("[data-bill]").forEach(c=>c.onclick=()=>billView(s,c.dataset.bill,(s.bills||[]).filter(x=>x.at===(s.bills||[]).find(y=>y.id===c.dataset.bill)?.at)));
   $("#apPct")?.addEventListener("change",e=>{ const v=parseFloat(String(e.target.value).replace(",",".")); if(isFinite(v)&&v>=0&&v<100) try{localStorage.setItem("wrPct",String(v))}catch(_){} re() });
   box.querySelectorAll("[data-apd]").forEach(c=>c.onchange=async()=>{ const d=new Set(s.approvedDone||[]), i=+c.dataset.apd; c.checked?d.add(i):d.delete(i); s.approvedDone=[...d]; re(); if(S.canWrite) write(db=>db.doc("sites/"+s.id).update({approvedDone:s.approvedDone})).catch(()=>{}) });
