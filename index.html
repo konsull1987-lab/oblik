@@ -2645,6 +2645,21 @@ function photoShoot(pre){ pre=pre||{}; const items=[], set="ps"+Date.now(); let 
 const thumbOf=(file,max=320)=>new Promise((ok,bad)=>{ const u=URL.createObjectURL(file), i=new Image(); i.onload=()=>{ const k=Math.min(1,max/Math.max(i.width,i.height)), c=document.createElement("canvas"); c.width=Math.round(i.width*k); c.height=Math.round(i.height*k); c.getContext("2d").drawImage(i,0,0,c.width,c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg",.6)) }; i.onerror=bad; i.src=u });
 async function photoAdd(siteId,file,meta){ const th=await thumbOf(file); const big=file.size>1.5e6?await (async()=>{ const d=await thumbOf(file,1600); return new File([await (await fetch(d)).blob()],file.name||"фото.jpg",{type:"image/jpeg"}) })():file;
   const r=await saveFile(big); let id=""; await write(async db=>{ const x=await db.collection(R("photos")).add({site:siteId,fileId:r.id,thumb:th,at:Date.now(),date:todayISO(),by:S.uid||"",byName:S.meName||"",from:meta?.from||"",note:meta?.note||"",msg:meta?.msg||"",...(meta?.here?{here:true}:{}),...(meta?.set?{set:meta.set}:{})}); id=x.id }); if(meta) meta.fileId=r.id; return id }
+// 📤 фото замовнику: повнорозмірні файли → «Поділитися» (Viber, Telegram…). Chrome дає до 10 файлів за раз
+const PH_MAX=10;
+function phNamed(b,p,k,s){ const t=/^image\//.test(b.type||"")?b.type:"image/jpeg", ext=(t.split("/")[1]||"jpg").replace("jpeg","jpg").replace(/\W.*$/,"")||"jpg";
+  const dd=new Date(p?.at||Date.now()).toLocaleDateString("uk-UA").replace(/\./g,"-"), nm=String(s?.name||"Фото").replace(/[\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim().slice(0,40)||"Фото";
+  return new File([b],`${nm} ${dd} ${k}.${ext}`,{type:t}) }
+async function phFile(p,k,s){ let b=null;
+  if(/^blob:/.test(p?.src||"")) b=await (await fetch(p.src)).blob();
+  if(!b&&p?.fileId){ const r=await fileBlob(p.fileId); b=r?.blob||null }
+  if(!b&&p?.src) b=await (await fetch(p.src)).blob();
+  if(!b) throw new Error("no"); return phNamed(b,p,k,s) }
+// true — надіслано, скасовано або збережено; false — браузер просить ще один дотик
+async function phSend(files){ if(!files.length) return true;
+  try{ if(navigator.canShare?.({files})){ await navigator.share({files}); return true } }
+  catch(e){ if(e?.name==="AbortError") return true; if(e?.name==="NotAllowedError") return false }
+  files.forEach(pdfDownload); toast(`⬇️ ${files.length} фото — у «Завантаженнях». У Viber/Telegram: 📎 → Галерея`); return true }
 async function sitePhotos(s){ const box=$("#phBox"); if(!box) return;
   let own=[], err=""; try{ const q=await S.db.collection(R("photos")).where("site","==",s.id).get(); own=q.docs.map(d=>({id:d.id,...d.data()})) }catch(e){ err=e?.code||e?.message||"помилка" }
   // також фото-документи об'єкта (📁 Документи) і фото чеків витрат
@@ -2653,11 +2668,30 @@ async function sitePhotos(s){ const box=$("#phBox"); if(!box) return;
   const saved=new Set(own.map(p=>p.msg).filter(Boolean)), inb=(S.inbox||[]).filter(m=>m.site===s.id&&m.photos?.length&&!m.savedTo&&!saved.has(m.id)).flatMap(m=>m.photos.map((d,i)=>({src:d,at:m.at,from:m.from,note:INBOX_KIND[m.kind]||"",msg:m.id,i})));
   const all=[...own.map(p=>({...p,src:p.thumb})),...inb,...docs,...rcs].sort((a,b)=>(b.at||0)-(a.at||0)), byDay=new Map(); for(const p of all){ const k=new Date(p.at).toLocaleDateString("uk-UA"); if(!byDay.has(k)) byDay.set(k,[]); byDay.get(k).push(p) }
   box.innerHTML=`${S.canWrite?`<div class="row" style="margin-bottom:8px"><label class="btn ghost" style="flex:1;text-align:center">📷 Камера<input type="file" id="phCam" accept="image/*" capture="environment" style="display:none"></label><label class="btn ghost" style="flex:1;text-align:center">🖼️ Галерея<input type="file" id="phGal" accept="image/*" multiple style="display:none"></label></div>`:""}
-    ${all.length?[...byDay.entries()].map(([d,l])=>`<div class="section-t">${d}<span class="count">${l.length}</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${l.map((p,k)=>`<div style="position:relative"><img src="${p.src||"data:image/gif;base64,R0lGODlhAQABAAAAACw="}" ${p.lazy?`data-lazy="${p.fileId}"`:""} data-phv="${all.indexOf(p)}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;background:var(--card)">${(lb=>lb?`<span style="position:absolute;left:4px;bottom:4px;font-size:10.5px;background:rgba(0,0,0,.6);color:#fff;padding:1px 5px;border-radius:6px">${esc(lb)}</span>`:"")(p.from||(p.lazy?p.note:"")||[p.here?"📍":"",p.by&&p.by!==S.uid&&p.byName?uaName(p.byName):""].filter(Boolean).join(" "))}</div>`).join("")}</div>`).join("")
-      :err?`<div class="banner">Не вдалося завантажити фото (${esc(err)}).${/permission/.test(err)?" У правилах Firestore немає дозволу на колекцію «photos» — надішліть мені скрін правил.":""}</div>`:`<div class="empty">Фото ще немає.<br><span class="m">Додайте тут або бригада надішле через «📨 посилання для бригад» — фото з'являться тут самі.</span></div>`}`;
+    ${all.length?`<button type="button" class="btn ghost" id="phSelGo" style="width:100%;margin-bottom:4px">📤 Надіслати фото замовнику</button><div id="phSelHint" class="m" style="display:none;color:var(--muted);font-size:12.5px;margin:2px 2px 0">Торкніться фото, які надіслати, або дату — щоб вибрати всі за день. Потім «📤 Надіслати» → Viber чи Telegram.</div>`:""}
+    ${all.length?[...byDay.entries()].map(([d,l])=>`<div class="section-t" data-phday="${l.map(p=>all.indexOf(p)).join(",")}">${d}<span class="count">${l.length}</span><span class="phSelOnly" style="display:none;margin-left:8px;color:var(--accent);text-transform:none;cursor:pointer">✓ вибрати всі</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${l.map((p,k)=>`<div style="position:relative"><span class="phCk" style="display:none;position:absolute;top:4px;right:4px;z-index:1;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:15px;line-height:24px;text-align:center;pointer-events:none">✓</span><img src="${p.src||"data:image/gif;base64,R0lGODlhAQABAAAAACw="}" ${p.lazy?`data-lazy="${p.fileId}"`:""} data-phv="${all.indexOf(p)}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;background:var(--card)">${(lb=>lb?`<span style="position:absolute;left:4px;bottom:4px;font-size:10.5px;background:rgba(0,0,0,.6);color:#fff;padding:1px 5px;border-radius:6px">${esc(lb)}</span>`:"")(p.from||(p.lazy?p.note:"")||[p.here?"📍":"",p.by&&p.by!==S.uid&&p.byName?uaName(p.byName):""].filter(Boolean).join(" "))}</div>`).join("")}</div>`).join("")
+      :err?`<div class="banner">Не вдалося завантажити фото (${esc(err)}).${/permission/.test(err)?" У правилах Firestore немає дозволу на колекцію «photos» — надішліть мені скрін правил.":""}</div>`:`<div class="empty">Фото ще немає.<br><span class="m">Додайте тут або бригада надішле через «📨 посилання для бригад» — фото з'являться тут самі.</span></div>`}
+    ${all.length?`<div id="phBar" style="display:none;position:sticky;bottom:0;z-index:3;gap:8px;padding:8px 0;background:var(--bg)"><button type="button" class="btn ghost" id="phSelX" style="flex:1">Скасувати</button><button type="button" class="btn" id="phSelSend" style="flex:2">📤 Надіслати</button></div>`:""}`;
   const add=async fl=>{ const n=fl.length; if(!n) return; toast(`⏳ Зберігаю ${n} фото…`); let ok=0; for(const f of fl){ try{ await photoAdd(s.id,f); ok++ }catch(e){ toast(String(e?.message)==="big"?"Фото більше 8 МБ":"Не збереглося") } } if(ok) toast(`📷 Збережено ${ok}`); sitePhotos(s) };
   $("#phCam")?.addEventListener("change",e=>{ add([...e.target.files]); e.target.value="" }); $("#phGal")?.addEventListener("change",e=>{ add([...e.target.files]); e.target.value="" });
-  box.querySelectorAll("[data-phv]").forEach(img=>img.onclick=()=>photoView(all,+img.dataset.phv,s));
+  // вибір кількох фото → «Поділитися»; файли готуємо заздалегідь, бо браузер дає поділитися лише відразу після дотику
+  let selOn=false, ready=null; const sel=new Set(), cache=new Map();
+  const prep=i=>{ if(!cache.has(i)){ const pr=phFile(all[i],i+1,s); pr.catch(()=>cache.delete(i)); cache.set(i,pr) } return cache.get(i) };
+  const mark=i=>{ const img=box.querySelector(`[data-phv="${i}"]`); if(!img) return; const on=sel.has(i); img.style.outline=on?"3px solid var(--accent)":""; img.style.outlineOffset=on?"-3px":""; img.style.opacity=selOn&&!on?".75":""; const c=img.parentNode.querySelector(".phCk"); if(c) c.style.display=on?"":"none" };
+  const upd=()=>{ const n=sel.size, b=$("#phSelSend"); if(!b) return; b.disabled=false; b.textContent=n>PH_MAX?`📤 Надіслати ${PH_MAX} з ${n}`:`📤 Надіслати${n?` (${n})`:""}`; all.forEach((_,i)=>mark(i)) };
+  const tog=(i,on)=>{ on=on??!sel.has(i); if(on){ sel.add(i); prep(i) } else sel.delete(i); ready=null };
+  const mode=on=>{ selOn=on; if(!on){ sel.clear(); ready=null }
+    const bar=$("#phBar"); if(bar) bar.style.display=on?"flex":"none"; const g=$("#phSelGo"); if(g) g.style.display=on?"none":""; const h=$("#phSelHint"); if(h) h.style.display=on?"":"none";
+    box.querySelectorAll(".phSelOnly").forEach(x=>x.style.display=on?"":"none"); upd() };
+  box.querySelectorAll("[data-phv]").forEach(img=>img.onclick=()=>{ if(selOn){ tog(+img.dataset.phv); upd() } else photoView(all,+img.dataset.phv,s) });
+  box.querySelectorAll("[data-phday]").forEach(h=>h.onclick=()=>{ if(!selOn) return; const l=h.dataset.phday.split(",").map(Number), on=!l.every(i=>sel.has(i)); l.forEach(i=>tog(i,on)); upd() });
+  $("#phSelGo")?.addEventListener("click",()=>mode(true)); $("#phSelX")?.addEventListener("click",()=>mode(false));
+  $("#phSelSend")?.addEventListener("click",async e=>{ const b=e.currentTarget, l=[...sel].sort((x,y)=>x-y).slice(0,PH_MAX); if(!l.length){ toast("Торкніться фото, які надіслати"); return }
+    const key=l.join(); if(ready?.key!==key){ b.disabled=true; b.textContent="⏳ Готую фото…"; const t0=Date.now();
+      try{ ready={key,fs:await Promise.all(l.map(prep))} }catch(_){ ready=null; toast("Не вдалося підготувати фото — спробуйте ще раз"); upd(); return }
+      if(Date.now()-t0>2500){ b.disabled=false; b.textContent="📤 Готово — надіслати"; return } }
+    const ok=await phSend(ready.fs); if(!ok){ b.disabled=false; b.textContent="📤 Натисніть ще раз"; return }
+    l.forEach(i=>sel.delete(i)); ready=null; if(sel.size){ upd(); toast(`Ще ${sel.size} фото — натисніть «Надіслати»`) } else mode(false) });
   (async()=>{ for(const img of [...box.querySelectorAll("[data-lazy]")].slice(0,40)){ try{ const r=await fileBlob(img.dataset.lazy); if(r&&/^image\//.test(r.blob.type||r.meta?.type||"image/")){ const u=URL.createObjectURL(r.blob); img.src=u; const p=all[+img.dataset.phv]; if(p) p.src=u } }catch(_){} } })() }
 // 🔍 перегляд фото поверх відкритого вікна (нічого не закриває): дотик — збільшити/зменшити, ✕ — закрити
 // 📌 фото закріплене зверху, а список робіт гортається знизу — звіряти без стрибків угору
@@ -2697,12 +2731,13 @@ function imgOverlay(list,i=0){ if(!list?.length) return; let k=i, big=false; con
   draw(); o.dataset.bk=1; document.body.appendChild(o) }
 async function photoView(all,i,s){ const p=all[i]; if(!p) return; let src=p.src;
   const ov=document.createElement("div"); ov.style.cssText="position:fixed;inset:0;z-index:1100;background:#000;display:flex;flex-direction:column";
-  const draw=()=>{ ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:10px;color:#fff"><span style="flex:1;font-size:13px">${new Date(p.at).toLocaleString("uk-UA")}${p.from?" · "+esc(p.from):p.byName?" · "+esc(uaName(p.byName)):""}${p.note?" · "+esc(p.note):""}</span>${S.canWrite&&p.id?`<button class="btn ghost sm" data-pd>🗑</button>`:""}<button class="btn ghost sm" data-px>✕</button></div>
+  const draw=()=>{ ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:10px;color:#fff"><span style="flex:1;font-size:13px">${new Date(p.at).toLocaleString("uk-UA")}${p.from?" · "+esc(p.from):p.byName?" · "+esc(uaName(p.byName)):""}${p.note?" · "+esc(p.note):""}</span><button class="btn ghost sm" data-ps>📤</button>${S.canWrite&&p.id?`<button class="btn ghost sm" data-pd>🗑</button>`:""}<button class="btn ghost sm" data-px>✕</button></div>
     <div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:auto"><img src="${src}" style="max-width:100%;max-height:100%"></div>
     <div style="display:flex;justify-content:space-between;padding:10px"><button class="btn ghost" data-pp ${i?"":"disabled"}>‹</button><span style="color:#aaa;align-self:center">${i+1} / ${all.length}</span><button class="btn ghost" data-pn ${i<all.length-1?"":"disabled"}>›</button></div>` };
   draw(); ov.dataset.bk=1; document.body.appendChild(ov);
-  if(p.fileId){ try{ const r=await fileBlob(p.fileId); if(r){ src=URL.createObjectURL(r.blob); draw() } }catch(_){} }
-  ov.onclick=async e=>{ if(e.target.closest("[data-px]")){ ov.remove(); return } if(e.target.closest("[data-pp]")){ ov.remove(); photoView(all,i-1,s); return } if(e.target.closest("[data-pn]")){ ov.remove(); photoView(all,i+1,s); return }
+  let full=null; if(p.fileId&&!/^blob:/.test(src||"")){ try{ const r=await fileBlob(p.fileId); if(r){ full=r.blob; src=URL.createObjectURL(r.blob); draw() } }catch(_){} }
+  ov.onclick=async e=>{ if(e.target.closest("[data-px]")){ ov.remove(); return }
+    if(e.target.closest("[data-ps]")){ try{ const f=full?phNamed(full,p,i+1,s):await phFile({...p,src},i+1,s); if(!(await phSend([f]))) toast("Натисніть 📤 ще раз") }catch(_){ toast("Фото ще завантажується — спробуйте за секунду") } return } if(e.target.closest("[data-pp]")){ ov.remove(); photoView(all,i-1,s); return } if(e.target.closest("[data-pn]")){ ov.remove(); photoView(all,i+1,s); return }
     if(e.target.closest("[data-pd]")&&confirm("Видалити фото?")){ if(await write(db=>db.doc(R("photos")+"/"+p.id).delete())){ deleteFile(p.fileId).catch(()=>{}); ov.remove(); sitePhotos(s) } } } }
 // фото з повідомлення бригади → у фото об'єкта (щоб лишились, навіть якщо повідомлення видалять)
 async function inboxPhotosToSite(m,sid){ if(m.savedTo) return m.photos?.length||0; let n=0; for(const d of m.photos||[]){ try{ const f=new File([await (await fetch(d)).blob()],"фото.jpg",{type:"image/jpeg"}); await photoAdd(sid,f,{from:m.from||"",note:INBOX_KIND[m.kind]||"",msg:m.id}); n++ }catch(_){} } if(n){ m.savedTo=sid; await write(db=>db.doc("inbox/"+m.id).update({savedTo:sid})) } return n }
@@ -5962,7 +5997,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v290"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v291"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
