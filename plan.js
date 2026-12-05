@@ -11,7 +11,7 @@ const fm=cm=>cm==null||!isFinite(cm)?"—":(cm/100).toFixed(2).replace(".",",");
 const f2=v=>(Math.round(v*100)/100).toFixed(2).replace(".",",");
 const fin=cm=>cm==null?"":String(Math.round(cm));
 // «320» — см; «3,2» або «3» (ціле до 20 у стінах і висоті) — метри
-function parseLen(s,big){ s=String(s??"").trim().replace(",","."); if(!s) return null; const n=parseFloat(s); if(!isFinite(n)||n<=0) return null; const v=Math.round(/\./.test(s)||(big&&n<20)?n*100:n); return v>0?v:null }
+function parseLen(s,big,zero){ s=String(s??"").trim().replace(",","."); if(!s) return null; const n=parseFloat(s); if(zero&&n===0) return 0; if(!isFinite(n)||n<=0) return null; const v=Math.round(/\./.test(s)||(big&&n<20)?n*100:n); return v>0?v:null }
 const eqTxt=v=>v>0?"= "+fm(v)+" м":"";
 
 /* ---------- геометрія (см, вісь y донизу, стіни за годинниковою стрілкою) ---------- */
@@ -89,16 +89,81 @@ const PT={
   boiler:{g:"f",n:"Бойлер",s:"Бл",fx:[["cold",120],["hot",120],["sockp",170]],o:"Бойлер електричний",inc:["cold","hot"]},
   towel:{g:"f",n:"Рушникосушка",s:"Рш",fx:[["hot",60],["hot",120]]},
   rad:{g:"f",n:"Радіатор",s:"Рд",fx:[],o:"Радіатор опалення"}};
+Object.entries({wc:{sz:[38,65],fix:1},sink:{sz:[60,45]},bath:{sz:[170,70]},shower:{sz:[90,90]},ksink:{sz:[80,50]},wash:{sz:[60,60]},dish:{sz:[60,60]},boiler:{sz:[45,45]},towel:{sz:[50,10]},rad:{sz:[100,10]}}).forEach(([k,v])=>Object.assign(PT[k],v));
+const fxW=p=>{ const d=PT[p.t]; return d?.sz?(!d.fix&&p.W>0?p.W:d.sz[0]):0 }, fxD=p=>{ const d=PT[p.t]; return d?.sz?(!d.fix&&p.D>0?p.D:d.sz[1]):0 };
 const PT_GR=[["⚡ Електрика",["sock","sockp","sw","sconce","box","fan","panel"]],["🚿 Сантехніка",["wc","sink","bath","shower","ksink","wash","dish","boiler","towel","rad"]],["💧 Окремі точки",["cold","hot","sew","riser"]]];
 const ptLay=t=>PT[t]?.g==="e"?"e":"w";
 const ptHasE=d=>d.g==="e"||(d.fx||[]).some(f=>PT[f[0]].g==="e"), ptHasW=d=>d.g==="w"||d.g==="s"||(d.fx||[]).some(f=>PT[f[0]].g!=="e");
 // точка на плані: на стіні — off від лівого кута, трохи всередину кімнати; на стелі — над назвою кімнати
-function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=segs[p.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], o=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), d=ww/2+rad*1.15;
+function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=segs[p.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], W=fxW(p), o=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,W)+W/2),L), d=W?ww/2+fxD(p)/2:ww/2+rad*1.15;
     return [a[0]+u[0]*o+n[0]*d,a[1]+u[1]*o+n[1]*d] }
   return [c[0]+((k||0)-((cl||1)-1)/2)*rad*2.5,c[1]-rad*4.2] }
+// примітиви для значків і приладів
+const sR=(x,y,w,h,rx,c)=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" rx="${rx||0}" class="${c||"pl-fo"}"/>`;
+const sC=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${Math.max(0,r)}" class="${c||"pl-fo"}"/>`;
+const sE=(x,y,rx,ry,c)=>`<ellipse cx="${x}" cy="${y}" rx="${Math.max(0,rx)}" ry="${Math.max(0,ry)}" class="${c||"pl-fo"}"/>`;
+const sL=(x1,y1,x2,y2,c)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${c||"pl-fl2"}"/>`;
+// змішувач: зверху — корпус на стіні і злив; спереду — корпус, ручка, злив
+const mixT=(x,y,s)=>sR(x-s,y-s*.35,s*2,s*.7,s*.2,"pl-mix")+sL(x,y,x,y+s*1.5,"pl-mixl");
+const mixF=(cx,cy)=>sR(cx-8,cy-3,16,6,2.5,"pl-mix")+`<path d="M${cx+5} ${cy+3}v5h6" class="pl-mixl"/>`+sL(cx-2,cy-3,cx+3,cy-10,"pl-mixl");
+// прилади зверху: локальні координати — x уздовж стіни (0…W), y від стіни в кімнату (0…D)
+const FXTOP={
+  bath:(W,D)=>sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(W-24,D/2,3.5,"pl-fd")+mixT(W-24,3,7),
+  shower:(W,D)=>sR(0,0,W,D,3)+sL(4,4,W-4,D-4)+sL(W-4,4,4,D-4)+sC(W/2,D/2,4,"pl-fd")+mixT(W/2,3,6),
+  sink:(W,D)=>sR(0,0,W,D,4)+sE(W/2,D*.56,W*.36,D*.32,"pl-fi")+sC(W/2,D*.56,2.5,"pl-fd")+mixT(W/2,4,5),
+  ksink:(W,D)=>sR(0,0,W,D,3)+sR(W*.08,D*.18,W*.52,D*.66,5,"pl-fi")+sC(W*.34,D*.51,2.5,"pl-fd")+[.68,.75,.82,.89].map(k=>sL(W*k,D*.22,W*k,D*.8)).join("")+mixT(W*.34,4,5),
+  wc:(W,D)=>sR(0,0,W,17,3)+sE(W/2,17+(D-17)/2,W*.47,(D-17)/2)+sE(W/2,19+(D-17)/2,W*.3,(D-17)/2-8,"pl-fi"),
+  wash:(W,D)=>sR(0,0,W,D,4)+sC(W/2,D*.55,Math.min(W,D)*.33)+sC(W/2,D*.55,Math.min(W,D)*.22,"pl-fi"),
+  dish:(W,D)=>sR(0,0,W,D,3)+[.32,.52,.72].map(k=>sL(W*.12,D*k,W*.88,D*k)).join(""),
+  boiler:(W,D)=>sC(W/2,D/2,Math.min(W,D)/2)+sC(W/2,D/2,Math.min(W,D)/2-5,"pl-fi"),
+  towel:(W,D)=>sR(0,0,W,D,2)+sC(4,D/2,2.5,"pl-fd")+sC(W-4,D/2,2.5,"pl-fd"),
+  rad:(W,D)=>{ const nf=Math.max(2,Math.round(W/8)); return sR(0,0,W,D,2)+Array.from({length:nf-1},(_,k)=>sL((k+1)*W/nf,1.5,(k+1)*W/nf,D-1.5)).join("") }};
+// прилади спереду (розгортка): x — лівий край, W — ширина, Y(h) — висота від підлоги
+const FXF={
+  bath:(x,W,Y)=>sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+W-24,Y(75)),
+  shower:(x,W,Y)=>sR(x,Y(12),W,12,2)+sL(x+W/2,Y(110),x+W/2,Y(196),"pl-mixl")+sL(x+W/2,Y(196),x+W/2+12,Y(196),"pl-mixl")+sE(x+W/2+14,Y(194),9,3.5,"pl-mix")+mixF(x+W/2,Y(110)),
+  sink:(x,W,Y)=>`<path d="M${x} ${Y(85)}H${x+W}V${Y(81)}Q${x+W*.92} ${Y(64)} ${x+W/2} ${Y(64)}Q${x+W*.08} ${Y(64)} ${x} ${Y(81)}Z" class="pl-fo"/>`+sL(x+W/2,Y(64),x+W/2,Y(44))+mixF(x+W/2,Y(92)),
+  ksink:(x,W,Y)=>sR(x,Y(85),W,85,2)+sR(x-3,Y(89),W+6,4,1,"pl-fi")+sL(x+W/2,Y(84),x+W/2,Y(8))+mixF(x+W*.34,Y(96)),
+  wc:(x,W,Y)=>sR(x+W*.25,Y(116),W*.5,14,2,"pl-fi")+`<path d="M${x+W*.04} ${Y(42)}H${x+W*.96}Q${x+W*.92} ${Y(18)} ${x+W*.64} ${Y(15)}V${Y(0)}H${x+W*.36}V${Y(15)}Q${x+W*.08} ${Y(18)} ${x+W*.04} ${Y(42)}Z" class="pl-fo"/>`,
+  wash:(x,W,Y)=>sR(x,Y(85),W,85,4)+sL(x+3,Y(74),x+W-3,Y(74))+sC(x+W/2,Y(40),W*.3)+sC(x+W/2,Y(40),W*.2,"pl-fi"),
+  dish:(x,W,Y)=>sR(x,Y(82),W,82,3)+sL(x+3,Y(70),x+W-3,Y(70))+sR(x+W*.35,Y(77),W*.3,3,1,"pl-fi"),
+  boiler:(x,W,Y)=>sR(x,Y(215),W,95,Math.min(W/2.2,20))+sL(x+W*.35,Y(120),x+W*.35,Y(108),"pl-mixl")+sL(x+W*.65,Y(120),x+W*.65,Y(108),"pl-mixl"),
+  towel:(x,W,Y)=>sR(x,Y(125),W,65,3)+[.2,.4,.6,.8].map(k=>sL(x+2,Y(60+65*k),x+W-2,Y(60+65*k))).join(""),
+  rad:(x,W,Y)=>{ const nf=Math.max(2,Math.round(W/8)); return sR(x,Y(75),W,60,3)+Array.from({length:nf-1},(_,k)=>sL(x+(k+1)*W/nf,Y(72),x+(k+1)*W/nf,Y(18))).join("") }};
+function fxTop(p,seg,ww,on){ const W=fxW(p), D=fxD(p), [a,b]=seg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], s=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
+  return `<g class="pl-fx${on?" pl-on":""}" transform="matrix(${u[0]} ${u[1]} ${n[0]} ${n[1]} ${a[0]+u[0]*s+n[0]*ww/2} ${a[1]+u[1]*s+n[1]*ww/2})">${(FXTOP[p.t]||((W,D)=>sR(0,0,W,D,3)))(W,D)}</g>` }
+// значки зверху (план): центр (0,0), розмір r
+function icoTop(t,r){ const L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx");
+  switch(t){
+    case "sock": return sC(0,0,r,"pl-ic")+sC(-r*.38,0,r*.16,"pl-icd")+sC(r*.38,0,r*.16,"pl-icd");
+    case "sockp": return sC(0,0,r,"pl-ic")+sC(-r*.38,0,r*.16,"pl-icd")+sC(r*.38,0,r*.16,"pl-icd")+L(0,-r,0,-r*.6)+L(0,r*.6,0,r);
+    case "sw": return sC(0,0,r*.62,"pl-ic")+L(r*.44,-r*.44,r*1.05,-r*1.05)+L(r*1.05,-r*1.05,r*1.4,-r*.7);
+    case "sconce": return sC(0,0,r*.72,"pl-ic")+L(-r*.5,-r*.5,r*.5,r*.5)+L(-r*.5,r*.5,r*.5,-r*.5)+L(-r,r*.95,r,r*.95);
+    case "lamp": return sC(0,0,r,"pl-ic")+L(-r*.7,-r*.7,r*.7,r*.7)+L(-r*.7,r*.7,r*.7,-r*.7);
+    case "spot": return sC(0,0,r*.75,"pl-ic")+sC(0,0,r*.3,"pl-icd");
+    case "box": return sR(-r*.75,-r*.75,r*1.5,r*1.5,0,"pl-ic")+L(-r*.75,-r*.75,r*.75,r*.75)+L(-r*.75,r*.75,r*.75,-r*.75);
+    case "fan": return sC(0,0,r,"pl-ic")+[0,120,240].map(a=>{ const q=a*Math.PI/180; return L(0,0,Math.cos(q)*r*.8,Math.sin(q)*r*.8) }).join("")+sC(0,0,r*.18,"pl-icd");
+    case "panel": return sR(-r*1.1,-r*.7,r*2.2,r*1.4,0,"pl-ic")+`<path d="M${-r*1.1} ${r*.7}L${r*1.1} ${-r*.7}V${r*.7}Z" class="pl-icf"/>`;
+    case "riser": return sC(0,0,r*.8,"pl-pipe")+sC(0,0,r*.42,"pl-pipe");
+  } return "" }
+// значки спереду (розгортка): центр (0,0), розмір рамки a; n — скільки рамок у блоці
+function icoFront(t,a,n){ const h=a/2, L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx"), k=Math.max(1,n||1), step=a*1.02, xs=Array.from({length:k},(_,i)=>(i-(k-1)/2)*step);
+  const pl=x=>sR(x-h,-h,a,a,a*.16,"pl-ic");
+  switch(t){
+    case "sock": case "sockp": return xs.map(x=>pl(x)+sC(x,0,a*.32,"pl-ic2")+sC(x-a*.12,0,a*.055,"pl-icd")+sC(x+a*.12,0,a*.055,"pl-icd")+(t==="sockp"?L(x,-a*.32,x,-a*.21)+L(x,a*.21,x,a*.32):"")).join("");
+    case "sw": return xs.map(x=>pl(x)+sR(x-a*.27,-a*.3,a*.54,a*.6,a*.06,"pl-ic2")+L(x-a*.27,0,x+a*.27,0)).join("");
+    case "sconce": return xs.map(x=>pl(x)+`<path d="M${x-a*.62} ${-a*.2}L${x-a*.32} ${-a*.95}H${x+a*.32}L${x+a*.62} ${-a*.2}Z" class="pl-icf2"/>`).join("");
+    case "box": return sC(0,0,a*.48,"pl-ic")+sC(0,0,a*.32,"pl-ic2");
+    case "fan": return sR(-a*.6,-a*.6,a*1.2,a*1.2,a*.12,"pl-ic")+sC(0,0,a*.42,"pl-ic2")+[0,120,240].map(g=>{ const q=g*Math.PI/180; return L(0,0,Math.cos(q)*a*.38,Math.sin(q)*a*.38) }).join("");
+    case "panel": return sR(-a*.85,-a*1.1,a*1.7,a*2.2,a*.08,"pl-ic")+[-.45,.2].map(y=>sR(-a*.65,a*y,a*1.3,a*.38,0,"pl-ic2")+[-.45,-.15,.15,.45].map(x=>L(a*x,a*(y+.04),a*x,a*(y+.34))).join("")).join("");
+  } return "" }
 function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).filter(p=>p.wall<0).length; let s="",k=0;
-  (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(!lay[ptLay(p.t)]) return; const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl);
-    s+=`<g class="pl-pt pl-pt-${d.g}${openPt===p.id?" pl-pton":""}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text>${p.n>1?`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" style="fill:var(--text)">×${p.n}</text>`:""}</g>` });
+  (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(!lay[ptLay(p.t)]) return; const on=openPt===p.id;
+    if(d.sz&&p.wall>=0&&segs[p.wall]){ s+=fxTop(p,segs[p.wall],ww,on); return }
+    const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl), ic=icoTop(p.t,rad);
+    s+=ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${y})">${ic}</g>`
+      :`<g class="pl-pt pl-pt-${d.g}${on?" pl-pton":""}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text></g>`;
+    if(p.n>1) s+=`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" class="pl-tx">×${p.n}</text>` });
   return s }
 // довжини: кабель від щитка, труби від стояка — по горизонталі кутом (як іде траса), плюс спуск/підйом по стіні, плюс 10% і запас
 function ptCalc(fl){ const pl=new Map(), res=new Map(); let panel=null, riser=null;
@@ -173,17 +238,20 @@ function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; co
   let g=`<svg class="pl-elev" viewBox="${-pad} ${-pad*1.3} ${L+2*pad} ${H+pad*2.7}" role="img" aria-label="Розгортка стіни ${i+1}"><rect x="0" y="0" width="${L}" height="${H}" class="pl-ew"/>`;
   (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
     g+=`<rect x="${x}" y="${Y(b+o.h)}" width="${o.w}" height="${o.h}" class="pl-eo pl-eo-${o.type}${openEd===o.id?" on":""}"/>` });
-  (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; const x=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), rad=fs*.4, on=openPt===p.id;
-    const subs=d.fx?(d.fx.length?d.fx:[[p.t,40]]):[[p.t,p.h??d.h??0]];
-    subs.forEach(([st,h],k)=>{ const dd=PT[st]||d, xx=x+(k-(subs.length-1)/2)*rad*2.3;
-      g+=`<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rad}"/><text x="${xx}" y="${Y(h)+rad*.38}" font-size="${rad*(dd.s.length>1?.85:1.1)}" text-anchor="middle">${dd.s}</text></g>` });
-    if(d.fx) g+=`<text x="${x}" y="${Y(Math.max(...subs.map(q=>q[1])))-rad*1.7}" font-size="${fs*.5}" text-anchor="middle" class="pl-tm">${esc(d.n)}</text>`;
-    else if(p.n>1) g+=`<text x="${x+rad*1.2}" y="${Y(p.h??d.h??0)-rad*.9}" font-size="${fs*.5}" class="pl-tx">×${p.n}</text>` });
+  (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; const on=openPt===p.id, rad=fs*.4, dot=(st,xx,h,rr)=>{ const dd=PT[st]; return `<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rr}"/><text x="${xx}" y="${Y(h)+rr*.38}" font-size="${rr*1.1}" text-anchor="middle">${dd.s}</text></g>` };
+    if(d.sz){ const W=fxW(p), x=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
+      g+=`<g class="pl-fx${on?" pl-on":""}">${(FXF[p.t]||((x,W,Y)=>sR(x,Y(60),W,60,3)))(x,W,Y)}</g>`;
+      (d.fx||[]).forEach(([st,h],k,all)=>{ g+=dot(st,x+W*(k+1)/(all.length+1),h,rad*.6) }); return }
+    const x=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), h=p.h??d.h??0;
+    if(p.t==="riser"){ g+=sR(x-6,0,12,H,2,"pl-pipe"); return }
+    const ic=icoFront(p.t,fs*.75,p.n);
+    g+=ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${Y(h)})">${ic}</g>`:dot(p.t,x,h,rad) });
   // розмір по горизонталі — від того кута, від якого міряли (c — від лівого кута до точки відліку, v — що показати)
   const dim=(x,h,fr,v)=>{ const c0=fr?L:0; return `<line x1="${c0}" y1="${H+fs*.55}" x2="${x}" y2="${H+fs*.55}" class="pl-dim"/><line x1="${x}" y1="${H}" x2="${x}" y2="${H+fs*.8}" class="pl-dim"/><text x="${fr?Math.min((L+x)/2,L-fs*.9):Math.max(x/2,fs*.9)}" y="${H+fs*1.35}" font-size="${fs*.6}" text-anchor="middle" class="pl-tw">${fin(v)}</text>` }
   const dimH=(x,h)=>h!=null&&h>0?`<line x1="${x}" y1="${H}" x2="${x}" y2="${Y(h)}" class="pl-dim"/><text x="${x+fs*.35}" y="${Y(h/2)+fs*.2}" font-size="${fs*.6}" class="pl-tw">${fin(h)}</text>`:"";
   const ap=(r.pts||[]).find(p=>p.id===openPt&&p.wall===i), ao=(r.ops||[]).find(o=>o.id===openEd&&o.wall===i);
-  if(ap){ const x=Math.min(Math.max(0,ap.off==null?L/2:offL(ap,L,0)),L); g+=dim(x,0,ap.fr,ap.fr?L-x:x)+dimH(x,PT[ap.t]?.fx?null:(ap.h??PT[ap.t]?.h)) }
+  if(ap&&PT[ap.t]?.sz){ const W=fxW(ap), x=Math.min(Math.max(0,ap.off==null?(L-W)/2:offL(ap,L,W)),Math.max(0,L-W)), e=ap.fr?x+W:x; g+=dim(e,0,ap.fr,ap.fr?L-e:e) }
+  else if(ap){ const x=Math.min(Math.max(0,ap.off==null?L/2:offL(ap,L,0)),L); g+=dim(x,0,ap.fr,ap.fr?L-x:x)+dimH(x,PT[ap.t]?.fx?null:(ap.h??PT[ap.t]?.h)) }
   else if(ao&&ao.w>0){ const x=Math.min(Math.max(0,offL(ao,L,ao.w)),Math.max(0,L-ao.w)), e=ao.fr?x+ao.w:x; g+=dim(e,0,ao.fr,ao.fr?L-e:e)+dimH(e,ao.type==="win"?(ao.sill??85):null) }
   g+=`<text x="0" y="${-fs*.45}" font-size="${fs*.6}" class="pl-tm">${short?"← лів.":"← лівий кут"}</text><text x="${L}" y="${-fs*.45}" font-size="${fs*.6}" text-anchor="end" class="pl-tm">${short?"прав. →":"правий кут →"}</text>`;
   return g+"</svg>" }
@@ -283,15 +351,17 @@ function ceilHTML(r){ const cp=(r.pts||[]).filter(p=>p.wall<0);
   ${cp.length?`<div class="pl-row" style="margin-bottom:8px">${cp.map(ptChip).join("")}</div>`:""}${cp.map(p=>openPt===p.id?ptEditor(p,0):"").join("")}
   <div class="pl-row"><button class="pl-b" data-a="addCeil" data-v="lamp">＋ Люстра</button><button class="pl-b" data-a="addCeil" data-v="spot">＋ Точкові</button></div></div>` }
 const ptDot=t=>`<i class="pl-dot pl-pt-${PT[t].g}">${PT[t].s}</i>`;
-function ptChip(p){ const d=PT[p.t]; if(!d) return ""; return `<button class="pl-b pl-opc" data-a="editPt" data-id="${esc(p.id)}">${ptDot(p.t)}${d.n}${p.n>1?" ×"+p.n:""}${d.fx||d.ceil?"":` <span class="pl-num">${p.h!=null?fin(p.h)+" см":""}</span>`}</button>` }
+function ptChip(p){ const d=PT[p.t]; if(!d) return ""; return `<button class="pl-b pl-opc" data-a="editPt" data-id="${esc(p.id)}">${ptDot(p.t)}${d.n}${p.n>1?" ×"+p.n:""}${d.sz?` <span class="pl-num">${fin(fxW(p))}×${fin(fxD(p))}</span>`:d.fx||d.ceil?"":` <span class="pl-num">${p.h!=null?fin(p.h)+" см":""}</span>`}</button>` }
 function pfld(label,f,val,cnt){ return `<div><label class="pl-lb" for="pl-p-${f}">${label}</label><div class="pl-inp"><input id="pl-p-${f}" inputmode="${cnt?"numeric":"decimal"}" autocomplete="off" data-pf="${f}" value="${cnt?(val||1):fin(val)}" placeholder="${cnt?"шт":"см"}">${cnt?"":`<span class="pl-eq" id="pl-eqp-${f}">${eqTxt(val)}</span>`}</div></div>` }
+const ptErr=(p,len)=>p.wall>=0&&len&&p.off!=null&&p.off+fxW(p)>len+0.5?`<div class="pl-msg pl-wr">${fxW(p)?"Не вміщується":"Далі, ніж довжина стіни"}: стіна ${fm(len)} м</div>`:"";
 function ptEditor(p,len){ const d=PT[p.t];
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px">${ptDot(p.t)}<b>${d.n}</b></div>
   ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи: "+d.fx.map(([t,h])=>PT[t].n.toLowerCase()+" "+h+" см").join(", "):"Без окремих виводів"}${d.o?". У КП: «"+esc(d.o)+"»":""}</p>`:""}
   ${p.t==="panel"?`<p class="pl-hint" style="margin:0 0 8px">Від щитка рахується довжина кабелю до кожної точки цього поверху.</p>`:p.t==="riser"?`<p class="pl-hint" style="margin:0 0 8px">Від стояка рахується довжина труб до кожної точки води й каналізації цього поверху.</p>`:""}
   ${p.wall>=0?frSw(p,"ptFr"):""}
-  <div class="pl-g2">${p.wall>=0?pfld(p.fr?"Від правого кута":"Від лівого кута","off",p.off):""}${p.wall>=0&&!d.fx&&p.t!=="riser"?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
-  <div id="plPtErr">${p.wall>=0&&len&&p.off>len?`<div class="pl-msg pl-wr">Далі, ніж довжина стіни ${fm(len)} м</div>`:""}</div>
+  ${d.sz?(d.fix?`<p class="pl-hint" style="margin:0 0 8px">Стандартний розмір ${d.sz[0]} × ${d.sz[1]} см.</p>`:`<div class="pl-g2" style="margin-bottom:10px">${pfld("Вздовж стіни","W",fxW(p))}${pfld("Від стіни (глибина)","D",fxD(p))}</div>`):""}
+  <div class="pl-g2">${p.wall>=0?pfld((p.fr?"Від правого кута":"Від лівого кута")+(d.sz?" до краю":""),"off",p.off):""}${p.wall>=0&&!d.fx&&p.t!=="riser"?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
+  <div id="plPtErr">${ptErr(p,len)}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closePt">Готово</button><button class="pl-b pl-dang" data-a="delPt">Видалити</button></div></div>` }
 const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec" style="margin:4px 0 6px">${g}</div><div class="pl-row" style="margin-bottom:6px">${l.map(t=>`<button class="pl-chip" data-a="newPt" data-v="${t}">${ptDot(t)} ${PT[t].n}</button>`).join("")}</div>`).join("")}<div class="pl-row" style="margin-top:6px"><button class="pl-b pl-gh" data-a="pickPt" data-i="${i}">Скасувати</button></div></div>`;
 function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
@@ -395,7 +465,7 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; actW=i; openPt=null; openEd=null; updLive(); break }
   case "newPt":{ const tt=b.dataset.v, d=PT[tt], wall=pickW; if(!d||wall==null) return; const s=roomStat(r), len=s?s.g.lens[wall]:0, last=(r.pts||[]).filter(p=>p.wall===wall).pop();
     if(d.one) P.floors.forEach(f=>f.rooms.forEach(x=>{ if((x.pts||[]).some(p=>p.t===tt)){ x.pts=x.pts.filter(p=>p.t!==tt); toast(d.n+" перенесено сюди") } }));
-    const pt={id:uid(),t:tt,wall,fr:lastFr,off:Math.round(last&&!!last.fr===!!lastFr&&last.off!=null?Math.min(len,last.off+(d.fx?80:30)):len/2),h:d.fx?null:(d.h??null),n:d.dn||1};
+    const W=d.sz?d.sz[0]:0, pt={id:uid(),t:tt,wall,fr:lastFr,off:Math.max(0,Math.round(last&&!!last.fr===!!lastFr&&last.off!=null?Math.min(len-W,last.off+fxW(last)+(W?10:30)):(len-W)/2)),h:d.fx?null:(d.h??null),n:d.dn||1,...(d.sz?{ed:1}:{})};
     (r.pts=r.pts||[]).push(pt); pickW=null; openPt=pt.id; actW=wall; touch(); updLive(); setTimeout(()=>$p("#pl-p-off")?.focus(),60); break }
   case "addCeil":{ const d=PT[b.dataset.v]; const pt={id:uid(),t:b.dataset.v,wall:-1,n:d.dn||1}; (r.pts=r.pts||[]).push(pt); openPt=pt.id; pickW=null; touch(); updLive(); setTimeout(()=>$p("#pl-p-n")?.focus(),60); break }
   case "editPt":{ openPt=openPt===b.dataset.id?null:b.dataset.id; pickW=null; openEd=null; const p=(r.pts||[]).find(x=>x.id===openPt); if(p&&p.wall>=0) actW=p.wall; updLive(); break }
@@ -417,13 +487,14 @@ function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
   if(t.dataset.f){ const f=t.dataset.f; if(f==="name"||f==="note"){ r[f]=t.value; touch(); return } r[f]=parseLen(t.value,true); const q=$p("#pl-eq-"+f); if(q) q.textContent=eqTxt(r[f]); touch(); updLive(f==="diag"); return }
   if(t.dataset.wl!=null){ const w=r.walls[+t.dataset.wl]; w.len=parseLen(t.value,true); const q=$p("#pl-eqw-"+t.dataset.wl); if(q) q.textContent=eqTxt(w.len); touch(); updLive(); return }
   if(t.dataset.pf){ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; const f=t.dataset.pf;
-    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ p[f]=parseLen(t.value); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
-    touch(); updLive(true); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=p.wall>=0&&len&&p.off>len?`<div class="pl-msg pl-wr">Далі, ніж довжина стіни ${fm(len)} м</div>`:""; return }
-  if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; op[t.dataset.of]=parseLen(t.value); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
+    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ p[f]=parseLen(t.value,false,f==="off"); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
+    touch(); updLive(true); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=ptErr(p,len);
+    root.querySelectorAll(`[data-a="editPt"][data-id="${p.id}"] .pl-num`).forEach(n=>{ if(PT[p.t]?.sz) n.textContent=fin(fxW(p))+"×"+fin(fxD(p)) }); return }
+  if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
     root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
 async function onChange(e){ const t=e.target;
-  if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const v=parseLen(t.value,!t.dataset.of); if(v!=null) t.value=fin(v) }
+  if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const k=t.dataset.of||t.dataset.pf, v=parseLen(t.value,!t.dataset.of&&!t.dataset.pf,k==="off"||k==="sill"); if(v!=null) t.value=fin(v) }
   if(t.dataset.photo!=null&&t.files?.[0]){ const r=RM(); if(!r||!S.db) return; const w=+t.dataset.photo; toast("Стискаю фото…");
     try{ const d=await compress(t.files[0]); if(!d){ toast("Фото завелике, спробуйте ще раз"); return } const id=uid(); PH[id]=d;
       S.db.doc(ctx.phCol+"/"+id).set({site:ctx.site.id,room:r.id,wall:w,d,t:Date.now(),by:S.meName||""}).catch(err=>toast("Фото не збереглось: "+String(err?.code||err).slice(0,40)));
@@ -494,6 +565,14 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-dim{stroke:var(--warn);stroke-width:1.5px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
 .pl-wall{scroll-margin-top:calc(var(--plTop,60px) + var(--plSk,0px) + 8px)}.pl-wh[data-a]{cursor:pointer}
 .pl-wact{background:color-mix(in srgb,var(--accent) 9%,transparent);margin:0 -14px;padding-left:14px;padding-right:14px;border-radius:10px}
+.pl-fo{fill:var(--card);stroke:var(--text);stroke-width:1.2px;vector-effect:non-scaling-stroke}.pl-fi{fill:color-mix(in srgb,#2f7fe0 14%,var(--card));stroke:var(--text);stroke-width:1px;vector-effect:non-scaling-stroke}
+.pl-fd{fill:var(--text)}.pl-fl2{stroke:var(--muted);stroke-width:1px;vector-effect:non-scaling-stroke}
+.pl-mix{fill:#c3c9cf;stroke:var(--text);stroke-width:1px;vector-effect:non-scaling-stroke}.pl-mixl{stroke:var(--text);stroke-width:1.4px;fill:none;vector-effect:non-scaling-stroke}
+.pl-fx.pl-on .pl-fo{stroke:var(--warn);stroke-width:2.6px}
+.pl-ic{fill:#fff;stroke:#a87400;stroke-width:1.2px;vector-effect:non-scaling-stroke}.pl-ic2{fill:#f1f2f4;stroke:#8a8f96;stroke-width:1px;vector-effect:non-scaling-stroke}.pl-icd{fill:#3a3f45}
+.pl-icx{stroke:#a87400;stroke-width:1.3px;fill:none;vector-effect:non-scaling-stroke}.pl-icf{fill:#a87400}.pl-icf2{fill:#ffe9a8;stroke:#a87400;stroke-width:1.2px;vector-effect:non-scaling-stroke}
+.pl-ico.pl-on .pl-ic,.pl-ico.pl-on .pl-icx{stroke:var(--warn);stroke-width:2.6px}
+.pl-pipe{fill:rgba(47,127,224,.3);stroke:#2f7fe0;stroke-width:1.2px;vector-effect:non-scaling-stroke}
 .pl-pt circle{stroke:var(--card);stroke-width:1.5px;vector-effect:non-scaling-stroke}.pl-pt text{fill:#fff;font-weight:700}
 .pl-pt-e circle{fill:#d99a00}.pl-pt-w circle{fill:#2f7fe0}.pl-pt-s circle{fill:#8b5e3c}.pl-pt-f circle{fill:var(--accent)}
 .pl-rt-e{stroke:#d99a00}.pl-rt-w{stroke:#2f7fe0}
@@ -508,7 +587,7 @@ async function load(){ const m=$p("#plMain"); m.innerHTML=`<p class="pl-mut">З�
   try{ if(!S.db) throw new Error("немає з'єднання з базою");
     const d=await Promise.race([S.db.doc(ctx.col+"/"+ctx.site.id).get(),new Promise((_,j)=>setTimeout(()=>j(new Error("база не відповідає")),8000))]);
     const v=d.exists?d.data():null;
-    if(v&&Array.isArray(v.floors)&&v.floors.length){ P=clone(v); P.floors.forEach(f=>{ f.rooms=(f.rooms||[]).map(r=>({walls:[],ops:[],ph:[],...r})) }) }
+    if(v&&Array.isArray(v.floors)&&v.floors.length){ P=clone(v); P.floors.forEach(f=>{ f.rooms=(f.rooms||[]).map(r=>({walls:[],ops:[],ph:[],...r})); f.rooms.forEach(r=>(r.pts||[]).forEach(p=>{ if(PT[p.t]?.sz&&!p.ed){ if(p.off!=null) p.off=Math.max(0,Math.round(p.off-fxW(p)/2)); p.ed=1 } })) }) }
     else{ P=newPlan(); if(P.imported.length){ dirty=true; save(); toast(`📐 Обміри об'єкта (${P.imported.length} прим.) перенесено в план — уточніть стіни`,4000) } }
     fid=P.floors[0].id; if(!ctx.canWrite) setSt("ro"); render() }
   catch(e){ m.innerHTML=`<div class="pl-card"><p>Не вдалося відкрити план: ${esc(e.message||e)}.</p><p class="pl-mut">Без інтернету план відкривається лише той, що вже відкривали на цьому телефоні.</p><button class="pl-b pl-pri" data-a="retry">Спробувати ще раз</button></div>` } }
