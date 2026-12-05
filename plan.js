@@ -60,6 +60,72 @@ function wallLabels(segs,lens,fs,nums){ let s="";
     s+=`<text x="${m[0]-n[0]*fs*.95}" y="${m[1]-n[1]*fs*.95+fs*.35}" font-size="${fs*.8}" text-anchor="middle" class="pl-tm">${fm(lens[i])}</text>`;
     if(nums) s+=`<text x="${m[0]+n[0]*fs*1.1}" y="${m[1]+n[1]*fs*1.1+fs*.35}" font-size="${fs*.85}" text-anchor="middle" class="pl-tw">${i+1}</text>` });
   return s }
+/* ---------- точки: електрика, сантехніка, прилади ---------- */
+// k — комплекс «точка» з довідника КП (kompl.js); o — робота по об'єкту (прилад, щиток); fx — з яких точок складається прилад [тип, висота від підлоги, см];
+// inc — виводи, які вже є в роботі приладу (o), тож у КП окремими точками не йдуть
+const PT={
+  sock:{g:"e",n:"Розетка",s:"Р",h:30,k:"Точка розетки (прихована проводка)",cnt:1},
+  sockp:{g:"e",n:"Силова розетка",s:"С",h:60,k:"Точка розетки (прихована проводка)"},
+  sw:{g:"e",n:"Вимикач",s:"В",h:90,k:"Точка вимикача",cnt:1},
+  sconce:{g:"e",n:"Бра",s:"Б",h:170,k:"Точка освітлення: люстра / підвісний світильник",cnt:1},
+  box:{g:"e",n:"Розподільча коробка",s:"К",h:240,k:"Розподільча коробка"},
+  fan:{g:"e",n:"Вентилятор",s:"Вт",h:220,k:"Витяжний вентилятор у санвузлі"},
+  panel:{g:"e",n:"Електрощиток",s:"Щ",h:160,one:1,o:"Електрощит квартирний (до 36 модулів)"},
+  lamp:{g:"e",n:"Люстра / світильник",s:"Л",ceil:1,k:"Точка освітлення: люстра / підвісний світильник",cnt:1},
+  spot:{g:"e",n:"Точкові світильники",s:"Т",ceil:1,k:"Точка освітлення: точковий світильник у ГКЛ",cnt:1,dn:6},
+  cold:{g:"w",n:"Холодна вода",s:"Х",h:50,k:"Точка водопостачання"},
+  hot:{g:"w",n:"Гаряча вода",s:"Г",h:50,k:"Точка водопостачання"},
+  sew:{g:"s",n:"Каналізація",s:"К",h:40,k:"Точка каналізації"},
+  riser:{g:"w",n:"Стояк / ввід води",s:"Ст",h:0,one:1},
+  wc:{g:"f",n:"Унітаз",s:"Ун",fx:[["cold",20],["sew",0]],o:"Унітаз з інсталяцією",inc:["cold","sew"]},
+  sink:{g:"f",n:"Умивальник",s:"Ум",fx:[["cold",55],["hot",55],["sew",45]],o:"Умивальник із сифоном і змішувачем"},
+  bath:{g:"f",n:"Ванна",s:"Ва",fx:[["cold",80],["hot",80],["sew",0]],o:"Ванна"},
+  shower:{g:"f",n:"Душ",s:"Д",fx:[["cold",110],["hot",110],["sew",0]]},
+  ksink:{g:"f",n:"Кухонна мийка",s:"М",fx:[["cold",50],["hot",50],["sew",45]]},
+  wash:{g:"f",n:"Пральна машина",s:"П",fx:[["cold",80],["sew",60],["sockp",100]]},
+  dish:{g:"f",n:"Посудомийка",s:"Пм",fx:[["cold",40],["sew",40],["sockp",40]]},
+  boiler:{g:"f",n:"Бойлер",s:"Бл",fx:[["cold",120],["hot",120],["sockp",170]],o:"Бойлер електричний",inc:["cold","hot"]},
+  towel:{g:"f",n:"Рушникосушка",s:"Рш",fx:[["hot",60],["hot",120]]},
+  rad:{g:"f",n:"Радіатор",s:"Рд",fx:[],o:"Радіатор опалення"}};
+const PT_GR=[["⚡ Електрика",["sock","sockp","sw","sconce","box","fan","panel"]],["🚿 Сантехніка",["wc","sink","bath","shower","ksink","wash","dish","boiler","towel","rad"]],["💧 Окремі точки",["cold","hot","sew","riser"]]];
+const ptLay=t=>PT[t]?.g==="e"?"e":"w";
+const ptHasE=d=>d.g==="e"||(d.fx||[]).some(f=>PT[f[0]].g==="e"), ptHasW=d=>d.g==="w"||d.g==="s"||(d.fx||[]).some(f=>PT[f[0]].g!=="e");
+// точка на плані: на стіні — off від лівого кута, трохи всередину кімнати; на стелі — над назвою кімнати
+function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=segs[p.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], o=Math.min(Math.max(0,p.off??L/2),L), d=ww/2+rad*1.15;
+    return [a[0]+u[0]*o+n[0]*d,a[1]+u[1]*o+n[1]*d] }
+  return [c[0]+((k||0)-((cl||1)-1)/2)*rad*2.5,c[1]-rad*4.2] }
+function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).filter(p=>p.wall<0).length; let s="",k=0;
+  (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(!lay[ptLay(p.t)]) return; const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl);
+    s+=`<g class="pl-pt pl-pt-${d.g}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text>${p.n>1?`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" style="fill:var(--text)">×${p.n}</text>`:""}</g>` });
+  return s }
+// довжини: кабель від щитка, труби від стояка — по горизонталі кутом (як іде траса), плюс спуск/підйом по стіні, плюс 10% і запас
+function ptCalc(fl){ const pl=new Map(), res=new Map(); let panel=null, riser=null;
+  fl.rooms.forEach(r=>{ const p=place(r); pl.set(r.id,p); if(p.ph) return; const c=labelPt(p.Q,p.bb);
+    (r.pts||[]).forEach(q=>{ const xy=ptXY(q,p.segs,c,0,0); if(q.t==="panel"&&!panel) panel={xy,h:q.h??160,H:r.H||270}; if(q.t==="riser"&&!riser) riser={xy} }) });
+  fl.rooms.forEach(r=>{ const p=pl.get(r.id), o={tj:new Map(),oth:new Map(),e:{sock:0,sw:0,light:0,other:0},w:{cold:0,hot:0,sew:0},cab:0,pipe:0,noCab:0,noPipe:0}; res.set(r.id,o); if(p.ph) return;
+    const c=labelPt(p.Q,p.bb), H=r.H||270;
+    const add=(t,n,h,xy,inKP)=>{ const d=PT[t]; if(!d) return;
+      if(t==="sock"||t==="sockp") o.e.sock+=n; else if(t==="sw") o.e.sw+=n; else if(t==="lamp"||t==="spot"||t==="sconce") o.e.light+=n; else if(d.g==="e") o.e.other+=n;
+      if(t in o.w) o.w[t]+=n;
+      if(!d.k||inKP) return; let lc=null, lp=null;
+      if(d.g==="e"&&t!=="spot"&&t!=="box"){ if(panel){ const hz=Math.abs(xy[0]-panel.xy[0])+Math.abs(xy[1]-panel.xy[1]), v=(d.ceil?0:Math.max(0,H-h))+Math.max(0,panel.H-panel.h); lc=Math.round(((hz+v)/100*1.1+0.5)*10)/10; o.cab+=lc*n } else o.noCab+=n }
+      if(d.g==="w"||d.g==="s"){ if(riser){ const hz=Math.abs(xy[0]-riser.xy[0])+Math.abs(xy[1]-riser.xy[1]); lp=Math.round(((hz+h)/100*1.1+0.3)*10)/10; o.pipe+=lp*n } else o.noPipe+=n }
+      const g=o.tj.get(d.k)||{t:d.k,n:0,lc:0,lp:0,nc:0,np:0}; g.n+=n; if(lc!=null){ g.lc+=lc*n; g.nc+=n } if(lp!=null){ g.lp+=lp*n; g.np+=n } o.tj.set(d.k,g) };
+    (r.pts||[]).forEach(q=>{ const d=PT[q.t]; if(!d) return; const xy=ptXY(q,p.segs,c,0,0);
+      if(d.o) o.oth.set(d.o,(o.oth.get(d.o)||0)+1);
+      if(q.t==="panel"||q.t==="riser") return;
+      if(d.fx) d.fx.forEach(([st,h])=>add(st,1,h,xy,(d.inc||[]).includes(st))); else add(q.t,Math.max(1,q.n||1),q.h??d.h??0,xy) }) });
+  return res }
+// у КП: роботи «точка» з кількістю і середньою довжиною кабелю (lc) чи труби (lp) на точку — якщо її пораховано для всіх точок
+const ptJobs=o=>[...o.tj.values()].map(g=>{ const p={}; if(g.nc&&g.nc===g.n) p.lc=Math.round(g.lc/g.n*10)/10; if(g.np&&g.np===g.n) p.lp=Math.round(g.lp/g.n*10)/10; return {t:g.t,n:g.n,...(Object.keys(p).length?{p}:{})} });
+function ptSumHTML(list,title){ const t={sock:0,sw:0,light:0,other:0,cold:0,hot:0,sew:0,cab:0,pipe:0,noCab:0,noPipe:0}, fx=new Map();
+  list.forEach(o=>{ if(!o) return; for(const k in o.e) t[k]+=o.e[k]; for(const k in o.w) t[k]+=o.w[k]; t.cab+=o.cab; t.pipe+=o.pipe; t.noCab+=o.noCab; t.noPipe+=o.noPipe; o.oth.forEach((q,n)=>fx.set(n,(fx.get(n)||0)+q)) });
+  if(!(t.sock+t.sw+t.light+t.other+t.cold+t.hot+t.sew+fx.size)) return "";
+  return `<div class="pl-card"><div class="pl-sec">${title}</div><dl class="pl-kv">
+   ${t.sock?`<dt>Розетки</dt><dd>${t.sock}</dd>`:""}${t.sw?`<dt>Вимикачі</dt><dd>${t.sw}</dd>`:""}${t.light?`<dt>Світлові точки</dt><dd>${t.light}</dd>`:""}${t.other?`<dt>Коробки, вентилятори</dt><dd>${t.other}</dd>`:""}${t.cab?`<dt>Кабель ≈</dt><dd>${f2(t.cab)} м</dd>`:""}
+   ${t.cold+t.hot?`<dt>Вода холодна / гаряча</dt><dd>${t.cold} / ${t.hot}</dd>`:""}${t.sew?`<dt>Каналізація</dt><dd>${t.sew}</dd>`:""}${t.pipe?`<dt>Труби ≈</dt><dd>${f2(t.pipe)} м</dd>`:""}
+   ${[...fx].map(([n,q])=>`<dt>${esc(n)}</dt><dd>${q} шт</dd>`).join("")}</dl>
+   ${t.noCab?`<div class="pl-msg pl-wr">Поставте електрощиток на цьому поверсі, щоб порахувати кабель (без довжини: ${t.noCab} точ.)</div>`:""}${t.noPipe?`<div class="pl-msg pl-wr">Поставте стояк на цьому поверсі, щоб порахувати труби (без довжини: ${t.noPipe} точ.)</div>`:""}</div>` }
 function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
   it.forEach(({p})=>{ x1=Math.min(x1,p.bb.x1); y1=Math.min(y1,p.bb.y1); x2=Math.max(x2,p.bb.x2); y2=Math.max(y2,p.bb.y2) });
   const span=Math.max(x2-x1,y2-y1,300), pad=span*.09+50, fs=Math.max(span/24,16), ww=Math.max(span/120,5), W=x2-x1+2*pad, H=y2-y1+2*pad;
@@ -72,6 +138,13 @@ function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=
       s+=`<text x="${cx}" y="${cy-fs*.05}" font-size="${fs}" text-anchor="middle" class="pl-tx">${esc(r.name||"Без назви")}</text><text x="${cx}" y="${cy+fs*1.05}" font-size="${fs*.8}" text-anchor="middle" class="pl-tm">${f2(p.area)} м²</text>`;
       if(on) s+=wallLabels(p.segs,p.lens,fs,false) }
     s+="</g>" });
+  const rad=fs*.6;
+  if(lay.r){ let pn=null, rs=null; const all=[];
+    it.forEach(({r,p})=>{ if(p.ph) return; const c=labelPt(p.Q,p.bb), cl=(r.pts||[]).filter(q=>q.wall<0).length; let k=0;
+      (r.pts||[]).forEach(q=>{ const d=PT[q.t]; if(!d) return; const xy=ptXY(q,p.segs,c,rad,ww,q.wall<0?k++:0,cl); if(q.t==="panel"){ pn=pn||xy; return } if(q.t==="riser"){ rs=rs||xy; return } all.push({d,xy}) }) });
+    const path=(o,xy,c)=>`<path d="M${o[0]} ${o[1]}L${xy[0]} ${o[1]}L${xy[0]} ${xy[1]}" class="${c}" fill="none" stroke-width="${ww*.35}" stroke-dasharray="${ww*1.4} ${ww}"/>`;
+    all.forEach(({d,xy})=>{ if(pn&&lay.e&&ptHasE(d)) s+=path(pn,xy,"pl-rt-e"); if(rs&&lay.w&&ptHasW(d)) s+=path(rs,xy,"pl-rt-w") }) }
+  it.forEach(({r,p})=>{ if(p.ph||!(r.pts||[]).length) return; s+=`<g data-for="${esc(r.id)}">${ptsSVG(r,p.segs,labelPt(p.Q,p.bb),fs,ww,1)}</g>` });
   return s+"</svg>" }
 function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
   if(g){ P=g.P; closed=true; lens=g.lens }
@@ -85,10 +158,12 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
   if(closed) s+=`<polygon points="${pts}" class="pl-fl"/><polygon points="${pts}" class="pl-w" stroke-width="${ww}"/>`;
   else s+=`<polyline points="${pts}" class="pl-w" stroke-width="${ww}"/><line x1="${P[P.length-1][0]}" y1="${P[P.length-1][1]}" x2="0" y2="0" class="pl-ar" stroke-width="${ww*.4}" stroke-dasharray="${ww*2} ${ww*1.5}"/>`;
   s+=opsSVG(r,segs,ww)+wallLabels(segs,lens,fs,true);
+  if(closed&&(r.pts||[]).length) s+=ptsSVG(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww);
   if(g&&r.shape==="poly"&&g.gap>3){ const e=polyPts(r).pop(); s+=`<circle cx="${e[0]}" cy="${e[1]}" r="${ww*1.6}" class="pl-bad"/>` }
   return s+"</svg>" }
 
 /* ---------- стан ---------- */
+let lay={e:1,w:1,r:0}, openPt=null, pickW=null;
 let P=null, ctx=null, root=null, view="plan", fid=null, rid=null, sel=null, openEd=null, addFl=false, tmr=null, dirty=false, roomBk=null, undoFn=null, undoT=null;
 const PH={};
 const FL=()=>P&&(P.floors.find(f=>f.id===fid)||P.floors[0]);
@@ -106,6 +181,7 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
   return `<div class="pl-floors">${P.floors.map(f=>`<button class="pl-chip${f.id===fl.id?" on":""}" data-a="floor" data-id="${esc(f.id)}">${esc(f.name)}</button>`).join("")}<button class="pl-chip" data-a="addFl">＋ поверх</button></div>
   ${addFl?`<div class="pl-card pl-row" style="margin-top:10px"><span class="pl-mut">Новий поверх:</span><button class="pl-b" data-a="addFloor">Порожній</button><button class="pl-b" data-a="addFloor" data-copy="1">Копія контуру «${esc(fl.name)}»</button><button class="pl-b pl-gh" data-a="addFl">Скасувати</button></div>`:""}
   <div class="pl-grid"><div>
+   ${fl.rooms.length?`<div class="pl-row" style="margin-bottom:8px">${[["e","⚡ Електрика"],["w","🚿 Сантехніка"],["r","〰 Траси"]].map(([k,l])=>`<button class="pl-chip${lay[k]?" on":""}" data-a="lay" data-v="${k}">${l}</button>`).join("")}</div>`:""}
    <div class="pl-box">${fl.rooms.length?planSVG(fl):`<div class="pl-empty" style="height:clamp(220px,38vh,380px)"><div><p>На цьому поверсі ще немає приміщень</p><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button></div></div>`}</div>
    ${fl.rooms.length?`<p class="pl-hint">Торкніться приміщення, щоб вибрати. Перетягуйте пальцем: стіни чіпляються одна до одної.</p>`:""}
   </div><div class="pl-side">
@@ -115,6 +191,7 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
    <div class="pl-card"><div class="pl-row" style="justify-content:space-between;margin-bottom:4px"><div class="pl-sec" style="margin:0">Приміщення · ${esc(fl.name)}</div><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button></div>
     ${fl.rooms.map(x=>{ const s=roomStat(x); return `<button class="pl-rrow" data-a="openRoom" data-id="${esc(x.id)}"><span>${esc(x.name||"Без назви")}</span><span class="pl-mut">${s?f2(s.floor)+" м²":"—"}</span>${badge(x)}</button>` }).join("")||`<p class="pl-mut">Порожньо</p>`}</div>
    ${totalsHTML(sumRooms(fl.rooms),"Разом · "+esc(fl.name))}
+   ${ptSumHTML([...ptCalc(fl).values()],"Електрика і сантехніка · "+esc(fl.name))}
    ${P.floors.length>1?totalsHTML(sumRooms(P.floors.flatMap(f=>f.rooms)),"Разом · весь об'єкт"):""}
    <div class="pl-row"><button class="pl-b" data-a="copySum">Копіювати підсумок</button>${P.floors.length>1?`<button class="pl-b pl-dang" data-a="delFloor">Видалити поверх</button>`:""}</div>
   </div></div>` }
@@ -154,15 +231,32 @@ function liveHTML(r){ const s=roomStat(r); let m="";
   if(r.H>0&&(r.H<200||r.H>600)) m+=`<div class="pl-msg pl-wr">Висота ${fm(r.H)} м виглядає незвично. Перевірте.</div>`;
   if(s&&!(r.H>0)) m+=`<div class="pl-msg pl-wr">Внесіть висоту, щоб порахувати стіни</div>`;
   return `<div class="pl-card"><div class="pl-box">${roomSVG(r)}</div>${m}
-  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:""}</div>` }
-function wallsHTML(r){ const s=roomStat(r);
+  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:""}</div>${(r.pts||[]).length?ptSumHTML([ptCalc(FL()).get(r.id)],"Електрика і сантехніка"):""}` }
+function wallsHTML(r){ const s=roomStat(r), pts=i=>(r.pts||[]).filter(p=>p.wall===i);
   if(!s) return `<div class="pl-sec">Стіни і проєми</div><p class="pl-mut" style="margin:0">Внесіть розміри, і тут з'являться стіни. На них додасте вікна, двері й фото.</p>`;
   return `<div class="pl-sec">Стіни і проєми</div>`+s.g.lens.map((len,i)=>{ const ops=(r.ops||[]).filter(o=>o.wall===i), phs=(r.ph||[]).filter(p=>p.w===i);
    return `<div class="pl-wall"><div class="pl-wh"><b>Стіна ${i+1}</b><span>${fm(len)} м</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
    ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]} <span class="pl-num">${opDim(o)}</span></button>`).join("")}</div>`:""}
    ${ops.map(o=>openEd===o.id?opEditor(o,len):"").join("")}
-   <div class="pl-row"><button class="pl-b" data-a="addOp" data-i="${i}">＋ проєм</button>${ctx.canWrite?`<label class="pl-b">📷 Фото${phs.length?` (${phs.length})`:""}<input type="file" accept="image/*" capture="environment" data-photo="${i}" hidden></label>`:""}</div>
-   ${phs.length?`<div class="pl-thumbs">${phs.map(p=>`<button data-a="viewPh" data-id="${esc(p.id)}" aria-label="Фото стіни ${i+1}"><img data-ph="${esc(p.id)}" alt=""></button>`).join("")}</div>`:""}</div>` }).join("") }
+   ${pts(i).length?`<div class="pl-row" style="margin-bottom:8px">${pts(i).map(ptChip).join("")}</div>`:""}
+   ${pts(i).map(p=>openPt===p.id?ptEditor(p,len):"").join("")}${pickW===i?ptPicker(i):""}
+   <div class="pl-row"><button class="pl-b" data-a="addOp" data-i="${i}">＋ проєм</button><button class="pl-b" data-a="pickPt" data-i="${i}">⚡ точка</button>${ctx.canWrite?`<label class="pl-b">📷 Фото${phs.length?` (${phs.length})`:""}<input type="file" accept="image/*" capture="environment" data-photo="${i}" hidden></label>`:""}</div>
+   ${phs.length?`<div class="pl-thumbs">${phs.map(p=>`<button data-a="viewPh" data-id="${esc(p.id)}" aria-label="Фото стіни ${i+1}"><img data-ph="${esc(p.id)}" alt=""></button>`).join("")}</div>`:""}</div>` }).join("")+ceilHTML(r) }
+function ceilHTML(r){ const cp=(r.pts||[]).filter(p=>p.wall<0);
+  return `<div class="pl-wall"><div class="pl-wh"><b>Стеля</b><span class="pl-mut">освітлення</span></div>
+  ${cp.length?`<div class="pl-row" style="margin-bottom:8px">${cp.map(ptChip).join("")}</div>`:""}${cp.map(p=>openPt===p.id?ptEditor(p,0):"").join("")}
+  <div class="pl-row"><button class="pl-b" data-a="addCeil" data-v="lamp">＋ Люстра</button><button class="pl-b" data-a="addCeil" data-v="spot">＋ Точкові</button></div></div>` }
+const ptDot=t=>`<i class="pl-dot pl-pt-${PT[t].g}">${PT[t].s}</i>`;
+function ptChip(p){ const d=PT[p.t]; if(!d) return ""; return `<button class="pl-b pl-opc" data-a="editPt" data-id="${esc(p.id)}">${ptDot(p.t)}${d.n}${p.n>1?" ×"+p.n:""}${d.fx||d.ceil?"":` <span class="pl-num">${p.h!=null?fin(p.h)+" см":""}</span>`}</button>` }
+function pfld(label,f,val,cnt){ return `<div><label class="pl-lb" for="pl-p-${f}">${label}</label><div class="pl-inp"><input id="pl-p-${f}" inputmode="${cnt?"numeric":"decimal"}" autocomplete="off" data-pf="${f}" value="${cnt?(val||1):fin(val)}" placeholder="${cnt?"шт":"см"}">${cnt?"":`<span class="pl-eq" id="pl-eqp-${f}">${eqTxt(val)}</span>`}</div></div>` }
+function ptEditor(p,len){ const d=PT[p.t];
+  return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px">${ptDot(p.t)}<b>${d.n}</b></div>
+  ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи: "+d.fx.map(([t,h])=>PT[t].n.toLowerCase()+" "+h+" см").join(", "):"Без окремих виводів"}${d.o?". У КП: «"+esc(d.o)+"»":""}</p>`:""}
+  ${p.t==="panel"?`<p class="pl-hint" style="margin:0 0 8px">Від щитка рахується довжина кабелю до кожної точки цього поверху.</p>`:p.t==="riser"?`<p class="pl-hint" style="margin:0 0 8px">Від стояка рахується довжина труб до кожної точки води й каналізації цього поверху.</p>`:""}
+  <div class="pl-g2">${p.wall>=0?pfld("Від лівого кута","off",p.off):""}${p.wall>=0&&!d.fx&&p.t!=="riser"?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
+  <div id="plPtErr">${p.wall>=0&&len&&p.off>len?`<div class="pl-msg pl-wr">Далі, ніж довжина стіни ${fm(len)} м</div>`:""}</div>
+  <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closePt">Готово</button><button class="pl-b pl-dang" data-a="delPt">Видалити</button></div></div>` }
+const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec" style="margin:4px 0 6px">${g}</div><div class="pl-row" style="margin-bottom:6px">${l.map(t=>`<button class="pl-chip" data-a="newPt" data-v="${t}">${ptDot(t)} ${PT[t].n}</button>`).join("")}</div>`).join("")}<div class="pl-row" style="margin-top:6px"><button class="pl-b pl-gh" data-a="pickPt" data-i="${i}">Скасувати</button></div></div>`;
 function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:10px">${Object.entries(TYPES).map(([k,t])=>`<button class="pl-chip${o.type===k?" on":""}" data-a="opType" data-v="${k}">${t}</button>`).join("")}</div>
   <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld("Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
@@ -187,12 +281,13 @@ function save(){ clearTimeout(tmr); if(!dirty||!ctx.canWrite||!S.db) return; dir
   setTimeout(()=>{ if(!done&&!dirty) setSt(navigator.onLine===false?"off":"slow") },2500) }
 // план → обміри об'єкта (метри): площа й периметр готові, а pw — точні стіни з вікнами й дверима для калькулятора КП
 function exportRooms(){ const multi=P.floors.length>1, out=[];
-  P.floors.forEach(f=>f.rooms.forEach(r=>{ const s=roomStat(r); if(!s) return; const ops=(r.ops||[]).filter(o=>o.w>0&&o.h>0&&o.wall<s.g.lens.length), win=ops.filter(o=>o.type==="win"), dr=ops.filter(o=>o.type==="door");
+  P.floors.forEach(f=>{ const pc=ptCalc(f); f.rooms.forEach(r=>{ const s=roomStat(r); if(!s) return; const ops=(r.ops||[]).filter(o=>o.w>0&&o.h>0&&o.wall<s.g.lens.length), win=ops.filter(o=>o.type==="win"), dr=ops.filter(o=>o.type==="door");
     const x={id:"pl_"+r.id,plan:1,name:(multi?f.name+" · ":"")+(r.name||"Приміщення"),area:Math.round(s.floor*100)/100,perim:Math.round(s.perim*100)/100,wn:win.length,dn:dr.length,
       pw:s.g.lens.map((L,i)=>({L:L/100,ops:ops.filter(o=>o.wall===i).map(o=>({t:o.type==="win"?"w":o.type==="door"?"d":"a",w:o.w/100,h:o.h/100,...(o.dep>0?{d:o.dep/100}:{})}))}))};
     if(r.H>0) x.h=r.H/100; if(r.shape==="rect"){ x.l=r.L/100; x.w=r.W/100 }
     if(win[0]){ x.ww=win[0].w/100; x.wh=win[0].h/100 } if(dr[0]){ x.dw=dr[0].w/100; x.dh=dr[0].h/100 }
-    out.push(x) }));
+    const o=pc.get(r.id); if((r.pts||[]).length&&o){ const tj=ptJobs(o); if(tj.length) x.tj=tj; if(o.oth.size) x.oth=[...o.oth].map(([t,q])=>({t,q})) }
+    out.push(x) }) });
   return out }
 const roomKey=r=>r.id||[r.name,r.l,r.w].join("|");
 // перший план об'єкта: прямокутні обміри, які вже є (довжина × ширина), стають приміщеннями плану
@@ -206,9 +301,10 @@ function newRoom(fl,after){ let x=0,y=0; const ref=after||fl.rooms[fl.rooms.leng
   const H=(after&&after.H)||(fl.rooms.find(r=>r.H>0)||{}).H||null;
   const r={id:uid(),name:"",shape:"rect",L:null,W:null,H,diag:null,walls:[],x,y,rot:0,status:"draft",ops:[],ph:[],note:""};
   fl.rooms.splice(after?fl.rooms.indexOf(after)+1:fl.rooms.length,0,r); return r }
+function ptLine(f,r){ if(!(r.pts||[]).length) return ""; const o=ptCalc(f).get(r.id); if(!o) return ""; const a=[]; if(o.e.sock) a.push(`розеток ${o.e.sock}`); if(o.e.sw) a.push(`вимикачів ${o.e.sw}`); if(o.e.light) a.push(`світлових точок ${o.e.light}`); if(o.w.cold+o.w.hot) a.push(`точок води ${o.w.cold+o.w.hot}`); if(o.w.sew) a.push(`каналізації ${o.w.sew}`); o.oth.forEach((q,n)=>a.push(`${n} ${q}`)); return a.length?"; "+a.join(", "):"" }
 function summary(){ const L=[ctx.site.name||"Об'єкт"];
   P.floors.forEach(f=>{ L.push("",f.name); f.rooms.forEach(r=>{ const s=roomStat(r); if(!s){ L.push(`${r.name||"Без назви"}: не заміряно`); return }
-    L.push(`${r.name||"Без назви"}${r.status==="ok"?"":" (чернетка)"}: підлога ${f2(s.floor)} м², периметр ${f2(s.perim)} м, висота ${fm(r.H)} м, стіни чисто ${f2(s.net)} м²${s.win?`, вікон ${s.win}`:""}${s.door?`, дверей ${s.door}`:""}${s.arch?`, арок ${s.arch}`:""}${s.rev?`, укоси ${f2(s.rev)} м${s.revA?` (${f2(s.revA)} м²)`:""}`:""}`) });
+    L.push(`${r.name||"Без назви"}${r.status==="ok"?"":" (чернетка)"}: підлога ${f2(s.floor)} м², периметр ${f2(s.perim)} м, висота ${fm(r.H)} м, стіни чисто ${f2(s.net)} м²${s.win?`, вікон ${s.win}`:""}${s.door?`, дверей ${s.door}`:""}${s.arch?`, арок ${s.arch}`:""}${s.rev?`, укоси ${f2(s.rev)} м${s.revA?` (${f2(s.revA)} м²)`:""}`:""}${ptLine(f,r)}`) });
     const t=sumRooms(f.rooms); L.push(`Разом ${f.name}: підлога ${f2(t.floor)} м², стіни чисто ${f2(t.net)} м², периметр ${f2(t.perim)} м, укоси ${f2(t.rev)} м`) });
   return L.join("\n") }
 function undoToast(msg,fn){ const t=$p("#plToast"); t.innerHTML=`<span>${esc(msg)}</span><button class="pl-b pl-pri" data-a="undo">Повернути</button>`; t.hidden=false; undoFn=fn; clearTimeout(undoT); undoT=setTimeout(()=>{ t.hidden=true; undoFn=null },6500) }
@@ -221,7 +317,7 @@ async function compress(file){ const url=URL.createObjectURL(file);
     return d.length<400000?d:null }finally{ URL.revokeObjectURL(url) } }
 // крок «Назад» телефона: у приміщенні — повернутись до плану (порожній маркер, який застосунок вміє закривати)
 function lastDep(type,r,skip){ const all=[...(r.ops||[]),...P.floors.flatMap(f=>f.rooms).filter(x=>x!==r).flatMap(x=>x.ops||[])].filter(o=>o!==skip&&o.dep>0); const same=all.filter(o=>o.type===type); return (same[same.length-1]||all[all.length-1]||{}).dep||null }
-function goRoom(id){ rid=id; openEd=null; view="room"; if(!roomBk){ roomBk=document.createElement("div"); roomBk.dataset.bk="1"; roomBk.style.display="none"; roomBk._close=()=>{ roomBk=null; view="plan"; openEd=null; render() }; document.body.appendChild(roomBk) } render(); root.scrollTop=0 }
+function goRoom(id){ rid=id; openEd=null; openPt=null; pickW=null; view="room"; if(!roomBk){ roomBk=document.createElement("div"); roomBk.dataset.bk="1"; roomBk.style.display="none"; roomBk._close=()=>{ roomBk=null; view="plan"; openEd=null; render() }; document.body.appendChild(roomBk) } render(); root.scrollTop=0 }
 function goPlan(){ view="plan"; openEd=null; if(roomBk){ const b=roomBk; roomBk=null; b.remove() } render(); root.scrollTop=0 }
 function close(){ save(); if(roomBk){ const b=roomBk; roomBk=null; b.remove() } const r=root; root=null; document.removeEventListener("pointerdown",onDown); document.removeEventListener("visibilitychange",onVis);
   if(r?.isConnected) r.remove(); const cb=ctx.onRooms; if(P&&cb) try{ cb(exportRooms(),P.imported||[]) }catch(e){ console.warn(e) } }
@@ -238,7 +334,7 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
     P.floors.push(f); addFl=false; fid=f.id; sel=null; touch(); render(); break }
   case "delFloor":{ if(P.floors.length<2) return; const i=P.floors.indexOf(fl), cp=clone(fl); P.floors.splice(i,1); fid=P.floors[Math.max(0,i-1)].id; touch(); render(); undoToast(`${cp.name} видалено`,()=>{ P.floors.splice(i,0,cp); fid=cp.id; touch(); render() }); break }
   case "addRoom":{ const x=newRoom(fl); touch(); goRoom(x.id); setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
-  case "nextRoom":{ const x=newRoom(fl,r); touch(); rid=x.id; openEd=null; render(); root.scrollTop=0; setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
+  case "nextRoom":{ const x=newRoom(fl,r); touch(); rid=x.id; openEd=null; openPt=null; pickW=null; render(); root.scrollTop=0; setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
   case "openRoom": goRoom(b.dataset.id); break;
   case "rotRoom":{ const x=fl.rooms.find(q=>q.id===sel); if(x){ x.rot=((x.rot||0)+1)%4; touch(); render() } break }
   case "delRoom":{ const x=r||fl.rooms.find(q=>q.id===sel); if(!x) return; const i=fl.rooms.indexOf(x), cp=clone(x); fl.rooms.splice(i,1); sel=null; touch(); if(view==="room") goPlan(); else render(); undoToast(`${cp.name||"Приміщення"} видалено`,()=>{ fl.rooms.splice(i,0,cp); touch(); render() }); break }
@@ -250,9 +346,19 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "status": r.status=b.dataset.v; touch(); render(); break;
   case "turn":{ const w=r.walls[+b.dataset.i]; w.turn=w.turn==="L"?"R":"L"; touch(); b.textContent=cornerTxt(w); b.classList.toggle("on",w.turn==="L"); updLive(); break }
   case "addWall": r.walls.push({len:null,turn:"R"}); touch(); render(); setTimeout(()=>{ const l=root.querySelectorAll("[data-wl]"); l[l.length-1]?.focus() },60); break;
-  case "delWall": r.walls.pop(); r.ops=r.ops.filter(x=>x.wall<r.walls.length); touch(); render(); break;
+  case "delWall": r.walls.pop(); r.ops=r.ops.filter(x=>x.wall<r.walls.length); r.pts=(r.pts||[]).filter(x=>x.wall<r.walls.length); touch(); render(); break;
   case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; r.ops.push(op); openEd=op.id; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
-  case "editOp": openEd=openEd===b.dataset.id?null:b.dataset.id; updLive(); break;
+  case "editOp": openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; updLive(); break;
+  case "lay": lay[b.dataset.v]=lay[b.dataset.v]?0:1; render(); break;
+  case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; openPt=null; openEd=null; updLive(); break }
+  case "newPt":{ const tt=b.dataset.v, d=PT[tt], wall=pickW; if(!d||wall==null) return; const s=roomStat(r), len=s?s.g.lens[wall]:0, last=(r.pts||[]).filter(p=>p.wall===wall).pop();
+    if(d.one) P.floors.forEach(f=>f.rooms.forEach(x=>{ if((x.pts||[]).some(p=>p.t===tt)){ x.pts=x.pts.filter(p=>p.t!==tt); toast(d.n+" перенесено сюди") } }));
+    const pt={id:uid(),t:tt,wall,off:Math.round(last?Math.min(len,(last.off??len/2)+(d.fx?80:30)):len/2),h:d.fx?null:(d.h??null),n:d.dn||1};
+    (r.pts=r.pts||[]).push(pt); pickW=null; openPt=pt.id; touch(); updLive(); setTimeout(()=>$p("#pl-p-off")?.focus(),60); break }
+  case "addCeil":{ const d=PT[b.dataset.v]; const pt={id:uid(),t:b.dataset.v,wall:-1,n:d.dn||1}; (r.pts=r.pts||[]).push(pt); openPt=pt.id; pickW=null; touch(); updLive(); setTimeout(()=>$p("#pl-p-n")?.focus(),60); break }
+  case "editPt": openPt=openPt===b.dataset.id?null:b.dataset.id; pickW=null; openEd=null; updLive(); break;
+  case "closePt": openPt=null; updLive(); break;
+  case "delPt":{ const i=(r.pts||[]).findIndex(x=>x.id===openPt); if(i<0) return; const cp=r.pts[i]; r.pts.splice(i,1); openPt=null; touch(); updLive(); undoToast(`${PT[cp.t]?.n||"Точку"} видалено`,()=>{ r.pts.splice(i,0,cp); touch(); updLive() }); break }
   case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op); touch(); updLive() } break }
   case "closeOp":{ const op=r.ops.find(x=>x.id===openEd); if(op&&!(op.w>0&&op.h>0)) r.ops=r.ops.filter(x=>x!==op); openEd=null; touch(); updLive(); break }
   case "delOp":{ const i=r.ops.findIndex(x=>x.id===openEd); if(i<0) return; const cp=r.ops[i]; r.ops.splice(i,1); openEd=null; touch(); updLive(); undoToast(`${TYPES[cp.type]} видалено`,()=>{ r.ops.splice(i,0,cp); touch(); updLive() }); break }
@@ -268,11 +374,14 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
 function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
   if(t.dataset.f){ const f=t.dataset.f; if(f==="name"||f==="note"){ r[f]=t.value; touch(); return } r[f]=parseLen(t.value,true); const q=$p("#pl-eq-"+f); if(q) q.textContent=eqTxt(r[f]); touch(); updLive(f==="diag"); return }
   if(t.dataset.wl!=null){ const w=r.walls[+t.dataset.wl]; w.len=parseLen(t.value,true); const q=$p("#pl-eqw-"+t.dataset.wl); if(q) q.textContent=eqTxt(w.len); touch(); updLive(); return }
+  if(t.dataset.pf){ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; const f=t.dataset.pf;
+    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ p[f]=parseLen(t.value); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
+    touch(); updLive(true); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=p.wall>=0&&len&&p.off>len?`<div class="pl-msg pl-wr">Далі, ніж довжина стіни ${fm(len)} м</div>`:""; return }
   if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; op[t.dataset.of]=parseLen(t.value); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
     root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
 async function onChange(e){ const t=e.target;
-  if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of){ const v=parseLen(t.value,!t.dataset.of); if(v!=null) t.value=fin(v) }
+  if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const v=parseLen(t.value,!t.dataset.of); if(v!=null) t.value=fin(v) }
   if(t.dataset.photo!=null&&t.files?.[0]){ const r=RM(); if(!r||!S.db) return; const w=+t.dataset.photo; toast("Стискаю фото…");
     try{ const d=await compress(t.files[0]); if(!d){ toast("Фото завелике, спробуйте ще раз"); return } const id=uid(); PH[id]=d;
       S.db.doc(ctx.phCol+"/"+id).set({site:ctx.site.id,room:r.id,wall:w,d,t:Date.now(),by:S.meName||""}).catch(err=>toast("Фото не збереглось: "+String(err?.code||err).slice(0,40)));
@@ -286,7 +395,7 @@ function onDown(e){ const g=e.target.closest?.("#plPlan .pl-rm"); if(!g||!root?.
   const best=(d,cs)=>{ let b=d,bd=thr; cs.forEach(c=>{ if(Math.abs(c-d)<bd){ bd=Math.abs(c-d); b=c } }); return b };
   const mv=ev=>{ if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return; moved=true; const p=pt(ev); let dx=p.x-p0.x, dy=p.y-p0.y;
     dx=best(dx,others.flatMap(q=>[q.x2-bb.x1,q.x1-bb.x2,q.x1-bb.x1,q.x2-bb.x2])); dy=best(dy,others.flatMap(q=>[q.y2-bb.y1,q.y1-bb.y2,q.y1-bb.y1,q.y2-bb.y2]));
-    r.x=Math.round(x0+dx); r.y=Math.round(y0+dy); g.setAttribute("transform",`translate(${r.x-x0} ${r.y-y0})`) };
+    r.x=Math.round(x0+dx); r.y=Math.round(y0+dy); const tr=`translate(${r.x-x0} ${r.y-y0})`; g.setAttribute("transform",tr); svg.querySelectorAll(`[data-for="${r.id}"]`).forEach(x=>x.setAttribute("transform",tr)) };
   const up=()=>{ g.removeEventListener("pointermove",mv); g.removeEventListener("pointerup",up); g.removeEventListener("pointercancel",up); if(moved){ sel=r.id; touch() } else sel=sel===r.id?null:r.id; render() };
   g.addEventListener("pointermove",mv); g.addEventListener("pointerup",up); g.addEventListener("pointercancel",up) }
 
@@ -332,6 +441,11 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-wall{border-top:1px solid var(--line);padding:12px 0}.pl-wall:first-of-type{border-top:0;padding-top:0}
 .pl-wh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:8px}
 .pl-opc{min-height:38px;font-size:14px;border-radius:8px}.pl-sw{width:10px;height:10px;border-radius:2px;display:inline-block}.pl-sw-win{background:#2f7fe0}.pl-sw-door{background:#cf5530}.pl-sw-arch{background:var(--muted)}
+.pl-pt circle{stroke:var(--card);stroke-width:1.5px;vector-effect:non-scaling-stroke}.pl-pt text{fill:#fff;font-weight:700}
+.pl-pt-e circle{fill:#d99a00}.pl-pt-w circle{fill:#2f7fe0}.pl-pt-s circle{fill:#8b5e3c}.pl-pt-f circle{fill:var(--accent)}
+.pl-rt-e{stroke:#d99a00}.pl-rt-w{stroke:#2f7fe0}
+.pl-dot{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 4px;border-radius:11px;color:#fff;font-style:normal;font-size:11px;font-weight:700;flex:none}
+.pl-dot.pl-pt-e{background:#d99a00}.pl-dot.pl-pt-w{background:#2f7fe0}.pl-dot.pl-pt-s{background:#8b5e3c}.pl-dot.pl-pt-f{background:var(--accent)}
 .pl-oped{background:var(--bg);border-radius:12px;padding:12px;margin:8px 0}
 .pl-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.pl-thumbs button{padding:0;width:64px;height:64px;overflow:hidden;border-radius:8px;border:1px solid var(--line);background:var(--bg)}.pl-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
 #plToast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:10px;z-index:1001;max-width:calc(100vw - 24px);font-size:14px}#plToast[hidden]{display:none}
@@ -354,5 +468,5 @@ function open(opts){ if(root) close(); ctx=opts; P=null; view="plan"; sel=null; 
   root.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.tagName==="INPUT"&&e.target.type!=="file") e.target.blur() });
   document.addEventListener("pointerdown",onDown); document.addEventListener("visibilitychange",onVis);
   document.body.appendChild(root); $p("#plTitle").textContent="📐 "+(ctx.site.name||"Об'єкт"); load() }
-window.PlanEd={open,_t:{geo,roomStat,parseLen,exportRooms:()=>exportRooms(),plan:()=>P}};
+window.PlanEd={open,PT,_t:{geo,roomStat,parseLen,ptCalc,exportRooms:()=>exportRooms(),plan:()=>P}};
 }

@@ -4534,7 +4534,10 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
   r.rows.forEach(x=>{ const k=aptKey(x), o=prev.get(k); if(o?o.on===false:off.has(k)) x.on=false; if(!o) return; if(o.pe){ x.price=o.price; x.pe=1 } if(o.qe){ x.qty=o.qty; x.qe=1 } if(o.toPrice) x.toPrice=o.toPrice });
   st.rows=[...r.rows,...st.rows.filter(x=>!x.gen)]; st.rooms=[...r.rooms,...(st.rooms||[]).filter(x=>!x.apt&&!ids.has(x.id))]; st.withMat=true; if(st.apt) delete st.apt.off; return r }
 // обміри з об'єкта (довжина × ширина) → приміщення калькулятора: 4 стіни, вікна на 2-й, двері на 4-й
+// прилади й щиток з плану (oth) → роботи по об'єкту калькулятора КП
+const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]) m.set(o.t,(m.get(o.t)||0)+(+o.q||0)); return [...m].map(([t,q])=>({t,q})) };
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
+  if(r.tj?.length) a.tj=r.tj.map(j=>({t:j.t,n:+j.n||1,...(j.p?{p:{...j.p}}:{})}));
   if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})})})); a.S=+r.area||0 }
   else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
     a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area; return a }) }
@@ -4852,7 +4855,7 @@ function kpFlow0(saved,opts){
     $("#kpRes").addEventListener("click",e=>{ const b=e.target.closest("#kpNm button"); if(!b) return; st.nm=b.dataset.v; drawRows() });
     if($("#kpMat")) $("#kpMat").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; st.withMat=b.dataset.v==="1"; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[st.withMat?1:0]; draw() };
     $("#kpFmt").onclick=e=>{ const b=e.target.closest("button"); if(!b||(st.fmt||"")===b.dataset.v) return; st.fmt=b.dataset.v; st._fmtSet=true;
-      if(st.fmt==="apt"){ st.withMat=true; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[1]; if(!st.apt?.rooms?.length){ const fr=aptFromRooms((st.rooms||[]).filter(r=>!r.apt)); st.apt={rooms:fr,other:[],sw:{}}; if(fr.length){ loadKompl().then(()=>{ aptApply(st); draw(); toast(`📐 Обміри перенесено: ${fr.length} прим. — перевірте роботи в калькуляторі`,4000) }).catch(e=>toast(e.message)); draw(); return } } draw(); if(!st.apt.rooms.length) aptOpen(); return }
+      if(st.fmt==="apt"){ st.withMat=true; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[1]; if(!st.apt?.rooms?.length){ const fr=aptFromRooms((st.rooms||[]).filter(r=>!r.apt)); st.apt={rooms:fr,other:aptOtherOf((st.rooms||[]).filter(r=>!r.apt)),sw:{}}; if(fr.length){ loadKompl().then(()=>{ aptApply(st); draw(); toast(`📐 Обміри перенесено: ${fr.length} прим. — перевірте роботи в калькуляторі`,4000) }).catch(e=>toast(e.message)); draw(); return } } draw(); if(!st.apt.rooms.length) aptOpen(); return }
       if(isPosad(st)){ const fm=kpFmtFor(st.client)||{}, dv={app:"1",trPct:3,term:"",dept:""}; for(const k in dv) if(st[k]==null||st[k]==="") st[k]=fm[k]!=null&&fm[k]!==""?fm[k]:dv[k]; st.withMat=true; if(!st.note||MAT_NOTE.includes(st.note)) st.note=MAT_NOTE[1] } draw() };
     if($("#kpAptGo")) $("#kpAptGo").onclick=()=>aptOpen();
     bind("#kpTi","title");bind("#kpNo","no");bind("#kpD","date");bind("#kpC","client");bind("#kpO","object");bind("#kpF","fop");bind("#kpDisc","disc",1);bind("#kpV","valid",1);
