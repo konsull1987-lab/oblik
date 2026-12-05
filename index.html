@@ -2923,7 +2923,7 @@ function siteForm(s,pre){
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="split" style="width:22px;height:22px" ${s.split||isPerm(s)?"checked":""}> Прибуток поділено між власниками</label></div>`:""}
       ${s.type!=="warehouse"&&!par?`<div class="field" style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px"><label style="font-size:15px;color:var(--text)">📐 Обміри для КП</label>
         <div class="m" style="font-size:12.5px;margin-bottom:6px">Приміщення з розмірами (довжина × ширина × висота, вікна, двері). У КП обсяги робіт — стіни, стеля, підлога, периметр — порахуються самі.</div>
-        <div id="smRooms"></div><button type="button" class="btn ghost" id="smAdd" style="width:100%">＋ Приміщення з розмірами</button>
+        <div id="smRooms"></div>${!isNew?`<button type="button" class="btn" id="smPlan" style="width:100%;margin-bottom:6px">📐 План: заміри стінами</button>`:`<div class="m" style="font-size:12.5px;margin-bottom:6px">📐 План приміщень відкриється після збереження об'єкта.</div>`}<button type="button" class="btn ghost" id="smAdd" style="width:100%">＋ Приміщення з розмірами</button>
         ${isNew?`<label style="display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--text);font-size:14.5px"><input type="checkbox" id="smKp"> 📄 Після збереження — одразу скласти КП</label>`:`<button type="button" class="btn ghost" id="smGo" style="width:100%;margin-top:6px">📄 Скласти КП за обмірами</button>`}</div>`:""}
       ${S.canWrite?`<div class="actions">${!isNew?`<button type="button" class="btn danger" id="delS">Видалити</button>${s.type!=="warehouse"?`<button type="button" class="btn ghost" id="mrgS">🔀 Об'єднати</button>`:""}`:""}<button type="button" class="btn ghost" data-close>Скасувати</button><button class="btn" type="submit">Зберегти</button></div>`:""}
     </form>`)}
@@ -2969,11 +2969,13 @@ function siteForm(s,pre){
   geoBox();
   let smR=(s.rooms||[]).map(r=>({...r}));
   const smDraw=()=>{ const b=$("#smRooms"); if(!b) return;
-    b.innerHTML=smR.map((r,i)=>`<div class="card" data-sme="${i}" style="margin-bottom:6px;padding:8px 10px;align-items:center"><div class="main"><div class="t">🏠 ${esc(r.name)}</div><div class="m">${esc(roomLine(r))||"розміри не вказані"}</div></div><span class="m">✏️</span></div>`).join("");
+    b.innerHTML=smR.map((r,i)=>`<div class="card" data-sme="${i}" style="margin-bottom:6px;padding:8px 10px;align-items:center"><div class="main"><div class="t">${r.plan?"📐":"🏠"} ${esc(r.name)}</div><div class="m">${esc(roomLine(r))||"розміри не вказані"}</div></div><span class="m">✏️</span></div>`).join("");
     if($("#smKp")&&smR.length) $("#smKp").checked=true;
     const sb=$("#siteForm button[type=submit]"); if(sb&&isNew) sb.textContent=$("#smKp")?.checked?"Зберегти й скласти КП":"Зберегти" };
   $("#smAdd")?.addEventListener("click",()=>roomForm({},rm=>{ smR.push(rm); smDraw() }));
-  $("#smRooms")?.addEventListener("click",e=>{ const c=e.target.closest("[data-sme]"); if(!c) return; const i=+c.dataset.sme; roomForm(smR[i],rm=>{ smR[i]=rm; smDraw() },()=>{ smR.splice(i,1); smDraw() }) });
+  const smPlan=()=>openPlan(S.sites.get(s.id)||s,(rooms,imp)=>{ smR=[...smR.filter(r=>!r.plan&&!imp.includes(planRoomKey(r))),...rooms]; smDraw() });
+  $("#smPlan")?.addEventListener("click",smPlan);
+  $("#smRooms")?.addEventListener("click",e=>{ const c=e.target.closest("[data-sme]"); if(!c) return; const i=+c.dataset.sme; if(smR[i]?.plan&&!isNew){ smPlan(); return } roomForm(smR[i],rm=>{ smR[i]=rm; smDraw() },()=>{ smR.splice(i,1); smDraw() }) });
   $("#smKp")?.addEventListener("change",smDraw); smDraw();
   const smOpen=(sid,d)=>{ let n=0; const go=()=>{ if(site(sid)||++n>20) kpFlow(null,{site:sid,client:d.customer||"",object:d.note||d.name||"",rooms:smR,_fresh:true}); else setTimeout(go,200) }; go() };
   $("#smGo")?.addEventListener("click",async()=>{ if(JSON.stringify(smR)!==JSON.stringify(s.rooms||[])&&S.canWrite) await write(db=>db.doc("sites/"+s.id).update({rooms:smR})); smOpen(s.id,s) });
@@ -4297,6 +4299,17 @@ function packOf(it,items){ if(!it) return []; items=items||priceList(); const at
   const l=own||(rule?rule.c.map(([rx,k,a])=>{ let re; try{ re=new RegExp(rx,"i") }catch(_){ return null } const p=items.findIndex(x=>x!==it&&re.test(x.name)); return p<0?null:{n:items[p].name,k,a:!!a,p} }).filter(Boolean):[]);
   return l.filter(x=>x.p>=0&&items[x.p]&&items[x.p].name!==it.name).map(x=>({...x,u:items[x.p].unit,price:+items[x.p].price||0,cat:items[x.p].cat})) }
 const packQty=(q,k,u)=>{ const v=(+q||0)*k; return /шт|точ|компл|мішок|рейс|упак|рулон|лист|балон|відро|каністр|туба|пара/.test(u||"")?Math.max(1,Math.ceil(v)):Math.round(v*10)/10 };
+// ---------- 📐 План приміщень (plan.js): заміри стінами → обміри об'єкта ----------
+// план лежить у plans/{id об'єкта} (об'єкт на двох — duo_plans); при закритті приміщення плану (plan:1, точні стіни в pw) замінюють у sites.rooms свої попередні версії
+const planRoomKey=r=>r.id||[r.name,r.l,r.w].join("|");
+function loadPlanJs(){ if(window.PlanEd) return Promise.resolve();
+  return new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src="plan.js"; s.onload=()=>window.PlanEd?ok():bad(new Error("plan.js")); s.onerror=()=>bad(new Error("Не вдалося завантажити план — потрібен інтернет")); document.head.appendChild(s) }) }
+async function openPlan(site,cb){ if(!site?.id) return; try{ await loadPlanJs() }catch(e){ toast(e.message||"Не вдалося завантажити план"); return }
+  const sc=RD("sites",site.id), pre=sc.startsWith("duo_")?"duo_":"";
+  window.PlanEd.open({site,col:pre+"plans",phCol:pre+"plan_photos",canWrite:S.canWrite!==false,onRooms:async(rooms,imp)=>{
+    const cur=(S.sites.get(site.id)||site).rooms||[], next=[...cur.filter(r=>!r.plan&&!imp.includes(planRoomKey(r))),...rooms];
+    if(S.canWrite!==false&&JSON.stringify(next)!==JSON.stringify(cur)&&await write(db=>db.doc(sc+"/"+site.id).update({rooms:next}))){ const x=S.sites.get(site.id); if(x) x.rooms=next; toast(`📐 Обміри оновлено: ${rooms.length} прим. з плану`) }
+    if(cb) cb(rooms,imp) }}) }
 // ---------- 🏠 Приміщення в кошторисі: розміри → площі й периметри самі ----------
 const SURF={floor:"підлога",ceil:"стеля",walls:"стіни",perim:"периметр",skirt:"плінтус",slopes:"укоси",wf:"стіни+підлога",wc:"стіни+стеля"};
 const SURF_U={floor:"м²",ceil:"м²",walls:"м²",perim:"м.п.",skirt:"м.п.",slopes:"м.п.",wf:"м²",wc:"м²"};
@@ -4310,7 +4323,9 @@ function surfOf(name,unit){ const n=String(name||"").toLowerCase(), sq=/м²|м2
   if(/стін|стіни|перегород|шпалер|штукатур|шпаклів|фарбуван|склополот|вагонк|3 д панел|декоратив/.test(n)) return "walls";
   return null }
 const r1=v=>Math.round((+v||0)*10)/10;
-function roomM(rm){ if(!rm) return {}; if(rm.apt){ const f=+rm.area||0, p=+rm.perim||0, w=+rm.wallsS||0; return {floor:r1(f),ceil:r1(f),perim:r1(p),walls:r1(w),skirt:r1(Math.max(0,p-(+rm.doorsW||0))),slopes:r1(+rm.slopesL||0),wf:r1(w+f),wc:r1(w+f)} } const l=+rm.l||0, w=+rm.w||0, h=+rm.h||0, win=(+rm.wn||0), dor=(+rm.dn||0), ww=+rm.ww||1.4, wh=+rm.wh||1.5, dw=+rm.dw||0.9, dh=+rm.dh||2.05;
+function roomM(rm){ if(!rm) return {}; if(rm.pw?.length){ const f=+rm.area||0, h=+rm.h||0, p=rm.pw.reduce((a,w)=>a+(+w.L||0),0), ops=rm.pw.flatMap(w=>w.ops||[]), open=ops.reduce((a,o)=>a+(+o.w||0)*(+o.h||0),0), w=Math.max(0,p*h-open);
+    return {floor:r1(f),ceil:r1(f),perim:r1(p),walls:r1(w),skirt:r1(Math.max(0,p-ops.filter(o=>o.t==="d").reduce((a,o)=>a+(+o.w||0),0))),slopes:r1(ops.reduce((a,o)=>a+2*(+o.h||0)+(+o.w||0),0)),wf:r1(w+f),wc:r1(w+f)} }
+  if(rm.apt){ const f=+rm.area||0, p=+rm.perim||0, w=+rm.wallsS||0; return {floor:r1(f),ceil:r1(f),perim:r1(p),walls:r1(w),skirt:r1(Math.max(0,p-(+rm.doorsW||0))),slopes:r1(+rm.slopesL||0),wf:r1(w+f),wc:r1(w+f)} } const l=+rm.l||0, w=+rm.w||0, h=+rm.h||0, win=(+rm.wn||0), dor=(+rm.dn||0), ww=+rm.ww||1.4, wh=+rm.wh||1.5, dw=+rm.dw||0.9, dh=+rm.dh||2.05;
   const floor=+rm.area||l*w, perim=+rm.perim||(l&&w?2*(l+w):0), open=win*ww*wh+dor*dw*dh;
   const walls=Math.max(0,perim*h-open); // укоси: вікна з трьох боків + двері з трьох боків
   return {floor:r1(floor),ceil:r1(floor),perim:r1(perim),walls:r1(walls),skirt:r1(Math.max(0,perim-dor*dw)),slopes:r1(win*(2*wh+ww)+dor*(2*dh+dw)),wf:r1(walls+floor),wc:r1(walls+floor)} }
@@ -4520,7 +4535,8 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
   st.rows=[...r.rows,...st.rows.filter(x=>!x.gen)]; st.rooms=[...r.rooms,...(st.rooms||[]).filter(x=>!x.apt&&!ids.has(x.id))]; st.withMat=true; if(st.apt) delete st.apt.off; return r }
 // обміри з об'єкта (довжина × ширина) → приміщення калькулятора: 4 стіни, вікна на 2-й, двері на 4-й
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
-  if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
+  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:0.3}:{t:o.t,w:+o.w,h:+o.h})})); a.S=+r.area||0 }
+  else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
     a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area; return a }) }
 const aptTpl=n=>APT_TPL.find(x=>x.re.test(n||""))||APT_TPL[APT_TPL.length-1];
 function aptNewRoom(name){ const t=aptTpl(name); const cp=a=>JSON.parse(JSON.stringify(a||[]));
@@ -6004,7 +6020,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v301"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v302"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -7001,7 +7017,7 @@ window.__fbAI=async(imgs,prompt,onTry)=>{
   throw new Error(errs.join(" | "));
 };
 window.__fbDump=async()=>{ const out={exportedAt:new Date().toISOString(),exportedAtMs:Date.now()};
-  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,c)); out[c]=sn.docs.map(d=>{ const x=d.data(); return x.id!=null&&String(x.id)!==d.id?{...x,__docId:d.id}:{id:d.id,...x} }); /* у журналі дій поле id — це номер зміненого запису, тож власний номер документа зберігаємо в __docId */ }catch(e){ if(!c.startsWith("duo_")) throw e } }
+  for(const c of ["people","sites","tools","moves","fin","fops","clients","docs","contracts","files","offers","meta","photos","tasks","log","del","kpdrafts","tenders","firmdocs","tzsugg","partners","inbox","wlink","plans","plan_photos","duo_plans","duo_plan_photos","duo_fin","duo_sites","duo_files","duo_photos","duo_tasks","duo_docs","duo_contracts","duo_offers","duo_log","duo_del","duo_kpdrafts","duo_meta","duo_wpub"]){ try{ const sn=await getDocs(collection(fs,c)); out[c]=sn.docs.map(d=>{ const x=d.data(); return x.id!=null&&String(x.id)!==d.id?{...x,__docId:d.id}:{id:d.id,...x} }); /* у журналі дій поле id — це номер зміненого запису, тож власний номер документа зберігаємо в __docId */ }catch(e){ if(!c.startsWith("duo_")) throw e } }
   return out; };
 let drvTok=null, drvExp=0;
 window.__driveToken=async()=>{ if(drvTok&&Date.now()<drvExp) return drvTok;
