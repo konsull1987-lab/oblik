@@ -28,12 +28,12 @@ function place(r){ const g=geo(r);
   let Q=g.P.map(p=>rot(p,r.rot||0)); const mx=Math.min(...Q.map(p=>p[0])), my=Math.min(...Q.map(p=>p[1]));
   Q=Q.map(p=>[p[0]-mx+(r.x||0),p[1]-my+(r.y||0)]); const xs=Q.map(p=>p[0]), ys=Q.map(p=>p[1]);
   return Object.assign({},g,{Q,segs:Q.map((p,i)=>[p,Q[(i+1)%Q.length]]),bb:{x1:Math.min(...xs),y1:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}}) }
-function roomStat(r){ const g=geo(r); if(!g) return null; const h=r.H||0; let open=0,rev=0,sill=0,win=0,door=0,arch=0; const wo=g.lens.map(()=>0);
-  (r.ops||[]).forEach(o=>{ if(!(o.w>0&&o.h>0)||o.wall>=g.lens.length) return; const a=o.w*o.h/1e4; open+=a; wo[o.wall]+=a; rev+=(o.w+2*o.h)/100; if(o.type==="win"){ win++; sill+=o.w/100 } else if(o.type==="door") door++; else arch++ });
+function roomStat(r){ const g=geo(r); if(!g) return null; const h=r.H||0; let open=0,rev=0,revA=0,sill=0,win=0,door=0,arch=0; const wo=g.lens.map(()=>0);
+  (r.ops||[]).forEach(o=>{ if(!(o.w>0&&o.h>0)||o.wall>=g.lens.length) return; const a=o.w*o.h/1e4; open+=a; wo[o.wall]+=a; rev+=(o.w+2*o.h)/100; revA+=(o.w+2*o.h)*(o.dep||0)/1e4; if(o.type==="win"){ win++; sill+=o.w/100 } else if(o.type==="door") door++; else arch++ });
   const gross=g.perim*h/100;
-  return {g,floor:g.area,perim:g.perim,gross,open,net:Math.max(0,gross-open),rev,sill,win,door,arch,wallNet:g.lens.map((l,i)=>Math.max(0,l*h/1e4-wo[i]))} }
-function sumRooms(rooms){ const t={floor:0,perim:0,gross:0,open:0,net:0,rev:0,sill:0,win:0,door:0,arch:0,draft:0,none:[],n:0};
-  rooms.forEach(r=>{ const s=roomStat(r); if(!s){ t.none.push(r.name||"без назви"); return } t.n++; if(r.status!=="ok") t.draft++; for(const k of ["floor","perim","gross","open","net","rev","sill","win","door","arch"]) t[k]+=s[k] }); return t }
+  return {g,floor:g.area,perim:g.perim,gross,open,net:Math.max(0,gross-open),rev,revA,sill,win,door,arch,wallNet:g.lens.map((l,i)=>Math.max(0,l*h/1e4-wo[i]))} }
+function sumRooms(rooms){ const t={floor:0,perim:0,gross:0,open:0,net:0,rev:0,revA:0,sill:0,win:0,door:0,arch:0,draft:0,none:[],n:0};
+  rooms.forEach(r=>{ const s=roomStat(r); if(!s){ t.none.push(r.name||"без назви"); return } t.n++; if(r.status!=="ok") t.draft++; for(const k of ["floor","perim","gross","open","net","rev","revA","sill","win","door","arch"]) t[k]+=s[k] }); return t }
 function overlap(a,b,c,d){ const T=3;
   if(Math.abs(a[1]-b[1])<T&&Math.abs(c[1]-d[1])<T&&Math.abs(a[1]-c[1])<T) return Math.max(0,Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))-Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0])));
   if(Math.abs(a[0]-b[0])<T&&Math.abs(c[0]-d[0])<T&&Math.abs(a[0]-c[0])<T) return Math.max(0,Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]))-Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1])));
@@ -100,7 +100,7 @@ const badge=r=>!geo(r)?`<span class="pl-badge pl-b-no">Без замірів</sp
 function totalsHTML(t,title){
   return `<div class="pl-card"><div class="pl-sec">${title}</div><dl class="pl-kv">
   <dt>Підлога / стеля</dt><dd class="pl-big">${f2(t.floor)} м²</dd><dt>Стіни чисто</dt><dd>${f2(t.net)} м²</dd><dt>Стіни брутто</dt><dd>${f2(t.gross)} м²</dd>
-  <dt>Периметр (плінтус)</dt><dd>${f2(t.perim)} м</dd><dt>Вікна / двері / арки</dt><dd>${t.win} / ${t.door} / ${t.arch}</dd><dt>Укоси</dt><dd>${f2(t.rev)} м</dd><dt>Підвіконня</dt><dd>${f2(t.sill)} м</dd></dl>
+  <dt>Периметр (плінтус)</dt><dd>${f2(t.perim)} м</dd><dt>Вікна / двері / арки</dt><dd>${t.win} / ${t.door} / ${t.arch}</dd><dt>Укоси</dt><dd>${f2(t.rev)} м${t.revA?` · ${f2(t.revA)} м²`:""}</dd><dt>Підвіконня</dt><dd>${f2(t.sill)} м</dd></dl>
   ${t.none.length?`<div class="pl-msg pl-wr">Не заміряно: ${t.none.map(esc).join(", ")}</div>`:""}${t.draft?`<div class="pl-msg pl-wr">Чернеток: ${t.draft}. Позначте «Заміряно», коли перевірите.</div>`:""}</div>` }
 function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, st=r?roomStat(r):null;
   return `<div class="pl-floors">${P.floors.map(f=>`<button class="pl-chip${f.id===fl.id?" on":""}" data-a="floor" data-id="${esc(f.id)}">${esc(f.name)}</button>`).join("")}<button class="pl-chip" data-a="addFl">＋ поверх</button></div>
@@ -120,6 +120,7 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
   </div></div>` }
 function fld(label,f,val){ return `<div><label class="pl-lb" for="pl-f-${f}">${label}</label><div class="pl-inp"><input id="pl-f-${f}" inputmode="decimal" autocomplete="off" data-f="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eq-${f}">${eqTxt(val)}</span></div></div>` }
 function ofld(label,f,val){ return `<div><label class="pl-lb" for="pl-o-${f}">${label}</label><div class="pl-inp"><input id="pl-o-${f}" inputmode="decimal" autocomplete="off" data-of="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eqo-${f}">${eqTxt(val)}</span></div></div>` }
+const opDim=o=>`${o.w>0?fin(o.w):"?"}×${o.h>0?fin(o.h):"?"}${o.dep>0?", укіс "+fin(o.dep):""}`;
 const cornerTxt=w=>w.turn==="L"?"зовнішній кут":"внутрішній кут";
 function vRoom(){ const fl=FL(), r=RM(); if(!r) return ""; const sh=r.shape;
   return `<input class="pl-ttl" data-f="name" value="${esc(r.name)}" placeholder="Назва приміщення" aria-label="Назва приміщення" autocomplete="off">
@@ -153,18 +154,18 @@ function liveHTML(r){ const s=roomStat(r); let m="";
   if(r.H>0&&(r.H<200||r.H>600)) m+=`<div class="pl-msg pl-wr">Висота ${fm(r.H)} м виглядає незвично. Перевірте.</div>`;
   if(s&&!(r.H>0)) m+=`<div class="pl-msg pl-wr">Внесіть висоту, щоб порахувати стіни</div>`;
   return `<div class="pl-card"><div class="pl-box">${roomSVG(r)}</div>${m}
-  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:""}</div>` }
+  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:""}</div>` }
 function wallsHTML(r){ const s=roomStat(r);
   if(!s) return `<div class="pl-sec">Стіни і проєми</div><p class="pl-mut" style="margin:0">Внесіть розміри, і тут з'являться стіни. На них додасте вікна, двері й фото.</p>`;
   return `<div class="pl-sec">Стіни і проєми</div>`+s.g.lens.map((len,i)=>{ const ops=(r.ops||[]).filter(o=>o.wall===i), phs=(r.ph||[]).filter(p=>p.w===i);
    return `<div class="pl-wall"><div class="pl-wh"><b>Стіна ${i+1}</b><span>${fm(len)} м</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
-   ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]} <span class="pl-num">${o.w>0?fin(o.w):"?"}×${o.h>0?fin(o.h):"?"}</span></button>`).join("")}</div>`:""}
+   ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]} <span class="pl-num">${opDim(o)}</span></button>`).join("")}</div>`:""}
    ${ops.map(o=>openEd===o.id?opEditor(o,len):"").join("")}
    <div class="pl-row"><button class="pl-b" data-a="addOp" data-i="${i}">＋ проєм</button>${ctx.canWrite?`<label class="pl-b">📷 Фото${phs.length?` (${phs.length})`:""}<input type="file" accept="image/*" capture="environment" data-photo="${i}" hidden></label>`:""}</div>
    ${phs.length?`<div class="pl-thumbs">${phs.map(p=>`<button data-a="viewPh" data-id="${esc(p.id)}" aria-label="Фото стіни ${i+1}"><img data-ph="${esc(p.id)}" alt=""></button>`).join("")}</div>`:""}</div>` }).join("") }
 function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:10px">${Object.entries(TYPES).map(([k,t])=>`<button class="pl-chip${o.type===k?" on":""}" data-a="opType" data-v="${k}">${t}</button>`).join("")}</div>
-  <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld("Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}</div>
+  <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld("Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
   <p class="pl-hint">«Від лівого кута»: стоячи в кімнаті обличчям до стіни.</p>
   <div id="plOpErr">${bad?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:""}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closeOp">Готово</button><button class="pl-b pl-dang" data-a="delOp">Видалити проєм</button></div></div>` }
@@ -188,7 +189,7 @@ function save(){ clearTimeout(tmr); if(!dirty||!ctx.canWrite||!S.db) return; dir
 function exportRooms(){ const multi=P.floors.length>1, out=[];
   P.floors.forEach(f=>f.rooms.forEach(r=>{ const s=roomStat(r); if(!s) return; const ops=(r.ops||[]).filter(o=>o.w>0&&o.h>0&&o.wall<s.g.lens.length), win=ops.filter(o=>o.type==="win"), dr=ops.filter(o=>o.type==="door");
     const x={id:"pl_"+r.id,plan:1,name:(multi?f.name+" · ":"")+(r.name||"Приміщення"),area:Math.round(s.floor*100)/100,perim:Math.round(s.perim*100)/100,wn:win.length,dn:dr.length,
-      pw:s.g.lens.map((L,i)=>({L:L/100,ops:ops.filter(o=>o.wall===i).map(o=>({t:o.type==="win"?"w":o.type==="door"?"d":"a",w:o.w/100,h:o.h/100}))}))};
+      pw:s.g.lens.map((L,i)=>({L:L/100,ops:ops.filter(o=>o.wall===i).map(o=>({t:o.type==="win"?"w":o.type==="door"?"d":"a",w:o.w/100,h:o.h/100,...(o.dep>0?{d:o.dep/100}:{})}))}))};
     if(r.H>0) x.h=r.H/100; if(r.shape==="rect"){ x.l=r.L/100; x.w=r.W/100 }
     if(win[0]){ x.ww=win[0].w/100; x.wh=win[0].h/100 } if(dr[0]){ x.dw=dr[0].w/100; x.dh=dr[0].h/100 }
     out.push(x) }));
@@ -207,7 +208,7 @@ function newRoom(fl,after){ let x=0,y=0; const ref=after||fl.rooms[fl.rooms.leng
   fl.rooms.splice(after?fl.rooms.indexOf(after)+1:fl.rooms.length,0,r); return r }
 function summary(){ const L=[ctx.site.name||"Об'єкт"];
   P.floors.forEach(f=>{ L.push("",f.name); f.rooms.forEach(r=>{ const s=roomStat(r); if(!s){ L.push(`${r.name||"Без назви"}: не заміряно`); return }
-    L.push(`${r.name||"Без назви"}${r.status==="ok"?"":" (чернетка)"}: підлога ${f2(s.floor)} м², периметр ${f2(s.perim)} м, висота ${fm(r.H)} м, стіни чисто ${f2(s.net)} м²${s.win?`, вікон ${s.win}`:""}${s.door?`, дверей ${s.door}`:""}${s.arch?`, арок ${s.arch}`:""}${s.rev?`, укоси ${f2(s.rev)} м`:""}`) });
+    L.push(`${r.name||"Без назви"}${r.status==="ok"?"":" (чернетка)"}: підлога ${f2(s.floor)} м², периметр ${f2(s.perim)} м, висота ${fm(r.H)} м, стіни чисто ${f2(s.net)} м²${s.win?`, вікон ${s.win}`:""}${s.door?`, дверей ${s.door}`:""}${s.arch?`, арок ${s.arch}`:""}${s.rev?`, укоси ${f2(s.rev)} м${s.revA?` (${f2(s.revA)} м²)`:""}`:""}`) });
     const t=sumRooms(f.rooms); L.push(`Разом ${f.name}: підлога ${f2(t.floor)} м², стіни чисто ${f2(t.net)} м², периметр ${f2(t.perim)} м, укоси ${f2(t.rev)} м`) });
   return L.join("\n") }
 function undoToast(msg,fn){ const t=$p("#plToast"); t.innerHTML=`<span>${esc(msg)}</span><button class="pl-b pl-pri" data-a="undo">Повернути</button>`; t.hidden=false; undoFn=fn; clearTimeout(undoT); undoT=setTimeout(()=>{ t.hidden=true; undoFn=null },6500) }
@@ -219,6 +220,7 @@ async function compress(file){ const url=URL.createObjectURL(file);
     for(let k=0;k<6;k++){ const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement("canvas"); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc); c.getContext("2d").drawImage(img,0,0,c.width,c.height); d=c.toDataURL("image/jpeg",q); if(d.length<220000) return d; max*=.8; q=Math.max(.35,q-.07) }
     return d.length<400000?d:null }finally{ URL.revokeObjectURL(url) } }
 // крок «Назад» телефона: у приміщенні — повернутись до плану (порожній маркер, який застосунок вміє закривати)
+function lastDep(type,r,skip){ const all=[...(r.ops||[]),...P.floors.flatMap(f=>f.rooms).filter(x=>x!==r).flatMap(x=>x.ops||[])].filter(o=>o!==skip&&o.dep>0); const same=all.filter(o=>o.type===type); return (same[same.length-1]||all[all.length-1]||{}).dep||null }
 function goRoom(id){ rid=id; openEd=null; view="room"; if(!roomBk){ roomBk=document.createElement("div"); roomBk.dataset.bk="1"; roomBk.style.display="none"; roomBk._close=()=>{ roomBk=null; view="plan"; openEd=null; render() }; document.body.appendChild(roomBk) } render(); root.scrollTop=0 }
 function goPlan(){ view="plan"; openEd=null; if(roomBk){ const b=roomBk; roomBk=null; b.remove() } render(); root.scrollTop=0 }
 function close(){ save(); if(roomBk){ const b=roomBk; roomBk=null; b.remove() } const r=root; root=null; document.removeEventListener("pointerdown",onDown); document.removeEventListener("visibilitychange",onVis);
@@ -249,9 +251,9 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "turn":{ const w=r.walls[+b.dataset.i]; w.turn=w.turn==="L"?"R":"L"; touch(); b.textContent=cornerTxt(w); b.classList.toggle("on",w.turn==="L"); updLive(); break }
   case "addWall": r.walls.push({len:null,turn:"R"}); touch(); render(); setTimeout(()=>{ const l=root.querySelectorAll("[data-wl]"); l[l.length-1]?.focus() },60); break;
   case "delWall": r.walls.pop(); r.ops=r.ops.filter(x=>x.wall<r.walls.length); touch(); render(); break;
-  case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null}; r.ops.push(op); openEd=op.id; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
+  case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; r.ops.push(op); openEd=op.id; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
   case "editOp": openEd=openEd===b.dataset.id?null:b.dataset.id; updLive(); break;
-  case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; touch(); updLive() } break }
+  case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op); touch(); updLive() } break }
   case "closeOp":{ const op=r.ops.find(x=>x.id===openEd); if(op&&!(op.w>0&&op.h>0)) r.ops=r.ops.filter(x=>x!==op); openEd=null; touch(); updLive(); break }
   case "delOp":{ const i=r.ops.findIndex(x=>x.id===openEd); if(i<0) return; const cp=r.ops[i]; r.ops.splice(i,1); openEd=null; touch(); updLive(); undoToast(`${TYPES[cp.type]} видалено`,()=>{ r.ops.splice(i,0,cp); touch(); updLive() }); break }
   case "viewPh":{ const id=b.dataset.id, ov=document.createElement("div"); ov.className="pl-ov"; ov.dataset.bk="1";
@@ -268,7 +270,7 @@ function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
   if(t.dataset.wl!=null){ const w=r.walls[+t.dataset.wl]; w.len=parseLen(t.value,true); const q=$p("#pl-eqw-"+t.dataset.wl); if(q) q.textContent=eqTxt(w.len); touch(); updLive(); return }
   if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; op[t.dataset.of]=parseLen(t.value); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
-    root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=`${op.w>0?fin(op.w):"?"}×${op.h>0?fin(op.h):"?"}`) } }
+    root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
 async function onChange(e){ const t=e.target;
   if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of){ const v=parseLen(t.value,!t.dataset.of); if(v!=null) t.value=fin(v) }
   if(t.dataset.photo!=null&&t.files?.[0]){ const r=RM(); if(!r||!S.db) return; const w=+t.dataset.photo; toast("Стискаю фото…");

@@ -4535,7 +4535,7 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
   st.rows=[...r.rows,...st.rows.filter(x=>!x.gen)]; st.rooms=[...r.rooms,...(st.rooms||[]).filter(x=>!x.apt&&!ids.has(x.id))]; st.withMat=true; if(st.apt) delete st.apt.off; return r }
 // обміри з об'єкта (довжина × ширина) → приміщення калькулятора: 4 стіни, вікна на 2-й, двері на 4-й
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
-  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:0.3}:{t:o.t,w:+o.w,h:+o.h})})); a.S=+r.area||0 }
+  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})})})); a.S=+r.area||0 }
   else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
     a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area; return a }) }
 const aptTpl=n=>APT_TPL.find(x=>x.re.test(n||""))||APT_TPL[APT_TPL.length-1];
@@ -6020,7 +6020,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v302"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v303"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
