@@ -96,7 +96,7 @@ function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=se
   return [c[0]+((k||0)-((cl||1)-1)/2)*rad*2.5,c[1]-rad*4.2] }
 function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).filter(p=>p.wall<0).length; let s="",k=0;
   (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(!lay[ptLay(p.t)]) return; const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl);
-    s+=`<g class="pl-pt pl-pt-${d.g}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text>${p.n>1?`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" style="fill:var(--text)">×${p.n}</text>`:""}</g>` });
+    s+=`<g class="pl-pt pl-pt-${d.g}${openPt===p.id?" pl-pton":""}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text>${p.n>1?`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" style="fill:var(--text)">×${p.n}</text>`:""}</g>` });
   return s }
 // довжини: кабель від щитка, труби від стояка — по горизонталі кутом (як іде траса), плюс спуск/підйом по стіні, плюс 10% і запас
 function ptCalc(fl){ const pl=new Map(), res=new Map(); let panel=null, riser=null;
@@ -157,13 +157,44 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
   let s=`<svg class="pl-mini" viewBox="${x1-pad} ${y1-pad} ${x2-x1+2*pad} ${y2-y1+2*pad}" role="img" aria-label="Схема приміщення">`;
   if(closed) s+=`<polygon points="${pts}" class="pl-fl"/><polygon points="${pts}" class="pl-w" stroke-width="${ww}"/>`;
   else s+=`<polyline points="${pts}" class="pl-w" stroke-width="${ww}"/><line x1="${P[P.length-1][0]}" y1="${P[P.length-1][1]}" x2="0" y2="0" class="pl-ar" stroke-width="${ww*.4}" stroke-dasharray="${ww*2} ${ww*1.5}"/>`;
+  if(actW!=null&&segs[actW]){ const [a,b]=segs[actW]; s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-acw" stroke-width="${ww*2.2}"/>` }
   s+=opsSVG(r,segs,ww)+wallLabels(segs,lens,fs,true);
+  const ao=(r.ops||[]).find(o=>o.id===openEd); if(ao&&segs[ao.wall]&&ao.w>0){ const [a,b]=segs[ao.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], o=Math.min(Math.max(0,ao.off||0),Math.max(0,L-ao.w));
+    s+=`<line x1="${a[0]+u[0]*o}" y1="${a[1]+u[1]*o}" x2="${a[0]+u[0]*(o+ao.w)}" y2="${a[1]+u[1]*(o+ao.w)}" class="pl-aco" stroke-width="${ww*2.6}"/>` }
   if(closed&&(r.pts||[]).length) s+=ptsSVG(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww);
+  segs.forEach(([a,b],i)=>{ s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-hit" data-a="actW" data-i="${i}" stroke-width="${fs*1.4}"><title>Стіна ${i+1}</title></line>` });
   if(g&&r.shape==="poly"&&g.gap>3){ const e=polyPts(r).pop(); s+=`<circle cx="${e[0]}" cy="${e[1]}" r="${ww*1.6}" class="pl-bad"/>` }
   return s+"</svg>" }
 
+// розгортка стіни: вигляд зсередини кімнати — проєми й точки на своїй висоті, з розмірами для того, що зараз редагується
+function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; const H=r.H||270, fs=Math.max(L,H)/12, pad=fs*1.4, Y=h=>H-h, short=L<fs*13;
+  let g=`<svg class="pl-elev" viewBox="${-pad} ${-pad*1.3} ${L+2*pad} ${H+pad*2.7}" role="img" aria-label="Розгортка стіни ${i+1}"><rect x="0" y="0" width="${L}" height="${H}" class="pl-ew"/>`;
+  (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,o.off||0),Math.max(0,L-o.w));
+    g+=`<rect x="${x}" y="${Y(b+o.h)}" width="${o.w}" height="${o.h}" class="pl-eo pl-eo-${o.type}${openEd===o.id?" on":""}"/>` });
+  (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; const x=Math.min(Math.max(0,p.off??L/2),L), rad=fs*.4, on=openPt===p.id;
+    const subs=d.fx?(d.fx.length?d.fx:[[p.t,40]]):[[p.t,p.h??d.h??0]];
+    subs.forEach(([st,h],k)=>{ const dd=PT[st]||d, xx=x+(k-(subs.length-1)/2)*rad*2.3;
+      g+=`<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rad}"/><text x="${xx}" y="${Y(h)+rad*.38}" font-size="${rad*(dd.s.length>1?.85:1.1)}" text-anchor="middle">${dd.s}</text></g>` });
+    if(d.fx) g+=`<text x="${x}" y="${Y(Math.max(...subs.map(q=>q[1])))-rad*1.7}" font-size="${fs*.5}" text-anchor="middle" class="pl-tm">${esc(d.n)}</text>`;
+    else if(p.n>1) g+=`<text x="${x+rad*1.2}" y="${Y(p.h??d.h??0)-rad*.9}" font-size="${fs*.5}" class="pl-tx">×${p.n}</text>` });
+  const dim=(x,h)=>`<line x1="0" y1="${H+fs*.55}" x2="${x}" y2="${H+fs*.55}" class="pl-dim"/><line x1="${x}" y1="${H}" x2="${x}" y2="${H+fs*.8}" class="pl-dim"/><text x="${Math.max(x/2,fs*.9)}" y="${H+fs*1.35}" font-size="${fs*.6}" text-anchor="middle" class="pl-tw">${fin(x)}</text>`
+    +(h!=null&&h>0?`<line x1="${x}" y1="${H}" x2="${x}" y2="${Y(h)}" class="pl-dim"/><text x="${x+fs*.35}" y="${Y(h/2)+fs*.2}" font-size="${fs*.6}" class="pl-tw">${fin(h)}</text>`:"");
+  const ap=(r.pts||[]).find(p=>p.id===openPt&&p.wall===i), ao=(r.ops||[]).find(o=>o.id===openEd&&o.wall===i);
+  if(ap) g+=dim(Math.min(Math.max(0,ap.off??L/2),L),PT[ap.t]?.fx?null:(ap.h??PT[ap.t]?.h));
+  else if(ao&&ao.w>0) g+=dim(Math.max(0,Math.min(ao.off||0,L)),ao.type==="win"?(ao.sill??85):null);
+  g+=`<text x="0" y="${-fs*.45}" font-size="${fs*.6}" class="pl-tm">${short?"← лів.":"← лівий кут"}</text><text x="${L}" y="${-fs*.45}" font-size="${fs*.6}" text-anchor="end" class="pl-tm">${short?"прав. →":"правий кут →"}</text>`;
+  return g+"</svg>" }
+// схема зверху екрана: план кімнати (+ розгортка активної стіни), закріплюється кнопкою
+function sketchHTML(r){ const s=roomStat(r), L=actW!=null?(s?.g.lens[actW]??(r.shape==="poly"?r.walls?.[actW]?.len:null)):null, el=actW!=null&&s&&s.g.lens[actW]?elevSVG(r,actW):"";
+  return `<div class="pl-skg${el?" two":""}"><div class="pl-box">${roomSVG(r)}</div>${el?`<div class="pl-box">${el}</div>`:""}</div>
+  <div class="pl-skbar">${actW!=null?`<b>Стіна ${actW+1}</b>${L?` · ${fm(L)} м`:""}${el?` · висота ${fm(r.H||270)} м`:""}<button class="pl-b pl-gh pl-sm" data-a="actW" data-i="-1" aria-label="Зняти вибір стіни">✕</button>`:`<span class="pl-mut">Торкніться стіни на схемі, щоб перейти до неї</span>`}
+  <button class="pl-b pl-sm${pin?" pl-pin":""}" data-a="pin" style="margin-left:auto">${pin?"📌 Закріплено":"📌 Закріпити"}</button></div>` }
+function renderSketch(){ const r=RM(), e=$p("#plSketch"); if(!r||!e) return; e.className="pl-sketch"+(pin?" pin":""); e.innerHTML=sketchHTML(r);
+  root.querySelectorAll(".pl-wall[data-w]").forEach(x=>x.classList.toggle("pl-wact",+x.dataset.w===actW));
+  requestAnimationFrame(()=>{ if(root&&e.isConnected) root.style.setProperty("--plSk",(pin?e.offsetHeight:0)+"px") }) }
+
 /* ---------- стан ---------- */
-let lay={e:1,w:1,r:0}, openPt=null, pickW=null;
+let lay={e:1,w:1,r:0}, openPt=null, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
 let P=null, ctx=null, root=null, view="plan", fid=null, rid=null, sel=null, openEd=null, addFl=false, tmr=null, dirty=false, roomBk=null, undoFn=null, undoT=null;
 const PH={};
 const FL=()=>P&&(P.floors.find(f=>f.id===fid)||P.floors[0]);
@@ -202,6 +233,7 @@ const cornerTxt=w=>w.turn==="L"?"зовнішній кут":"внутрішні�
 function vRoom(){ const fl=FL(), r=RM(); if(!r) return ""; const sh=r.shape;
   return `<input class="pl-ttl" data-f="name" value="${esc(r.name)}" placeholder="Назва приміщення" aria-label="Назва приміщення" autocomplete="off">
   <div class="pl-row" style="margin-top:8px">${NAMES.map(n=>`<button class="pl-chip" data-a="nm" data-v="${n}">${n}</button>`).join("")}</div>
+  <div id="plSketch" class="pl-sketch${pin?" pin":""}">${sketchHTML(r)}</div>
   <div class="pl-redit"><div class="pl-a"><div class="pl-card">
    <div class="pl-sec">Форма</div>
    <div class="pl-row" style="margin-bottom:12px">${[["rect","Прямокутна"],["poly","Складна"],["none","Без замірів"]].map(([k,t])=>`<button class="pl-chip${sh===k?" on":""}" data-a="shape" data-v="${k}">${t}</button>`).join("")}</div>
@@ -230,12 +262,12 @@ function liveHTML(r){ const s=roomStat(r); let m="";
   if((r.shape==="rect"?[r.L,r.W]:(r.walls||[]).map(w=>w.len)).some(v=>v>0&&v<50)) m+=`<div class="pl-msg pl-wr">Є стіна коротша за 50 см. Перевірте, чи це не помилка</div>`;
   if(r.H>0&&(r.H<200||r.H>600)) m+=`<div class="pl-msg pl-wr">Висота ${fm(r.H)} м виглядає незвично. Перевірте.</div>`;
   if(s&&!(r.H>0)) m+=`<div class="pl-msg pl-wr">Внесіть висоту, щоб порахувати стіни</div>`;
-  return `<div class="pl-card"><div class="pl-box">${roomSVG(r)}</div>${m}
-  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:""}</div>${(r.pts||[]).length?ptSumHTML([ptCalc(FL()).get(r.id)],"Електрика і сантехніка"):""}` }
+  return `<div class="pl-card"><div class="pl-sec">Розрахунок</div>${m}
+  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:`<p class="pl-mut" style="margin:0">Внесіть розміри — тут з'являться площі.</p>`}</div>${(r.pts||[]).length?ptSumHTML([ptCalc(FL()).get(r.id)],"Електрика і сантехніка"):""}` }
 function wallsHTML(r){ const s=roomStat(r), pts=i=>(r.pts||[]).filter(p=>p.wall===i);
   if(!s) return `<div class="pl-sec">Стіни і проєми</div><p class="pl-mut" style="margin:0">Внесіть розміри, і тут з'являться стіни. На них додасте вікна, двері й фото.</p>`;
   return `<div class="pl-sec">Стіни і проєми</div>`+s.g.lens.map((len,i)=>{ const ops=(r.ops||[]).filter(o=>o.wall===i), phs=(r.ph||[]).filter(p=>p.w===i);
-   return `<div class="pl-wall"><div class="pl-wh"><b>Стіна ${i+1}</b><span>${fm(len)} м</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
+   return `<div class="pl-wall${actW===i?" pl-wact":""}" id="pl-wall-${i}" data-w="${i}"><div class="pl-wh" data-a="actW" data-i="${i}"><b>Стіна ${i+1}</b><span>${fm(len)} м</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
    ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]} <span class="pl-num">${opDim(o)}</span></button>`).join("")}</div>`:""}
    ${ops.map(o=>openEd===o.id?opEditor(o,len):"").join("")}
    ${pts(i).length?`<div class="pl-row" style="margin-bottom:8px">${pts(i).map(ptChip).join("")}</div>`:""}
@@ -268,8 +300,8 @@ function render(){ if(!root) return; const m=$p("#plMain"); if(!P){ return }
   if(view==="room"&&!RM()) view="plan";
   $p("#plBack").textContent=view==="room"?"← План":"← Готово";
   $p("#plTitle").textContent=view==="room"?`${ctx.site.name||"Об'єкт"} · ${FL().name}`:`📐 ${ctx.site.name||"Об'єкт"}`;
-  m.innerHTML=view==="room"?vRoom():vPlan(); fillPhotos() }
-function updLive(skipWalls){ const r=RM(); if(!r) return; const l=$p("#plLive"); if(l) l.innerHTML=liveHTML(r);
+  m.innerHTML=view==="room"?vRoom():vPlan(); fillPhotos(); root.style.setProperty("--plTop",$p(".pl-top").offsetHeight+"px"); if(view==="room") renderSketch() }
+function updLive(skipWalls){ const r=RM(); if(!r) return; const l=$p("#plLive"); if(l) l.innerHTML=liveHTML(r); renderSketch();
   if(!skipWalls){ const w=$p("#plWalls"); if(w) w.innerHTML=wallsHTML(r); fillPhotos() }
   else{ const s=roomStat(r); if(s) s.wallNet.forEach((v,i)=>{ const e=$p("#pl-wnet-"+i); if(e) e.textContent="чисто "+f2(v)+" м²" }) } }
 function setSt(k,extra){ const T={saving:"Зберігаю…",ok:"✓ Збережено",off:"📴 Без інтернету: збережено на телефоні",slow:"⏳ Відправляю…",err:"⚠️ Не збереглось"+(extra?": "+extra:""),ro:"👁 Лише перегляд",load:""}; const e=$p("#plSync"); if(e) e.textContent=T[k]??"" }
@@ -317,7 +349,7 @@ async function compress(file){ const url=URL.createObjectURL(file);
     return d.length<400000?d:null }finally{ URL.revokeObjectURL(url) } }
 // крок «Назад» телефона: у приміщенні — повернутись до плану (порожній маркер, який застосунок вміє закривати)
 function lastDep(type,r,skip){ const all=[...(r.ops||[]),...P.floors.flatMap(f=>f.rooms).filter(x=>x!==r).flatMap(x=>x.ops||[])].filter(o=>o!==skip&&o.dep>0); const same=all.filter(o=>o.type===type); return (same[same.length-1]||all[all.length-1]||{}).dep||null }
-function goRoom(id){ rid=id; openEd=null; openPt=null; pickW=null; view="room"; if(!roomBk){ roomBk=document.createElement("div"); roomBk.dataset.bk="1"; roomBk.style.display="none"; roomBk._close=()=>{ roomBk=null; view="plan"; openEd=null; render() }; document.body.appendChild(roomBk) } render(); root.scrollTop=0 }
+function goRoom(id){ rid=id; openEd=null; openPt=null; pickW=null; actW=null; view="room"; if(!roomBk){ roomBk=document.createElement("div"); roomBk.dataset.bk="1"; roomBk.style.display="none"; roomBk._close=()=>{ roomBk=null; view="plan"; openEd=null; render() }; document.body.appendChild(roomBk) } render(); root.scrollTop=0 }
 function goPlan(){ view="plan"; openEd=null; if(roomBk){ const b=roomBk; roomBk=null; b.remove() } render(); root.scrollTop=0 }
 function close(){ save(); if(roomBk){ const b=roomBk; roomBk=null; b.remove() } const r=root; root=null; document.removeEventListener("pointerdown",onDown); document.removeEventListener("visibilitychange",onVis);
   if(r?.isConnected) r.remove(); const cb=ctx.onRooms; if(P&&cb) try{ cb(exportRooms(),P.imported||[]) }catch(e){ console.warn(e) } }
@@ -334,7 +366,7 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
     P.floors.push(f); addFl=false; fid=f.id; sel=null; touch(); render(); break }
   case "delFloor":{ if(P.floors.length<2) return; const i=P.floors.indexOf(fl), cp=clone(fl); P.floors.splice(i,1); fid=P.floors[Math.max(0,i-1)].id; touch(); render(); undoToast(`${cp.name} видалено`,()=>{ P.floors.splice(i,0,cp); fid=cp.id; touch(); render() }); break }
   case "addRoom":{ const x=newRoom(fl); touch(); goRoom(x.id); setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
-  case "nextRoom":{ const x=newRoom(fl,r); touch(); rid=x.id; openEd=null; openPt=null; pickW=null; render(); root.scrollTop=0; setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
+  case "nextRoom":{ const x=newRoom(fl,r); touch(); rid=x.id; openEd=null; openPt=null; pickW=null; actW=null; render(); root.scrollTop=0; setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
   case "openRoom": goRoom(b.dataset.id); break;
   case "rotRoom":{ const x=fl.rooms.find(q=>q.id===sel); if(x){ x.rot=((x.rot||0)+1)%4; touch(); render() } break }
   case "delRoom":{ const x=r||fl.rooms.find(q=>q.id===sel); if(!x) return; const i=fl.rooms.indexOf(x), cp=clone(x); fl.rooms.splice(i,1); sel=null; touch(); if(view==="room") goPlan(); else render(); undoToast(`${cp.name||"Приміщення"} видалено`,()=>{ fl.rooms.splice(i,0,cp); touch(); render() }); break }
@@ -347,16 +379,18 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "turn":{ const w=r.walls[+b.dataset.i]; w.turn=w.turn==="L"?"R":"L"; touch(); b.textContent=cornerTxt(w); b.classList.toggle("on",w.turn==="L"); updLive(); break }
   case "addWall": r.walls.push({len:null,turn:"R"}); touch(); render(); setTimeout(()=>{ const l=root.querySelectorAll("[data-wl]"); l[l.length-1]?.focus() },60); break;
   case "delWall": r.walls.pop(); r.ops=r.ops.filter(x=>x.wall<r.walls.length); r.pts=(r.pts||[]).filter(x=>x.wall<r.walls.length); touch(); render(); break;
-  case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; r.ops.push(op); openEd=op.id; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
-  case "editOp": openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; updLive(); break;
+  case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; r.ops.push(op); openEd=op.id; actW=op.wall; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
+  case "editOp":{ openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; const o=(r.ops||[]).find(x=>x.id===openEd); if(o) actW=o.wall; updLive(); break }
   case "lay": lay[b.dataset.v]=lay[b.dataset.v]?0:1; render(); break;
-  case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; openPt=null; openEd=null; updLive(); break }
+  case "pin": pin=!pin; try{ localStorage.setItem("pl.pin",pin?"1":"0") }catch(_){} renderSketch(); break;
+  case "actW":{ const i=+b.dataset.i; actW=i<0?null:i; renderSketch(); if(i>=0&&b.closest("svg")) $p("#pl-wall-"+i)?.scrollIntoView({behavior:"smooth",block:"start"}); break }
+  case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; actW=i; openPt=null; openEd=null; updLive(); break }
   case "newPt":{ const tt=b.dataset.v, d=PT[tt], wall=pickW; if(!d||wall==null) return; const s=roomStat(r), len=s?s.g.lens[wall]:0, last=(r.pts||[]).filter(p=>p.wall===wall).pop();
     if(d.one) P.floors.forEach(f=>f.rooms.forEach(x=>{ if((x.pts||[]).some(p=>p.t===tt)){ x.pts=x.pts.filter(p=>p.t!==tt); toast(d.n+" перенесено сюди") } }));
     const pt={id:uid(),t:tt,wall,off:Math.round(last?Math.min(len,(last.off??len/2)+(d.fx?80:30)):len/2),h:d.fx?null:(d.h??null),n:d.dn||1};
-    (r.pts=r.pts||[]).push(pt); pickW=null; openPt=pt.id; touch(); updLive(); setTimeout(()=>$p("#pl-p-off")?.focus(),60); break }
+    (r.pts=r.pts||[]).push(pt); pickW=null; openPt=pt.id; actW=wall; touch(); updLive(); setTimeout(()=>$p("#pl-p-off")?.focus(),60); break }
   case "addCeil":{ const d=PT[b.dataset.v]; const pt={id:uid(),t:b.dataset.v,wall:-1,n:d.dn||1}; (r.pts=r.pts||[]).push(pt); openPt=pt.id; pickW=null; touch(); updLive(); setTimeout(()=>$p("#pl-p-n")?.focus(),60); break }
-  case "editPt": openPt=openPt===b.dataset.id?null:b.dataset.id; pickW=null; openEd=null; updLive(); break;
+  case "editPt":{ openPt=openPt===b.dataset.id?null:b.dataset.id; pickW=null; openEd=null; const p=(r.pts||[]).find(x=>x.id===openPt); if(p&&p.wall>=0) actW=p.wall; updLive(); break }
   case "closePt": openPt=null; updLive(); break;
   case "delPt":{ const i=(r.pts||[]).findIndex(x=>x.id===openPt); if(i<0) return; const cp=r.pts[i]; r.pts.splice(i,1); openPt=null; touch(); updLive(); undoToast(`${PT[cp.t]?.n||"Точку"} видалено`,()=>{ r.pts.splice(i,0,cp); touch(); updLive() }); break }
   case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op); touch(); updLive() } break }
@@ -436,11 +470,22 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-rrow:last-child{border-bottom:0}
 .pl-kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin:0;font-size:15px}.pl-kv dt{color:var(--muted)}.pl-kv dd{margin:0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.pl-big{font-size:19px;font-weight:700}
 .pl-redit{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);margin-top:14px}
-@media(min-width:900px){.pl-redit{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.pl-a{grid-column:1;grid-row:1}.pl-bb{grid-column:1;grid-row:2}.pl-live{grid-column:2;grid-row:1/span 2;position:sticky;top:64px;align-self:start}}
+@media(min-width:900px){.pl-redit{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.pl-a{grid-column:1;grid-row:1}.pl-bb{grid-column:1;grid-row:2}.pl-live{grid-column:2;grid-row:1/span 2;position:sticky;top:calc(var(--plTop,60px) + var(--plSk,0px) + 8px);align-self:start}}
 .pl-wrow{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}.pl-wn2{font-weight:700;color:var(--muted);text-align:center}.pl-wrow .pl-eq{grid-column:2}
 .pl-wall{border-top:1px solid var(--line);padding:12px 0}.pl-wall:first-of-type{border-top:0;padding-top:0}
 .pl-wh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:8px}
 .pl-opc{min-height:38px;font-size:14px;border-radius:8px}.pl-sw{width:10px;height:10px;border-radius:2px;display:inline-block}.pl-sw-win{background:#2f7fe0}.pl-sw-door{background:#cf5530}.pl-sw-arch{background:var(--muted)}
+.pl-sketch{margin-top:12px}.pl-sketch.pin{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0 4px;margin-left:-2px;margin-right:-2px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
+.pl-skg{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}.pl-skg.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pl-sketch .pl-mini,.pl-elev{display:block;width:100%;height:clamp(140px,30vh,300px)}
+.pl-skbar{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;min-height:36px}.pl-sm{min-height:34px;padding:0 10px;font-size:13px}.pl-pin{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
+.pl-hit{stroke:transparent;cursor:pointer;pointer-events:stroke}.pl-acw{stroke:var(--accent);stroke-linecap:round;opacity:.55}.pl-aco{stroke:var(--warn);opacity:.45;stroke-linecap:round}
+.pl-pton circle{stroke:var(--warn)!important;stroke-width:3px!important}
+.pl-ew{fill:var(--card);stroke:var(--text);stroke-width:2px;vector-effect:non-scaling-stroke}
+.pl-eo{stroke-width:1.5px;vector-effect:non-scaling-stroke}.pl-eo.on{stroke-width:3px}.pl-eo-win{fill:rgba(47,127,224,.22);stroke:#2f7fe0}.pl-eo-door{fill:rgba(207,85,48,.18);stroke:#cf5530}.pl-eo-arch{fill:transparent;stroke:var(--muted);stroke-dasharray:4 3}
+.pl-dim{stroke:var(--warn);stroke-width:1.5px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.pl-wall{scroll-margin-top:calc(var(--plTop,60px) + var(--plSk,0px) + 8px)}.pl-wh[data-a]{cursor:pointer}
+.pl-wact{background:color-mix(in srgb,var(--accent) 9%,transparent);margin:0 -14px;padding-left:14px;padding-right:14px;border-radius:10px}
 .pl-pt circle{stroke:var(--card);stroke-width:1.5px;vector-effect:non-scaling-stroke}.pl-pt text{fill:#fff;font-weight:700}
 .pl-pt-e circle{fill:#d99a00}.pl-pt-w circle{fill:#2f7fe0}.pl-pt-s circle{fill:#8b5e3c}.pl-pt-f circle{fill:var(--accent)}
 .pl-rt-e{stroke:#d99a00}.pl-rt-w{stroke:#2f7fe0}
@@ -465,6 +510,7 @@ function open(opts){ if(root) close(); ctx=opts; P=null; view="plan"; sel=null; 
   root=document.createElement("div"); root.className="pl"; root.dataset.bk="1"; root._close=close;
   root.innerHTML=`<div class="pl-top"><button class="pl-b" id="plBack" data-a="back">← Готово</button><div id="plTitle"></div><div id="plSync"></div></div><main id="plMain"></main><div id="plToast" hidden></div>`;
   root.addEventListener("click",onClick); root.addEventListener("input",onInput); root.addEventListener("change",onChange);
+  root.addEventListener("focusin",e=>{ const d=e.target.dataset||{}; const w=d.wl!=null?+d.wl:d.f==="L"?0:d.f==="W"?1:null; if(w!=null&&w!==actW&&view==="room"){ actW=w; renderSketch() } });
   root.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.tagName==="INPUT"&&e.target.type!=="file") e.target.blur() });
   document.addEventListener("pointerdown",onDown); document.addEventListener("visibilitychange",onVis);
   document.body.appendChild(root); $p("#plTitle").textContent="📐 "+(ctx.site.name||"Об'єкт"); load() }
