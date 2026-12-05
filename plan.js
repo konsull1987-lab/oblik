@@ -46,8 +46,10 @@ function labelPt(Q,bb){ let best=[(bb.x1+bb.x2)/2,(bb.y1+bb.y2)/2],bd=-1; const 
   return best }
 
 /* ---------- малювання ---------- */
+// відступ від лівого кута; якщо міряли від правого (fr), рахуємо від протилежного кінця стіни з урахуванням ширини
+const offL=(o,L,w)=>o.fr?L-(o.off||0)-(w||0):(o.off||0);
 function opsSVG(r,segs,ww){ let s="";
-  (r.ops||[]).forEach(o=>{ const sg=segs[o.wall]; if(!sg||!(o.w>0)) return; const [a,b]=sg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], off=Math.min(Math.max(0,o.off||0),Math.max(0,L-o.w));
+  (r.ops||[]).forEach(o=>{ const sg=segs[o.wall]; if(!sg||!(o.w>0)) return; const [a,b]=sg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], off=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
     const p1=[a[0]+u[0]*off,a[1]+u[1]*off], p2=[a[0]+u[0]*(off+o.w),a[1]+u[1]*(off+o.w)];
     const ln=(c,w,x)=>`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="${c}" stroke-width="${w}" ${x||""}/>`;
     s+=ln("pl-gp",ww*1.2);
@@ -91,7 +93,7 @@ const PT_GR=[["⚡ Електрика",["sock","sockp","sw","sconce","box","fan"
 const ptLay=t=>PT[t]?.g==="e"?"e":"w";
 const ptHasE=d=>d.g==="e"||(d.fx||[]).some(f=>PT[f[0]].g==="e"), ptHasW=d=>d.g==="w"||d.g==="s"||(d.fx||[]).some(f=>PT[f[0]].g!=="e");
 // точка на плані: на стіні — off від лівого кута, трохи всередину кімнати; на стелі — над назвою кімнати
-function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=segs[p.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], o=Math.min(Math.max(0,p.off??L/2),L), d=ww/2+rad*1.15;
+function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=segs[p.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], o=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), d=ww/2+rad*1.15;
     return [a[0]+u[0]*o+n[0]*d,a[1]+u[1]*o+n[1]*d] }
   return [c[0]+((k||0)-((cl||1)-1)/2)*rad*2.5,c[1]-rad*4.2] }
 function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).filter(p=>p.wall<0).length; let s="",k=0;
@@ -159,7 +161,7 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
   else s+=`<polyline points="${pts}" class="pl-w" stroke-width="${ww}"/><line x1="${P[P.length-1][0]}" y1="${P[P.length-1][1]}" x2="0" y2="0" class="pl-ar" stroke-width="${ww*.4}" stroke-dasharray="${ww*2} ${ww*1.5}"/>`;
   if(actW!=null&&segs[actW]){ const [a,b]=segs[actW]; s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-acw" stroke-width="${ww*2.2}"/>` }
   s+=opsSVG(r,segs,ww)+wallLabels(segs,lens,fs,true);
-  const ao=(r.ops||[]).find(o=>o.id===openEd); if(ao&&segs[ao.wall]&&ao.w>0){ const [a,b]=segs[ao.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], o=Math.min(Math.max(0,ao.off||0),Math.max(0,L-ao.w));
+  const ao=(r.ops||[]).find(o=>o.id===openEd); if(ao&&segs[ao.wall]&&ao.w>0){ const [a,b]=segs[ao.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], o=Math.min(Math.max(0,offL(ao,L,ao.w)),Math.max(0,L-ao.w));
     s+=`<line x1="${a[0]+u[0]*o}" y1="${a[1]+u[1]*o}" x2="${a[0]+u[0]*(o+ao.w)}" y2="${a[1]+u[1]*(o+ao.w)}" class="pl-aco" stroke-width="${ww*2.6}"/>` }
   if(closed&&(r.pts||[]).length) s+=ptsSVG(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww);
   segs.forEach(([a,b],i)=>{ s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-hit" data-a="actW" data-i="${i}" stroke-width="${fs*1.4}"><title>Стіна ${i+1}</title></line>` });
@@ -169,19 +171,20 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
 // розгортка стіни: вигляд зсередини кімнати — проєми й точки на своїй висоті, з розмірами для того, що зараз редагується
 function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; const H=r.H||270, fs=Math.max(L,H)/12, pad=fs*1.4, Y=h=>H-h, short=L<fs*13;
   let g=`<svg class="pl-elev" viewBox="${-pad} ${-pad*1.3} ${L+2*pad} ${H+pad*2.7}" role="img" aria-label="Розгортка стіни ${i+1}"><rect x="0" y="0" width="${L}" height="${H}" class="pl-ew"/>`;
-  (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,o.off||0),Math.max(0,L-o.w));
+  (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
     g+=`<rect x="${x}" y="${Y(b+o.h)}" width="${o.w}" height="${o.h}" class="pl-eo pl-eo-${o.type}${openEd===o.id?" on":""}"/>` });
-  (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; const x=Math.min(Math.max(0,p.off??L/2),L), rad=fs*.4, on=openPt===p.id;
+  (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; const x=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), rad=fs*.4, on=openPt===p.id;
     const subs=d.fx?(d.fx.length?d.fx:[[p.t,40]]):[[p.t,p.h??d.h??0]];
     subs.forEach(([st,h],k)=>{ const dd=PT[st]||d, xx=x+(k-(subs.length-1)/2)*rad*2.3;
       g+=`<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rad}"/><text x="${xx}" y="${Y(h)+rad*.38}" font-size="${rad*(dd.s.length>1?.85:1.1)}" text-anchor="middle">${dd.s}</text></g>` });
     if(d.fx) g+=`<text x="${x}" y="${Y(Math.max(...subs.map(q=>q[1])))-rad*1.7}" font-size="${fs*.5}" text-anchor="middle" class="pl-tm">${esc(d.n)}</text>`;
     else if(p.n>1) g+=`<text x="${x+rad*1.2}" y="${Y(p.h??d.h??0)-rad*.9}" font-size="${fs*.5}" class="pl-tx">×${p.n}</text>` });
-  const dim=(x,h)=>`<line x1="0" y1="${H+fs*.55}" x2="${x}" y2="${H+fs*.55}" class="pl-dim"/><line x1="${x}" y1="${H}" x2="${x}" y2="${H+fs*.8}" class="pl-dim"/><text x="${Math.max(x/2,fs*.9)}" y="${H+fs*1.35}" font-size="${fs*.6}" text-anchor="middle" class="pl-tw">${fin(x)}</text>`
-    +(h!=null&&h>0?`<line x1="${x}" y1="${H}" x2="${x}" y2="${Y(h)}" class="pl-dim"/><text x="${x+fs*.35}" y="${Y(h/2)+fs*.2}" font-size="${fs*.6}" class="pl-tw">${fin(h)}</text>`:"");
+  // розмір по горизонталі — від того кута, від якого міряли (c — від лівого кута до точки відліку, v — що показати)
+  const dim=(x,h,fr,v)=>{ const c0=fr?L:0; return `<line x1="${c0}" y1="${H+fs*.55}" x2="${x}" y2="${H+fs*.55}" class="pl-dim"/><line x1="${x}" y1="${H}" x2="${x}" y2="${H+fs*.8}" class="pl-dim"/><text x="${fr?Math.min((L+x)/2,L-fs*.9):Math.max(x/2,fs*.9)}" y="${H+fs*1.35}" font-size="${fs*.6}" text-anchor="middle" class="pl-tw">${fin(v)}</text>` }
+  const dimH=(x,h)=>h!=null&&h>0?`<line x1="${x}" y1="${H}" x2="${x}" y2="${Y(h)}" class="pl-dim"/><text x="${x+fs*.35}" y="${Y(h/2)+fs*.2}" font-size="${fs*.6}" class="pl-tw">${fin(h)}</text>`:"";
   const ap=(r.pts||[]).find(p=>p.id===openPt&&p.wall===i), ao=(r.ops||[]).find(o=>o.id===openEd&&o.wall===i);
-  if(ap) g+=dim(Math.min(Math.max(0,ap.off??L/2),L),PT[ap.t]?.fx?null:(ap.h??PT[ap.t]?.h));
-  else if(ao&&ao.w>0) g+=dim(Math.max(0,Math.min(ao.off||0,L)),ao.type==="win"?(ao.sill??85):null);
+  if(ap){ const x=Math.min(Math.max(0,ap.off==null?L/2:offL(ap,L,0)),L); g+=dim(x,0,ap.fr,ap.fr?L-x:x)+dimH(x,PT[ap.t]?.fx?null:(ap.h??PT[ap.t]?.h)) }
+  else if(ao&&ao.w>0){ const x=Math.min(Math.max(0,offL(ao,L,ao.w)),Math.max(0,L-ao.w)), e=ao.fr?x+ao.w:x; g+=dim(e,0,ao.fr,ao.fr?L-e:e)+dimH(e,ao.type==="win"?(ao.sill??85):null) }
   g+=`<text x="0" y="${-fs*.45}" font-size="${fs*.6}" class="pl-tm">${short?"← лів.":"← лівий кут"}</text><text x="${L}" y="${-fs*.45}" font-size="${fs*.6}" text-anchor="end" class="pl-tm">${short?"прав. →":"правий кут →"}</text>`;
   return g+"</svg>" }
 // схема зверху екрана: план кімнати (+ розгортка активної стіни), закріплюється кнопкою
@@ -194,7 +197,7 @@ function renderSketch(){ const r=RM(), e=$p("#plSketch"); if(!r||!e) return; e.c
   requestAnimationFrame(()=>{ if(root&&e.isConnected) root.style.setProperty("--plSk",(pin?e.offsetHeight:0)+"px") }) }
 
 /* ---------- стан ---------- */
-let lay={e:1,w:1,r:0}, openPt=null, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
+let lastFr=0, lay={e:1,w:1,r:0}, openPt=null, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
 let P=null, ctx=null, root=null, view="plan", fid=null, rid=null, sel=null, openEd=null, addFl=false, tmr=null, dirty=false, roomBk=null, undoFn=null, undoT=null;
 const PH={};
 const FL=()=>P&&(P.floors.find(f=>f.id===fid)||P.floors[0]);
@@ -227,6 +230,7 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
    <div class="pl-row"><button class="pl-b" data-a="copySum">Копіювати підсумок</button>${P.floors.length>1?`<button class="pl-b pl-dang" data-a="delFloor">Видалити поверх</button>`:""}</div>
   </div></div>` }
 function fld(label,f,val){ return `<div><label class="pl-lb" for="pl-f-${f}">${label}</label><div class="pl-inp"><input id="pl-f-${f}" inputmode="decimal" autocomplete="off" data-f="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eq-${f}">${eqTxt(val)}</span></div></div>` }
+const frSw=(o,a)=>`<div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відлік:</span><button class="pl-chip${o.fr?"":" on"}" data-a="${a}" data-v="0">від лівого кута</button><button class="pl-chip${o.fr?" on":""}" data-a="${a}" data-v="1">від правого кута</button></div>`;
 function ofld(label,f,val){ return `<div><label class="pl-lb" for="pl-o-${f}">${label}</label><div class="pl-inp"><input id="pl-o-${f}" inputmode="decimal" autocomplete="off" data-of="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eqo-${f}">${eqTxt(val)}</span></div></div>` }
 const opDim=o=>`${o.w>0?fin(o.w):"?"}×${o.h>0?fin(o.h):"?"}${o.dep>0?", укіс "+fin(o.dep):""}`;
 const cornerTxt=w=>w.turn==="L"?"зовнішній кут":"внутрішній кут";
@@ -285,14 +289,16 @@ function ptEditor(p,len){ const d=PT[p.t];
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px">${ptDot(p.t)}<b>${d.n}</b></div>
   ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи: "+d.fx.map(([t,h])=>PT[t].n.toLowerCase()+" "+h+" см").join(", "):"Без окремих виводів"}${d.o?". У КП: «"+esc(d.o)+"»":""}</p>`:""}
   ${p.t==="panel"?`<p class="pl-hint" style="margin:0 0 8px">Від щитка рахується довжина кабелю до кожної точки цього поверху.</p>`:p.t==="riser"?`<p class="pl-hint" style="margin:0 0 8px">Від стояка рахується довжина труб до кожної точки води й каналізації цього поверху.</p>`:""}
-  <div class="pl-g2">${p.wall>=0?pfld("Від лівого кута","off",p.off):""}${p.wall>=0&&!d.fx&&p.t!=="riser"?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
+  ${p.wall>=0?frSw(p,"ptFr"):""}
+  <div class="pl-g2">${p.wall>=0?pfld(p.fr?"Від правого кута":"Від лівого кута","off",p.off):""}${p.wall>=0&&!d.fx&&p.t!=="riser"?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
   <div id="plPtErr">${p.wall>=0&&len&&p.off>len?`<div class="pl-msg pl-wr">Далі, ніж довжина стіни ${fm(len)} м</div>`:""}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closePt">Готово</button><button class="pl-b pl-dang" data-a="delPt">Видалити</button></div></div>` }
 const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec" style="margin:4px 0 6px">${g}</div><div class="pl-row" style="margin-bottom:6px">${l.map(t=>`<button class="pl-chip" data-a="newPt" data-v="${t}">${ptDot(t)} ${PT[t].n}</button>`).join("")}</div>`).join("")}<div class="pl-row" style="margin-top:6px"><button class="pl-b pl-gh" data-a="pickPt" data-i="${i}">Скасувати</button></div></div>`;
 function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:10px">${Object.entries(TYPES).map(([k,t])=>`<button class="pl-chip${o.type===k?" on":""}" data-a="opType" data-v="${k}">${t}</button>`).join("")}</div>
-  <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld("Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
-  <p class="pl-hint">«Від лівого кута»: стоячи в кімнаті обличчям до стіни.</p>
+  ${frSw(o,"opFr")}
+  <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld(o.fr?"Від правого кута":"Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
+  <p class="pl-hint">Лівий і правий кут — стоячи в кімнаті обличчям до стіни.${o.fr?" Відстань до найближчого краю проєму.":""}</p>
   <div id="plOpErr">${bad?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:""}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closeOp">Готово</button><button class="pl-b pl-dang" data-a="delOp">Видалити проєм</button></div></div>` }
 
@@ -379,15 +385,17 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "turn":{ const w=r.walls[+b.dataset.i]; w.turn=w.turn==="L"?"R":"L"; touch(); b.textContent=cornerTxt(w); b.classList.toggle("on",w.turn==="L"); updLive(); break }
   case "addWall": r.walls.push({len:null,turn:"R"}); touch(); render(); setTimeout(()=>{ const l=root.querySelectorAll("[data-wl]"); l[l.length-1]?.focus() },60); break;
   case "delWall": r.walls.pop(); r.ops=r.ops.filter(x=>x.wall<r.walls.length); r.pts=(r.pts||[]).filter(x=>x.wall<r.walls.length); touch(); render(); break;
-  case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; r.ops.push(op); openEd=op.id; actW=op.wall; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
+  case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; op.fr=lastFr; r.ops.push(op); openEd=op.id; actW=op.wall; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
   case "editOp":{ openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; const o=(r.ops||[]).find(x=>x.id===openEd); if(o) actW=o.wall; updLive(); break }
   case "lay": lay[b.dataset.v]=lay[b.dataset.v]?0:1; render(); break;
+  case "opFr": case "ptFr":{ const it=a==="opFr"?(r.ops||[]).find(x=>x.id===openEd):(r.pts||[]).find(x=>x.id===openPt); if(!it) return; const v=+b.dataset.v?1:0;
+    if(!!it.fr!==!!v){ const L=roomStat(r)?.g.lens[it.wall]; if(it.off!=null&&L) it.off=Math.max(0,Math.round(L-it.off-(a==="opFr"?(it.w||0):0))); it.fr=v } lastFr=v; touch(); updLive(); break }
   case "pin": pin=!pin; try{ localStorage.setItem("pl.pin",pin?"1":"0") }catch(_){} renderSketch(); break;
   case "actW":{ const i=+b.dataset.i; actW=i<0?null:i; renderSketch(); if(i>=0&&b.closest("svg")) $p("#pl-wall-"+i)?.scrollIntoView({behavior:"smooth",block:"start"}); break }
   case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; actW=i; openPt=null; openEd=null; updLive(); break }
   case "newPt":{ const tt=b.dataset.v, d=PT[tt], wall=pickW; if(!d||wall==null) return; const s=roomStat(r), len=s?s.g.lens[wall]:0, last=(r.pts||[]).filter(p=>p.wall===wall).pop();
     if(d.one) P.floors.forEach(f=>f.rooms.forEach(x=>{ if((x.pts||[]).some(p=>p.t===tt)){ x.pts=x.pts.filter(p=>p.t!==tt); toast(d.n+" перенесено сюди") } }));
-    const pt={id:uid(),t:tt,wall,off:Math.round(last?Math.min(len,(last.off??len/2)+(d.fx?80:30)):len/2),h:d.fx?null:(d.h??null),n:d.dn||1};
+    const pt={id:uid(),t:tt,wall,fr:lastFr,off:Math.round(last&&!!last.fr===!!lastFr&&last.off!=null?Math.min(len,last.off+(d.fx?80:30)):len/2),h:d.fx?null:(d.h??null),n:d.dn||1};
     (r.pts=r.pts||[]).push(pt); pickW=null; openPt=pt.id; actW=wall; touch(); updLive(); setTimeout(()=>$p("#pl-p-off")?.focus(),60); break }
   case "addCeil":{ const d=PT[b.dataset.v]; const pt={id:uid(),t:b.dataset.v,wall:-1,n:d.dn||1}; (r.pts=r.pts||[]).push(pt); openPt=pt.id; pickW=null; touch(); updLive(); setTimeout(()=>$p("#pl-p-n")?.focus(),60); break }
   case "editPt":{ openPt=openPt===b.dataset.id?null:b.dataset.id; pickW=null; openEd=null; const p=(r.pts||[]).find(x=>x.id===openPt); if(p&&p.wall>=0) actW=p.wall; updLive(); break }
