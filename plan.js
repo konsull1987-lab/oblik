@@ -57,7 +57,8 @@ function opsSVG(r,segs,ww){ let s="";
     const ln=(c,w,x)=>`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="${c}" stroke-width="${w}" ${x||""}/>`;
     s+=ln("pl-gp",ww*1.2);
     if(o.type==="win") s+=ln("pl-wn",ww*.5);
-    else if(o.type==="door"){ const q=[p1[0]+n[0]*o.w,p1[1]+n[1]*o.w]; s+=`<line x1="${p1[0]}" y1="${p1[1]}" x2="${q[0]}" y2="${q[1]}" class="pl-dr" stroke-width="${ww*.4}"/><path d="M${q[0]} ${q[1]}A${o.w} ${o.w} 0 0 0 ${p2[0]} ${p2[1]}" class="pl-dr" fill="none" stroke-width="${ww*.2}" stroke-dasharray="${ww} ${ww}"/>` }
+    else if(o.type==="door"){ const H=o.hg==="r"?p2:p1, E=o.hg==="r"?p1:p2, k=o.sw==="out"?-1:1, q=[H[0]+n[0]*o.w*k,H[1]+n[1]*o.w*k], sw=(q[0]-H[0])*(E[1]-H[1])-(q[1]-H[1])*(E[0]-H[0])>0?1:0;
+      s+=`<line x1="${H[0]}" y1="${H[1]}" x2="${q[0]}" y2="${q[1]}" class="pl-dr" stroke-width="${ww*.4}"/><path d="M${q[0]} ${q[1]}A${o.w} ${o.w} 0 0 ${sw} ${E[0]} ${E[1]}" class="pl-dr" fill="none" stroke-width="${ww*.2}" stroke-dasharray="${ww} ${ww}"/>` }
     else s+=ln("pl-ar",ww*.35,`stroke-dasharray="${ww*1.5} ${ww}"`) });
   return s }
 function wallLabels(segs,lens,fs,nums){ let s="";
@@ -411,7 +412,8 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
 function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; const H=r.H||270, fs=Math.max(L,H)/12, pad=fs*1.4, Y=h=>H-h, short=L<fs*13;
   let g=`<svg class="pl-elev" viewBox="${-pad} ${-pad*1.3} ${L+2*pad} ${H+pad*2.7}" role="img" aria-label="Розгортка стіни ${i+1}"><rect x="0" y="0" width="${L}" height="${H}" class="pl-ew"/>`;
   (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
-    g+=`<rect x="${x}" y="${Y(b+o.h)}" width="${o.w}" height="${o.h}" class="pl-eo pl-eo-${o.type}${openEd===o.id?" on":""}"/>` });
+    g+=`<rect x="${x}" y="${Y(b+o.h)}" width="${o.w}" height="${o.h}" class="pl-eo pl-eo-${o.type}${openEd===o.id?" on":""}"/>`;
+    if(o.type==="door"){ const hx=o.hg==="r"?x+o.w:x, fx=o.hg==="r"?x:x+o.w; g+=`<path d="M${fx} ${Y(o.h)}L${hx} ${Y(o.h/2)}L${fx} ${Y(0)}" class="pl-dsw" fill="none"${o.sw==="out"?` stroke-dasharray="6 5"`:""}/>` } });
   (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; const on=openPt===p.id, rad=fs*.4, dot=(st,xx,h,rr)=>{ const dd=PT[st]; return `<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rr}"/><text x="${xx}" y="${Y(h)+rr*.38}" font-size="${rr*1.1}" text-anchor="middle">${dd.s}</text></g>` };
     const dv=ptDef(p);
     if(dv.sz){ const W=fxW(p), x=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
@@ -585,6 +587,8 @@ const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec
 function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:10px">${Object.entries(TYPES).map(([k,t])=>`<button class="pl-chip${o.type===k?" on":""}" data-a="opType" data-v="${k}">${t}</button>`).join("")}</div>
   ${frSw(o,"opFr")}
+  ${o.type==="door"?`<div class="pl-row" style="margin-bottom:8px"><span class="pl-mut">Петлі:</span><button class="pl-chip${o.hg!=="r"?" on":""}" data-a="opHg" data-v="l">ліворуч</button><button class="pl-chip${o.hg==="r"?" on":""}" data-a="opHg" data-v="r">праворуч</button></div>
+  <div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відчиняються:</span><button class="pl-chip${o.sw!=="out"?" on":""}" data-a="opSw" data-v="in">у кімнату</button><button class="pl-chip${o.sw==="out"?" on":""}" data-a="opSw" data-v="out">з кімнати</button></div>`:""}
   <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld(o.fr?"Від правого кута":"Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
   <p class="pl-hint">Лівий і правий кут — стоячи в кімнаті обличчям до стіни.${o.fr?" Відстань до найближчого краю проєму.":""}</p>
   <div id="plOpErr">${bad?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:""}</div>
@@ -677,6 +681,7 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; op.fr=lastFr; r.ops.push(op); openEd=op.id; actW=op.wall; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
   case "editOp":{ openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; const o=(r.ops||[]).find(x=>x.id===openEd); if(o) actW=o.wall; updLive(); break }
   case "lay": lay[b.dataset.v]=lay[b.dataset.v]?0:1; render(); break;
+  case "opHg": case "opSw":{ const op=(r.ops||[]).find(x=>x.id===openEd); if(!op) return; const v=b.dataset.v; if(a==="opHg"){ if(v==="r") op.hg="r"; else delete op.hg } else{ if(v==="out") op.sw="out"; else delete op.sw } touch(); updLive(); break }
   case "opFr": case "ptFr":{ const it=a==="opFr"?(r.ops||[]).find(x=>x.id===openEd):(r.pts||[]).find(x=>x.id===openPt); if(!it) return; const v=+b.dataset.v?1:0;
     if(!!it.fr!==!!v){ const L=roomStat(r)?.g.lens[it.wall]; if(it.off!=null&&L) it.off=Math.max(0,Math.round(L-it.off-(a==="opFr"?(it.w||0):0))); it.fr=v } lastFr=v; touch(); updLive(); break }
   case "pin": pin=!pin; try{ localStorage.setItem("pl.pin",pin?"1":"0") }catch(_){} renderSketch(); break;
@@ -786,7 +791,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 #plPlan{display:block;width:100%;height:auto;min-height:240px;max-height:66vh}.pl-mini{display:block;width:100%;height:clamp(200px,34vh,360px)}
 .pl-empty{display:grid;place-items:center;text-align:center;color:var(--muted);padding:16px}
 .pl-rm{touch-action:none;cursor:grab}
-.pl-w{stroke:var(--text);stroke-linecap:square;fill:none}.pl-gp{stroke:var(--bg)}.pl-wn{stroke:#2f7fe0}.pl-dr{stroke:#cf5530}.pl-ar{stroke:var(--muted)}.pl-bad{fill:var(--bad)}
+.pl-w{stroke:var(--text);stroke-linecap:square;fill:none}.pl-gp{stroke:var(--bg)}.pl-wn{stroke:#2f7fe0}.pl-dr{stroke:#cf5530}.pl-dsw{stroke:#cf5530;stroke-width:1.2px;vector-effect:non-scaling-stroke;opacity:.8}.pl-ar{stroke:var(--muted)}.pl-bad{fill:var(--bad)}
 .pl-fl{fill:var(--card)}.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}.pl-ph{fill:var(--card);stroke:var(--muted);stroke-dasharray:12 8}.pl-ph.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}
 .pl-tx{fill:var(--text);font-weight:600}.pl-tm{fill:var(--muted)}.pl-tw{fill:var(--warn);font-weight:700}
 .pl-rrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);padding:10px 2px;min-height:50px;background:none;color:var(--text);font:inherit;font-size:15px;cursor:pointer}
