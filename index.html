@@ -4446,7 +4446,8 @@ function kEv(x,pr){ if(typeof x==="number") return x; const ks=Object.keys(pr), 
   if(!f){ try{ f=new Function("R",...ks,"return ("+x.f+")") }catch(_){ f=()=>0 } kFn.set(key,f) }
   let v=0; try{ v=+f(kR,...ks.map(k=>+pr[k]||0)) }catch(_){} return isFinite(v)?v:0 }
 const kBy=t=>(window.KOMPL||[]).find(c=>c.t===t);
-const kOf=j=>j?.pw?{t:j.t,s:"Прайс",u:j.u||"",key:j.t,pr:[],w:[{n:j.t,u:j.u||"",k:1,o:0}],m:[]}:kBy(j?.t);
+// kx — набір з плану (щиток, колектор, Ø110): роботи з прайсу й матеріали з довідника цін, кількості вже пораховані
+const kOf=j=>j?.kx?{t:j.t,s:"План",u:"шт",key:j.kx.w?.[0]?.[0]||j.t,pr:[],w:(j.kx.w||[]).map(([n,k,u])=>({n,u:u||"шт",k:+k||0,no:"",o:0})),m:(j.kx.m||[]).map(([n,v,u])=>({n,u:u||"шт",v:+v||0,h:"",o:0}))}:j?.pw?{t:j.t,s:"Прайс",u:j.u||"",key:j.t,pr:[],w:[{n:j.t,u:j.u||"",k:1,o:0}],m:[]}:kBy(j?.t);
 // робота з прайсу: м² на стінах/стелі/підлозі і м.п. по периметру — обсяг сам; інакше — кількість вручну
 const aptEnable=(j,on)=>{ const c=kBy(j.t), add=(on||[]).filter(n=>!(j.on||[]).includes(n)); if(add.length) j.on=[...(j.on||[]),...add];
   for(const n of add){ const ep=c?.w.find(w=>w.n===n)?.ep; if(ep) j.p={...(j.p||{}),...ep} } return add };
@@ -4535,7 +4536,7 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
   st.rows=[...r.rows,...st.rows.filter(x=>!x.gen)]; st.rooms=[...r.rooms,...(st.rooms||[]).filter(x=>!x.apt&&!ids.has(x.id))]; st.withMat=true; if(st.apt) delete st.apt.off; return r }
 // обміри з об'єкта (довжина × ширина) → приміщення калькулятора: 4 стіни, вікна на 2-й, двері на 4-й
 // прилади й щиток з плану (oth) → роботи по об'єкту калькулятора КП
-const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{})}; v.q+=+o.q||0; m.set(o.t,v) } return [...m.values()] };
+const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{}),...(o.kx?{kx:JSON.parse(JSON.stringify(o.kx))}:{})}; v.q+=o.kx?0:+o.q||0; if(o.kx) v.q=1; m.set(o.t,v) } return [...m.values()] };
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
   if(r.tj?.length) a.tj=r.tj.map(j=>({t:j.t,n:+j.n||1,...(j.p?{p:{...j.p}}:{})}));
   if(r.wf?.k==="el"){ const WF="Тепла підлога електрична під плитку"; a.fj=a.fj||[]; if(!a.fj.some(j=>j.t===WF)) a.fj.push({t:WF}); if(+r.wf.ex>0){ a.ex=a.ex||[]; a.ex.push({at:"floor",S:+r.wf.ex,r:[{f:WF}],nm:"Без теплої підлоги: ванна, тумби, шафи"}) } }
@@ -4547,7 +4548,7 @@ function aptNewRoom(name){ const t=aptTpl(name); const cp=a=>JSON.parse(JSON.str
   return {id:aId(),name:name||"",h:2.7,walls:[],wj:cp(t.wj),cj:cp(t.cj),fj:cp(t.fj),pj:[],tj:cp(t.tj),ex:[],slope:APT_SLOPE[1],sill:1,doors:t.door} }
 function aptOv(z){ const o=document.createElement("div"); o.className="overlay"; o.style.zIndex=String(z||1100); o.innerHTML=`<div class="sheet" style="max-height:94vh;overflow:auto"></div>`; document.body.appendChild(o); return o }
 const aptSet=(ov,html)=>{ const sh=ov.firstElementChild, sc=sh.scrollTop; sh.innerHTML=html; sh.scrollTop=sc; if(typeof addMics==="function") addMics(sh) };
-const aptJobLine=j=>{ if(j.pw) return `📋 ${esc(j.t)} <span class="m">· з прайсу, без матеріалів</span>`; const c=kOf(j); if(!c) return esc(j.t)+" ⚠️"; const ps=c.pr.filter(p=>!APT_GEO.includes(p.c)&&j.p&&j.p[p.c]!=null&&+j.p[p.c]!==+p.d).map(p=>`${p.l} ${aF(j.p[p.c])}${p.u?" "+p.u:""}`);
+const aptJobLine=j=>{ if(j.kx) return `📐 ${esc(j.t)} <span class="m">· з плану: робіт ${(j.kx.w||[]).length}, матеріалів ${(j.kx.m||[]).length}</span>`; if(j.pw) return `📋 ${esc(j.t)} <span class="m">· з прайсу, без матеріалів</span>`; const c=kOf(j); if(!c) return esc(j.t)+" ⚠️"; const ps=c.pr.filter(p=>!APT_GEO.includes(p.c)&&j.p&&j.p[p.c]!=null&&+j.p[p.c]!==+p.d).map(p=>`${p.l} ${aF(j.p[p.c])}${p.u?" "+p.u:""}`);
   return esc(c.t)+(ps.length?` <span class="m">· ${esc(ps.join(", "))}</span>`:"")+((j.on||[]).length||(j.off||[]).length?` <span class="m">· змінено склад</span>`:"") };
 // вибір комплексу з довідника (пошук, фільтр за місцем)
 function aptPick(where,onPick,z,title){ const ov=aptOv(z||1400);
@@ -6024,7 +6025,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v313"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v314"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>

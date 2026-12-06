@@ -72,6 +72,7 @@ function wallLabels(segs,lens,fs,nums){ let s="";
 const PT={
   sock:{g:"e",n:"Розетка",s:"Р",h:30,k:"Точка розетки (прихована проводка)",cnt:1},
   sockp:{g:"e",n:"Силова розетка",s:"С",h:60,k:"Точка розетки (прихована проводка)"},
+  appl:{g:"e",n:"Техніка",s:"Тх",h:50,k:"Точка розетки (прихована проводка)"},
   sw:{g:"e",n:"Вимикач",s:"В",h:90,k:"Точка вимикача",cnt:1},
   sconce:{g:"e",n:"Бра",s:"Б",h:170,k:"Точка освітлення: люстра / підвісний світильник",cnt:1},
   box:{g:"e",n:"Розподільча коробка",s:"К",h:240,k:"Розподільча коробка"},
@@ -96,7 +97,7 @@ const PT={
 const MIX=["Установка змішувача простого",1];
 Object.assign(PT.wc,{vars:{
   inst:{n:"Підвісний з інсталяцією",sz:[50,74],fix:1,fx:[["cold",100],["sew",23]],o:"Унітаз з інсталяцією",inc:["cold","sew"]},
-  floor:{n:"Підлоговий з бачком",sz:[37,68],nofl:1,fix:1,fx:[["cold",20],["sew",0]],ow:[["Установка простого унітазу, біде",1]]}}});
+  floor:{n:"Підлоговий з бачком",sz:[37,68],nofl:1,fix:1,sh:18,fx:[["cold",20],["sew",0]],ow:[["Установка простого унітазу, біде",1]]}}});
 Object.assign(PT.bidet,{vars:{
   hung:{n:"Підвісне",sz:[36,54],fix:1,fx:[["cold",25],["hot",25],["sew",20]],ow:[["Установка простого унітазу, біде",1],MIX]},
   floor:{n:"Підлогове",sz:[36,56],nofl:1,fix:1,fx:[["cold",15],["hot",15],["sew",0]],ow:[["Установка простого унітазу, біде",1],MIX]}}});
@@ -105,19 +106,19 @@ Object.assign(PT.sink,{vars:{
   wall:{n:"Підвісний",sz:[60,45]},
   vanity:{n:"На тумбі",sz:[60,46],nofl:1},
   counter:{n:"Накладний на стільницю",sz:[80,50],nofl:1},
-  corner:{n:"Кутовий",sz:[40,40]}},fx:[["cold",55],["hot",55],["sew",45]],o:"Умивальник із сифоном і змішувачем"});
+  corner:{n:"Кутовий",sz:[40,40]}},fx:[["cold",55],["hot",55],["sew",45]],o:"Умивальник із сифоном і змішувачем",mo:"sink"});
 Object.assign(PT.bath,{vars:{
-  rect:{n:"Прямокутна",sz:[170,70],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],o:"Ванна"},
-  corner:{n:"Кутова / асиметрична",sz:[150,150],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],ow:[["Установка ванни асиметричної",1],MIX,["Герметизація ванни силіконом",3,"м.п."]]},
-  free:{n:"Окремостояча",sz:[170,80],gap:15,nofl:1,fx:[["cold",0],["hot",0],["sew",0]],ow:[["Установки ванни простої",1],["Установка змішувача окремостоячого(підлоговий)",1]]}}});
+  rect:{n:"Прямокутна",sz:[170,70],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],o:"Ванна",mo:"bath",ask:1,sh:12},
+  corner:{n:"Кутова / асиметрична",sz:[150,150],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],mo:"bath",ask:1,sh:12,ow:[["Установка ванни асиметричної",1],MIX,["Герметизація ванни силіконом",3,"м.п."]]},
+  free:{n:"Окремостояча",sz:[170,80],gap:15,nofl:1,fx:[["cold",0],["hot",0],["sew",0]],mo:"bathfree",ask:1,ow:[["Установки ванни простої",1],["Установка змішувача окремостоячого(підлоговий)",1]]}}});
 Object.assign(PT.shower,{vars:{
-  tray:{n:"Піддон",sz:[90,90],nofl:1,ow:[["Установка та підключення душового піддону (готового)",1],MIX]},
-  cabin:{n:"Душова кабіна",sz:[90,90],nofl:1,ow:[["Установка душової кабіни простої",1]]},
+  tray:{n:"Піддон",sz:[90,90],nofl:1,sh:8,ow:[["Установка та підключення душового піддону (готового)",1],MIX]},
+  cabin:{n:"Душова кабіна",sz:[90,90],nofl:1,sh:10,ow:[["Установка душової кабіни простої",1]]},
   walk:{n:"Трап у рівень з підлогою",sz:[120,90],o:"Душовий піддон з плитки в рівень з підлогою",ow:[MIX]}},fx:[["cold",110],["hot",110],["sew",0]]});
 Object.assign(PT.ksink,{vars:{
   single:{n:"Одна чаша",sz:[50,50]},
-  wing:{n:"З крилом",sz:[80,50]},
-  double:{n:"Дві чаші",sz:[80,50]}},fx:[["cold",50],["hot",50],["sew",45]],ow:[MIX],nofl:1});
+  wing:{n:"З крилом",sz:[80,50],mxf:.34},
+  double:{n:"Дві чаші",sz:[80,50]}},fx:[["cold",50],["hot",50],["sew",45]],ow:[MIX],nofl:1,mo:"ksink"});
 Object.assign(PT.wash,{nofl:1,vars:{
   wash:{n:"Пральна",sz:[60,60],fx:[["cold",80],["sew",60],["sockp",100]],ow:[["Установка та підключення пральної, сушильної машини",1]]},
   column:{n:"Пральна + сушильна колоною",sz:[60,60],fx:[["cold",80],["sew",60],["sockp",100],["sockp",180]],ow:[["Установка та підключення пральної, сушильної машини",2]]}}});
@@ -136,6 +137,29 @@ Object.assign(PT.kotel,{vars:{
   single:{n:"Одноконтурний + бойлер непрямого нагріву",sz:[100,55],fx:[["cold",110],["hot",110],["sockp",150]],ow:[["Установка настінного одноконтурного котла з бойлером",1],[OBV,4,"точка"]],inc:["cold","hot"],hw:1,nt:HW_NT},
   el:{n:"Електричний, лише опалення",sz:[40,25],fx:[["sockp",150]],ow:[["Монтаж електричного котла",1],[OBV,2,"точка"]],nt:"Лише опалення: гарячу воду рахуємо від стояка, бойлера чи колонки."},
   solid:{n:"Твердопаливний, лише опалення",sz:[50,75],nofl:1,fx:[["sockp",100]],ow:[["Установка твердопаливного котла",1],[OBV,2,"точка"]],nt:"Лише опалення: гарячу воду рахуємо від стояка, бойлера чи колонки. Димохід — окремо."}}});
+// техніка: kw — потужність, ln — лінія (ded — окрема від щитка, room — розетки приміщення), bk — бажано на резерв
+Object.assign(PT.appl,{vars:{
+  oven:{n:"Духова шафа",s:"Дш",h:50,kw:3.5,ln:"ded"},
+  cook:{n:"Варильна поверхня",s:"Вп",h:50,kw:7.2,ln:"ded"},
+  ac:{n:"Кондиціонер",s:"Кд",h:220,kw:2.5,ln:"ded"},
+  fridge:{n:"Холодильник",s:"Хл",h:30,kw:0.3,ln:"room",bk:1},
+  hood:{n:"Витяжка",s:"Вт",h:220,kw:0.2,ln:"room"},
+  mw:{n:"Мікрохвильовка",s:"Мх",h:110,kw:1.2,ln:"room"},
+  other:{n:"Інша (вкажіть потужність)",s:"Тх",h:50,kw:2,ln:"ded"}}});
+// електрика приладів (для щитка): kw, ln, w — волога лінія (диф. автомат), a — свій номінал автомата
+Object.assign(PT.wash.vars.wash,{el:{kw:2.2,ln:"ded",w:1,nm:"Пральна машина"}});
+Object.assign(PT.wash.vars.column,{el:{kw:2.2,ln:"ded",w:1,nm:"Пральна / сушильна"}});
+PT.wash.vars.dryer={n:"Сушильна окремо",sz:[60,60],fx:[["sew",60],["sockp",100]],ow:[["Установка та підключення пральної, сушильної машини",1]],el:{kw:2.5,ln:"ded",w:1,nm:"Сушильна машина"}};
+Object.assign(PT.dish,{el:{kw:2,ln:"ded",w:1,nm:"Посудомийка"}});
+Object.assign(PT.boiler,{el:{kw:2,ln:"ded",w:1,nm:"Бойлер"}});
+Object.assign(PT.gcol.vars.turbo,{el:{kw:0.1,ln:"room"}});
+Object.assign(PT.kotel.vars.dbl,{el:{kw:0.15,ln:"ded",a:10,bk:1,nm:"Котел"}});
+Object.assign(PT.kotel.vars.single,{el:{kw:0.2,ln:"ded",a:10,bk:1,nm:"Котел"}});
+Object.assign(PT.kotel.vars.el,{el:{kw:9,ln:"ded",nm:"Електрокотел"}});
+Object.assign(PT.kotel.vars.solid,{el:{kw:0.1,ln:"ded",a:10,bk:1,nm:"Насос котла"}});
+// змішувач: mo — де може стояти (питаємо для ванни), mx — частка ширини, де змішувач за замовчуванням
+const MIXO={bath:[["wl","на стіні, біля лівого краю"],["wm","на стіні, посередині"],["wr","на стіні, біля правого краю"],["rim","на борту ванни"]],
+  bathfree:[["fl","окремостоячий, з підлоги"],["wm","на стіні"]],sink:[["on","на умивальнику"],["wall","на стіні"]],ksink:[["on","на мийці"],["wall","на стіні"]]};
 Object.assign(PT.towel,{vars:{
   water:{n:"Водяна",sz:[50,10],fx:[["hot",60],["hot",120]]},
   el:{n:"Електрична",sz:[50,10],fx:[["sockp",60]]}},ow:[["Установка та підключення рушникоосушки",1]]});
@@ -146,7 +170,7 @@ Object.assign(PT.rad,{vars:{
 // властивості конкретної точки з урахуванням різновиду (vk — ключ різновиду)
 const ptDef=p=>{ const d=PT[p.t]; if(!d||!d.vars) return d; const vk=p.v&&d.vars[p.v]?p.v:Object.keys(d.vars)[0]; return {...d,...d.vars[vk],n:d.n,vk} };
 const fxW=p=>{ const d=ptDef(p); return d?.sz?(!d.fix&&p.W>0?p.W:d.sz[0]):0 }, fxD=p=>{ const d=ptDef(p); return d?.sz?(!d.fix&&p.D>0?p.D:d.sz[1]):0 };
-const PT_GR=[["⚡ Електрика",["sock","sockp","sw","sconce","box","fan","panel"]],["🚿 Сантехніка",["wc","bidet","hyg","sink","bath","shower","ksink","wash","dish","boiler","gcol","kotel","towel","rad"]],["💧 Точки і стояки",["cold","hot","sew","riser","rcold","rsew"]],["🪑 Меблі (без теплої підлоги)",["cab","kcab"]]];
+const PT_GR=[["⚡ Електрика",["sock","sockp","appl","sw","sconce","box","fan","panel"]],["🚿 Сантехніка",["wc","bidet","hyg","sink","bath","shower","ksink","wash","dish","boiler","gcol","kotel","towel","rad"]],["💧 Точки і стояки",["cold","hot","sew","riser","rcold","rsew"]],["🪑 Меблі (без теплої підлоги)",["cab","kcab"]]];
 const ptLay=t=>PT[t]?.g==="e"?"e":PT[t]?.g==="m"?"m":"w";
 const ptHasE=d=>d.g==="e"||(d.fx||[]).some(f=>PT[f[0]].g==="e"), ptHasW=d=>d.g==="w"||d.g==="s"||(d.fx||[]).some(f=>PT[f[0]].g!=="e");
 // точка на плані: на стіні — off від лівого кута, трохи всередину кімнати; на стелі — над назвою кімнати
@@ -169,7 +193,7 @@ const FXTOP={
   hyg:(W,D)=>sR(W/2-5,0,10,4,1,"pl-mix")+sC(W/2,6,2.5,"pl-mix"),
   sink:(W,D)=>sR(0,0,W,D,4)+sE(W/2,D*.56,W*.36,D*.32,"pl-fi")+sC(W/2,D*.56,2.5,"pl-fd")+mixT(W/2,4,5),
   "sink.corner":(W,D,p)=>`<g${p?.fr?` transform="matrix(-1 0 0 1 ${W} 0)"`:""}><path d="M0 0H${W}Q${W} ${D} 0 ${D}Z" class="pl-fo"/>${sC(W*.36,D*.36,Math.min(W,D)*.22,"pl-fi")}${sC(W*.36,D*.36,2.2,"pl-fd")}${mixT(Math.max(6,W*.14),3,4)}</g>`,
-  "bath.rect":(W,D)=>sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(W-24,D/2,3.5,"pl-fd")+mixT(W-24,3,7),
+  "bath.rect":(W,D,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24, dr=m==="wl"?24:W-24; return sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(dr,D/2,3.5,"pl-fd")+mixT(mx,m==="rim"?9:3,7) },
   "bath.corner":(W,D)=>`<path d="M0 0H${W}V${D*.42}A${W*.58} ${D*.58} 0 0 1 ${W*.42} ${D}H0Z" class="pl-fo"/><path d="M8 8H${W-8}V${D*.42}A${W*.58-8} ${D*.58-8} 0 0 1 ${W*.42} ${D-8}H8Z" class="pl-fi"/>`+sC(W*.3,D*.3,3.5,"pl-fd")+mixT(W*.3,3,7),
   "bath.free":(W,D)=>sE(W/2,D/2,W/2,D/2)+sE(W/2,D/2,W/2-8,D/2-8,"pl-fi")+sC(W-26,D/2,3.5,"pl-fd")+sC(W+9,D/2,4,"pl-mix"),
   "shower.tray":(W,D)=>sR(0,0,W,D,3)+sL(4,4,W-4,D-4)+sL(W-4,4,4,D-4)+sC(W/2,D/2,4,"pl-fd")+mixT(W/2,3,6),
@@ -204,8 +228,8 @@ const FXF={
   "sink.corner":(x,W,Y)=>`<path d="M${x} ${Y(85)}H${x+W}V${Y(81)}Q${x+W*.9} ${Y(66)} ${x+W/2} ${Y(66)}Q${x+W*.1} ${Y(66)} ${x} ${Y(81)}Z" class="pl-fo"/>`+sL(x+W/2,Y(66),x+W/2,Y(46))+mixF(x+W/2,Y(92)),
   "sink.vanity":(x,W,Y)=>sR(x+2,Y(82),W-4,70,2)+sL(x+W/2,Y(78),x+W/2,Y(16))+sL(x+W/2-5,Y(60),x+W/2-5,Y(50),"pl-mixl")+sL(x+W/2+5,Y(60),x+W/2+5,Y(50),"pl-mixl")+sR(x,Y(87),W,5,1,"pl-fi")+mixF(x+W/2,Y(94)),
   "sink.counter":(x,W,Y)=>sR(x-5,Y(85),W+10,4,1,"pl-fi")+sR(x,Y(81),W,71,2,"pl-fbox")+`<path d="M${x+W*.2} ${Y(85)}Q${x+W*.2} ${Y(100)} ${x+W/2} ${Y(100)}Q${x+W*.8} ${Y(100)} ${x+W*.8} ${Y(85)}Z" class="pl-fo"/>`+mixF(x+W/2,Y(112)),
-  "bath.rect":(x,W,Y)=>sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+W-24,Y(75)),
-  "bath.corner":(x,W,Y)=>sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+W*.3,Y(75)),
+  "bath.rect":(x,W,Y,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24; return sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+mx,Y(m==="rim"?60:80)) },
+  "bath.corner":(x,W,Y,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24; return sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+mx,Y(m==="rim"?60:80)) },
   "bath.free":(x,W,Y)=>`<path d="M${x} ${Y(62)}Q${x+W*.06} ${Y(6)} ${x+W*.22} ${Y(6)}H${x+W*.78}Q${x+W*.94} ${Y(6)} ${x+W} ${Y(62)}Z" class="pl-fo"/>`+sL(x+W*.25,Y(6),x+W*.25,Y(0),"pl-mixl")+sL(x+W*.75,Y(6),x+W*.75,Y(0),"pl-mixl")+sL(x+W+10,Y(0),x+W+10,Y(92),"pl-mixl")+`<path d="M${x+W+10} ${Y(92)}h-12v-6" class="pl-mixl"/>`,
   "shower.tray":(x,W,Y)=>sR(x,Y(12),W,12,2)+sL(x+W/2,Y(110),x+W/2,Y(196),"pl-mixl")+sL(x+W/2,Y(196),x+W/2+12,Y(196),"pl-mixl")+sE(x+W/2+14,Y(194),9,3.5,"pl-mix")+mixF(x+W/2,Y(110)),
   "shower.cabin":(x,W,Y)=>sR(x,Y(14),W,14,2)+sR(x,Y(205),W,191,3,"pl-glass2")+sL(x+W/2,Y(110),x+W/2,Y(190),"pl-mixl")+sE(x+W/2+10,Y(190),8,3,"pl-mix")+mixF(x+W/2,Y(110)),
@@ -235,7 +259,7 @@ function fxTop(p,seg,ww,on){ const d=ptDef(p), W=fxW(p), D=fxD(p), g=ww/2+(d.gap
 function icoTop(t,r){ const L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx");
   switch(t){
     case "sock": return sC(0,0,r,"pl-ic")+sC(-r*.38,0,r*.16,"pl-icd")+sC(r*.38,0,r*.16,"pl-icd");
-    case "sockp": return sC(0,0,r,"pl-ic")+sC(-r*.38,0,r*.16,"pl-icd")+sC(r*.38,0,r*.16,"pl-icd")+L(0,-r,0,-r*.6)+L(0,r*.6,0,r);
+    case "sockp": case "appl": return sC(0,0,r,"pl-ic")+sC(-r*.38,0,r*.16,"pl-icd")+sC(r*.38,0,r*.16,"pl-icd")+L(0,-r,0,-r*.6)+L(0,r*.6,0,r);
     case "sw": return sC(0,0,r*.62,"pl-ic")+L(r*.44,-r*.44,r*1.05,-r*1.05)+L(r*1.05,-r*1.05,r*1.4,-r*.7);
     case "sconce": return sC(0,0,r*.72,"pl-ic")+L(-r*.5,-r*.5,r*.5,r*.5)+L(-r*.5,r*.5,r*.5,-r*.5)+L(-r,r*.95,r,r*.95);
     case "lamp": return sC(0,0,r,"pl-ic")+L(-r*.7,-r*.7,r*.7,r*.7)+L(-r*.7,r*.7,r*.7,-r*.7);
@@ -251,7 +275,7 @@ function icoTop(t,r){ const L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx");
 function icoFront(t,a,n){ const h=a/2, L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx"), k=Math.max(1,n||1), step=a*1.02, xs=Array.from({length:k},(_,i)=>(i-(k-1)/2)*step);
   const pl=x=>sR(x-h,-h,a,a,a*.16,"pl-ic");
   switch(t){
-    case "sock": case "sockp": return xs.map(x=>pl(x)+sC(x,0,a*.32,"pl-ic2")+sC(x-a*.12,0,a*.055,"pl-icd")+sC(x+a*.12,0,a*.055,"pl-icd")+(t==="sockp"?L(x,-a*.32,x,-a*.21)+L(x,a*.21,x,a*.32):"")).join("");
+    case "sock": case "sockp": case "appl": return xs.map(x=>pl(x)+sC(x,0,a*.32,"pl-ic2")+sC(x-a*.12,0,a*.055,"pl-icd")+sC(x+a*.12,0,a*.055,"pl-icd")+(t!=="sock"?L(x,-a*.32,x,-a*.21)+L(x,a*.21,x,a*.32):"")).join("");
     case "sw": return xs.map(x=>pl(x)+sR(x-a*.27,-a*.3,a*.54,a*.6,a*.06,"pl-ic2")+L(x-a*.27,0,x+a*.27,0)).join("");
     case "sconce": return xs.map(x=>pl(x)+`<path d="M${x-a*.62} ${-a*.2}L${x-a*.32} ${-a*.95}H${x+a*.32}L${x+a*.62} ${-a*.2}Z" class="pl-icf2"/>`).join("");
     case "box": return sC(0,0,a*.48,"pl-ic")+sC(0,0,a*.32,"pl-ic2");
@@ -322,36 +346,193 @@ function ledElev(r,i,L,H,Y,fs){ if(!lay.l||!(r.led||[]).length) return ""; let s
     else if(l.k==="wall"&&l.wall===i&&l.len>0){ if(l.o==="v"){ const x=Math.min(Math.max(0,l.off==null?L/2:offL(l,L,0)),L), h=l.h??0; s+=ln(x,Y(h),x,Y(Math.min(H,h+l.len)),on) }
       else{ const x=clampX(l.off==null?(L-l.len)/2:offL(l,L,l.len),L,l.len), h=Y(l.h??H/2); s+=ln(x,h,Math.min(L,x+l.len),h,on) } } });
   return s }
-// довжини: кабель від щитка, труби від стояка — по горизонталі кутом (як іде траса), плюс спуск/підйом по стіні, плюс 10% і запас
-function ptCalc(fl){ const pl=new Map(), res=new Map(), R={}; let panel=null, wfCol=0;
-  fl.rooms.forEach(r=>{ const p=place(r); pl.set(r.id,p); if(p.ph) return; const c=labelPt(p.Q,p.bb);
-    (r.pts||[]).forEach(q=>{ const xy=ptXY(q,p.segs,c,0,0), d=PT[q.t]; if(q.t==="panel"&&!panel) panel={xy,h:q.h??160,H:r.H||270}; if(d?.rk) d.rk.forEach(k=>{ R[k]=R[k]||{xy} }); if(ptDef(q)?.hw&&!R.boil) R.boil={xy} }) });
-  const org=t=>t==="cold"?R.cold:t==="hot"?(R.hot||R.boil||R.cold):t==="sew"?(R.sew||(R.cold&&{...R.cold,ap:1})):null;
-  fl.rooms.forEach(r=>{ const p=pl.get(r.id), o={tj:new Map(),oth:new Map(),fxn:new Map(),e:{sock:0,sw:0,light:0,other:0},w:{cold:0,hot:0,sew:0},cab:0,pipe:0,noCab:0,noPipe:0,noR:new Set(),wf:null,led:0}; res.set(r.id,o); if(p.ph) return;
-    if(r.wf){ o.wf={k:r.wf,...wfArea(r)}; if(r.wf==="water"&&!wfCol){ wfCol=1; o.oth.set("Монтаж колектора/гребінки",{t:"Монтаж колектора/гребінки",q:1,pw:1,u:"шт"}) } }
-    const c=labelPt(p.Q,p.bb), H=r.H||270;
-    const add=(t,n,h,xy,inKP,self)=>{ const d=PT[t]; if(!d) return;
-      if(t==="sock"||t==="sockp") o.e.sock+=n; else if(t==="sw") o.e.sw+=n; else if(t==="lamp"||t==="spot"||t==="sconce") o.e.light+=n; else if(d.g==="e") o.e.other+=n;
-      if(t in o.w) o.w[t]+=n;
-      if(!d.k||inKP) return; let lc=null, lp=null;
-      if(d.g==="e"&&t!=="spot"&&t!=="box"){ if(panel){ const hz=Math.abs(xy[0]-panel.xy[0])+Math.abs(xy[1]-panel.xy[1]), v=(d.ceil?0:Math.max(0,H-h))+Math.max(0,panel.H-panel.h); lc=Math.round(((hz+v)/100*1.1+0.5)*10)/10; o.cab+=lc*n } else o.noCab+=n }
-      if(d.g==="w"||d.g==="s"){ const R0=self&&t==="hot"?{xy}:org(t); if(R0){ const hz=Math.abs(xy[0]-R0.xy[0])+Math.abs(xy[1]-R0.xy[1]); lp=Math.round(((hz+h)/100*1.1+0.3)*10)/10; o.pipe+=lp*n; if(R0.ap) o.apSew=1 } else{ o.noPipe+=n; o.noR.add(t) } }
-      const g=o.tj.get(d.k)||{t:d.k,n:0,lc:0,lp:0,nc:0,np:0}; g.n+=n; if(lc!=null){ g.lc+=lc*n; g.nc+=n } if(lp!=null){ g.lp+=lp*n; g.np+=n } o.tj.set(d.k,g) };
-    const job=(t,q,u,pw)=>{ const v=o.oth.get(t)||{t,q:0,...(pw?{pw:1,u:u||"шт"}:{})}; v.q=Math.round((v.q+q)*100)/100; o.oth.set(t,v) };
-    (r.led||[]).forEach(l=>{ const m=Math.round(ledLen(r,l))/100; if(!(m>0)) return; o.led=Math.round((o.led+m)*100)/100; job(LED_JOB,m); if(l.k==="ceil"&&l.v==="box") job(LED_BOX,m) });
+/* ---------- правила розведення: що де стоїть, групи щитка, вода й каналізація, перевірки ---------- */
+const isWet=r=>/ванн|санвуз|туалет|душ|с\/в/i.test(r.name||"")||(r.pts||[]).some(p=>p.t==="bath"||p.t==="shower");
+const isKitchen=r=>/кухн/i.test(r.name||"")||(r.pts||[]).some(p=>p.t==="ksink"||(p.t==="appl"&&(p.v==="cook"||p.v==="oven")));
+const man=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
+// де змішувач (для ванни поки не відповіли — біля правого краю)
+const mixOpt=p=>{ const d=ptDef(p); if(!d?.mo) return null; const o=MIXO[d.mo]; return (o.find(x=>x[0]===p.mx)||[d.mo==="bath"?"wr":o[0][0]])[0] };
+// виводи приладу: гаряча ліворуч, холодна праворуч, між ними 15 см; злив — під змішувачем
+function fxOuts(p,L){ const d=ptDef(p), W=fxW(p), x=fxX(p,L), fx=d.fx||[]; let out=fx.map(([st,h],j)=>({st,h,j,ox:x+W*(j+1)/(fx.length+1)}));
+  if(!(fx.some(f=>f[0]==="hot")&&fx.some(f=>f[0]==="cold"))) return out;
+  const m=mixOpt(p); let cx=x+W*(d.mxf??.5), hh=null, sx=null;
+  if(d.mo==="bath"){ cx=m==="wl"?x+24:m==="wm"?x+W/2:x+W-24; hh=m==="rim"?20:80; sx=m==="wl"?x+24:x+W-24 }
+  else if(d.mo==="bathfree"){ cx=x+W/2; hh=m==="wm"?80:0 }
+  else if((d.mo==="sink"||d.mo==="ksink")&&m==="wall") hh=d.mo==="sink"?100:110;
+  return out.map(o=>o.st==="hot"?{...o,ox:cx-7.5,h:hh??o.h}:o.st==="cold"?{...o,ox:cx+7.5,h:hh??o.h}:o.st==="sew"?{...o,ox:sx??cx}:o).map(o=>({...o,ox:Math.min(Math.max(o.ox,x+2),x+W-2)})) }
+const wallXY=(seg,x)=>{ const [a,b]=seg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1; return [a[0]+(b[0]-a[0])*x/L,a[1]+(b[1]-a[1])*x/L] };
+// усе, що на поверсі: кожна точка й кожен вивід приладу з координатами на плані (см) і висотою
+function flItems(fl){ const it=[], R={}; let panel=null;
+  fl.rooms.forEach(r=>{ const p=place(r); if(p.ph) return; const c=labelPt(p.Q,p.bb), H=r.H||270, lens=roomStat(r)?.g.lens||[], wet=isWet(r), kit=isKitchen(r);
     (r.pts||[]).forEach(q=>{ const d=ptDef(q); if(!d) return; const xy=ptXY(q,p.segs,c,0,0);
+      if(q.t==="panel"){ if(!panel) panel={xy,h:q.h??160,H,r,q}; return }
+      if(d.rk){ d.rk.forEach(k=>{ if(!R[k]) R[k]={xy,q,r} }); return }
+      if(d.hw&&!R.boil) R.boil={xy,q,r};
+      if(PT[q.t].g==="m") return;
+      if(d.fx){ const outs=q.wall>=0&&lens[q.wall]&&p.segs[q.wall]?fxOuts(q,lens[q.wall]).map(o=>({...o,xy:wallXY(p.segs[q.wall],o.ox)})):d.fx.map(([st,h],j)=>({st,h,j,xy}));
+        outs.forEach(o=>it.push({r,q,d,t:o.st,h:o.h,n:1,xy:o.xy,H,wet,kit,j:o.j,inc:(d.inc||[]).includes(o.st),self:!!d.hw})); return }
+      it.push({r,q,d,t:q.t,h:q.h??d.h??0,n:Math.max(1,q.n||1),xy,H,wet,kit}) }) });
+  return {it,R,panel} }
+// найближчий сусід: порядок обходу точок від початку траси, seg — відрізок до попередньої
+function nnOrder(from,pts){ let cur=from; const left=[...pts], out=[]; while(left.length){ let bi=0,bd=1e12; left.forEach((x,i)=>{ const dd=man(x.xy,cur); if(dd<bd){ bd=dd; bi=i } }); const x=left.splice(bi,1)[0]; x.seg=bd; out.push(x); cur=x.xy } return out }
+
+/* ---------- щиток: групи за правилами ----------
+   освітлення — до 20 світлових точок і ~2 кВт на групу, B10, 3×1,5; санвузол у групі — диф. автомат
+   розетки кімнат — до 8, кухні — до 6, C16, 3×2,5, через ПЗВ 30 мА (до 3 груп на ПЗВ); розетки санвузла — диф. автомат C16
+   окремі лінії: пральна, сушильна, посудомийка, бойлер, тепла підлога — диф. автомат; духовка, варильна, кондиціонер, котел — свій автомат за потужністю */
+const EL_A=[6,10,16,20,25,32,40,50,63], EL_SEC={6:1.5,10:1.5,16:2.5,20:4,25:4,32:6,40:10,50:10,63:16};
+const elSet=()=>{ P.el=P.el||{}; const e=P.el; return {ph:e.ph===3?3:1,kw:+e.kw>0?+e.kw:0,rt:e.rt==="floor"?"floor":"ceil",mount:e.mount==="surf"?"surf":"niche",spd:!!e.spd,gen:e.gen||"",inv:!!e.inv,invKw:+e.invKw||0,bat:+e.bat||0,hrs:+e.hrs||8,pv:+e.pv||0,ups:!!e.ups,stab:!!e.stab,gl:+e.gl||10,bg:e.bg||{},go:e.go||{},cx:e.cx||[]} };
+const pick=(l,v)=>l.find(x=>x>=v)||l[l.length-1];
+function elDesign(fl,F){ F=F||flItems(fl); const S=elSet(), ph3=S.ph===3, panel=F.panel, ri=new Map(fl.rooms.map((r,i)=>[r.id,i])), Lt=[], So=[], Dd=[], gs=[];
+  F.it.forEach(x=>{ const t=x.t; if(PT[t]?.g!=="e"||t==="box") return;
+    if(t==="lamp"||t==="spot"||t==="sconce"||t==="fan"||t==="sw"){ x.cnt=t==="sw"?0:t==="fan"?1:x.n; x.kw=t==="lamp"?.1*x.n:t==="spot"?.007*x.n:t==="sconce"?.06*x.n:t==="fan"?.03:0; Lt.push(x); return }
+    if(x.j!=null){ const el=x.d.el||{kw:.5,ln:"room"}; x.kw=+x.q.kw>0?+x.q.kw:el.kw; x.cnt=1; if(el.ln==="room") So.push(x); else{ x.el=el; x.nm=el.nm||x.d.n; Dd.push(x) } return }
+    if(t==="appl"){ const v=x.d.vars[x.d.vk]; x.kw=+x.q.kw>0?+x.q.kw:x.d.kw; x.cnt=1; x.nm=v.n; x.bk=x.d.bk; if(x.d.ln==="room") So.push(x); else{ x.el={ln:"ded",sock:x.d.vk==="other"}; Dd.push(x) } return }
+    if(t==="sockp"){ x.kw=+x.q.kw>0?+x.q.kw:2; x.cnt=1; x.el={ln:"ded",sock:1}; x.nm="Силова розетка"; Dd.push(x); return }
+    if(t==="sock"){ x.cnt=x.n; x.kw=.3*x.n; So.push(x) } });
+  fl.rooms.forEach(r=>{ const pl=place(r); if(pl.ph) return; const c=labelPt(pl.Q,pl.bb), H=r.H||270, m=ledTot(r)/100;
+    if(m>0){ const n=Math.ceil(m*100/LED_PSU); Lt.push({r,t:"led",h:H,H,xy:c,n,cnt:n,kw:m*.0144,wet:isWet(r)}) }
+    if(r.wf==="el"){ const a=wfArea(r).S; if(a>0) Dd.push({r,t:"wf",h:30,H,xy:c,n:1,cnt:1,kw:Math.round(a*.15*100)/100,el:{ln:"ded",w:1,wf:1},nm:"Тепла підлога",wet:true}) } });
+  const byRoom=a=>{ const m=new Map(); a.forEach(x=>{ if(!m.has(x.r.id)) m.set(x.r.id,[]); m.get(x.r.id).push(x) }); return [...m.entries()].sort((a,b)=>ri.get(a[0])-ri.get(b[0])).map(e=>e[1]) };
+  const newG=(k,o)=>{ const g={k,items:[],rooms:[],kw:0,cnt:0,...o}; gs.push(g); return g }, addTo=(g,x)=>{ g.items.push(x); if(!g.rooms.includes(x.r)) g.rooms.push(x.r); g.cnt+=x.cnt||0; g.kw+=x.kw||0; x.g=g; if(x.wet) g.wet=1 };
+  let g=null; byRoom(Lt).forEach(list=>{ const cnt=list.reduce((a,x)=>a+x.cnt,0), kw=list.reduce((a,x)=>a+x.kw,0); if(!g||(g.cnt+cnt>20||g.kw+kw>2.2)&&g.items.length) g=newG("L"); list.forEach(x=>addTo(g,x)) });
+  const pack=(lists,k,max)=>{ let g=null; lists.forEach(list=>{ const rc=list.reduce((a,x)=>a+x.cnt,0); if(!g||g.cnt+rc>max&&g.cnt>0) g=newG(k); list.forEach(x=>{ if(g.cnt+x.cnt>max&&g.cnt>0) g=newG(k); addTo(g,x) }) }) };
+  const sl=byRoom(So); pack(sl.filter(l=>isWet(l[0].r)),"W",6); pack(sl.filter(l=>!isWet(l[0].r)&&isKitchen(l[0].r)),"K",6); pack(sl.filter(l=>!isWet(l[0].r)&&!isKitchen(l[0].r)),"S",8);
+  Dd.forEach(x=>{ const g=newG("D",{el:x.el,nm:x.nm}); addTo(g,x) });
+  // ключ групи — щоб пам'ятати ручні зміни (автомат, резерв)
+  gs.forEach(g=>{ const x=g.items[0]; g.key=g.k==="D"?"D:"+(x.t==="wf"?"wf:"+x.r.id:x.q.id+":"+(x.j??"")):g.k+":"+g.rooms.map(r=>r.id).join(",");
+    if(g.k==="L"){ g.a=10; g.ch="B"; g.sec=1.5; g.pr=g.wet?"rcbo":"" }
+    else if(g.k==="D"){ g.p3=ph3&&g.kw>7.4; g.a=g.el.a||pick(EL_A.filter(a=>a>=16),g.p3?g.kw/.66:g.kw/.23); g.ch="C"; g.pr=g.el.w||(g.wet&&g.el.sock)?"rcbo":g.el.sock?"rcd":"" }
+    else{ g.a=16; g.ch="C"; g.pr=g.k==="W"?"rcbo":"rcd" }
+    const o=S.go[g.key]; if(o?.a&&EL_A.includes(+o.a)) g.a=+o.a; g.sec=g.k==="L"&&g.a<=10?1.5:EL_SEC[g.a]; if(g.pr==="rcbo"&&g.a>32) g.pr="rcd";
+    g.bk=S.bg[g.key]!=null?!!S.bg[g.key]:g.k==="L"||!!g.el?.a&&!!x.el?.bk||g.items.some(i=>i.bk);
+    g.nm=g.k==="L"?"Освітлення":g.k==="W"?"Розетки санвузла":g.k==="K"?"Розетки кухні":g.k==="S"?"Розетки":g.nm;
+    g.where=g.rooms.map(r=>r.name||"Приміщення").join(", ") });
+  // траса: від щитка вгору під стелю (15 см від стелі) або в підлогу, далі від точки до точки, до кожної — строго вертикально
+  gs.forEach(g=>{ if(!panel){ g.len=null; return } const avg=g.items.reduce((a,x)=>a+x.h,0)/g.items.length;
+    g.mode=g.k==="L"||(g.k==="D"&&avg>=120)?"ceil":g.items.some(x=>x.t==="wf")?"floor":S.rt;
+    const drop=x=>g.mode==="ceil"?(x.t==="lamp"||x.t==="spot"||x.t==="led"?0:Math.max(0,x.H-15-x.h)):x.h, pv=g.mode==="ceil"?Math.max(0,panel.H-15-panel.h):panel.h;
+    const ord=nnOrder(panel.xy,g.items); g.ord=ord; let L=pv;
+    ord.forEach((x,i)=>{ x.dv=drop(x)*(i<ord.length-1?2:1); x.share=(x.seg+x.dv+pv/ord.length)/100*1.1+.3; x.ls=drop(x)/100+.3; L+=x.seg+x.dv });
+    g.len=Math.round((L/100*1.1+.3*ord.length)*10)/10; g.strobe=Math.round((pv+ord.reduce((a,x)=>a+drop(x),0))/10)/10 });
+  // фази для трифазного вводу: розкидаємо групи, щоб навантаження було рівним
+  if(ph3){ const ld=[0,0,0]; [...gs].filter(g=>!g.p3).sort((a,b)=>b.kw-a.kw).forEach(g=>{ const i=ld.indexOf(Math.min(...ld)); g.L=i+1; ld[i]+=g.kw }) }
+  gs.forEach((g,i)=>g.n=i+1);
+  // ПЗВ для розеток: не більше трьох груп на один
+  const rg=gs.filter(g=>g.pr==="rcd"), rcds=[]; for(let i=0;i<rg.length;i+=3) rcds.push(rg.slice(i,i+3));
+  // одночасність: світло ×0,9, групи розеток по 1,5 кВт ×0,35, найбільша окрема лінія ×0,65, друга ×0,4, решта ×0,25
+  const Pi=gs.reduce((a,g)=>a+g.kw,0), Dk=gs.filter(g=>g.k==="D").map(g=>g.kw).sort((a,b)=>b-a);
+  const Pc=Math.round((gs.filter(g=>g.k==="L").reduce((a,g)=>a+g.kw,0)*.9+gs.filter(g=>"SKW".includes(g.k)).length*1.5*.35+(Dk[0]||0)*.65+(Dk[1]||0)*.4+Dk.slice(2).reduce((a,v)=>a+v,0)*.25)*100)/100;
+  const Ic=ph3?Pc/.66:Pc/.23, inA=S.kw?[...EL_A].reverse().find(a=>a<=(ph3?S.kw/.66:S.kw/.23)*1.05)||16:pick(EL_A.filter(a=>a>=(ph3?25:32)),Ic);
+  const rcA=inA>40?63:40, warn=[];
+  if(S.kw&&Pc>S.kw) warn.push(`Розрахункова потужність ${f2(Pc)} кВт більша за виділену ${f2(S.kw)} кВт: не вмикайте все одночасно або збільште потужність.`);
+  // резерв: що живимо від генератора / інвертора
+  const bk=gs.filter(g=>g.bk), Pb=Math.round(bk.reduce((a,g)=>a+(g.k==="L"||g.k==="D"?g.kw:Math.min(g.kw,1)),0)*100)/100;
+  const invS=pick([3,3.6,5,6,8,10,12,15],Math.max(Pb*1.25,2)), invKw=S.invKw||invS, batS=pick([2.5,5,7.5,10,12.5,15,20,25,30],Pb*.3*S.hrs/.9), bat=S.bat||batS, genS=pick([2,3,5,6,8,10,12,15],Math.max(Pb*1.3,1.5));
+  const pvN=S.pv>0?Math.ceil(S.pv*1000/450):0;
+  // модулі DIN: ввід, реле, ПЗВ, автомати, резерв, свої пристрої; +20% запасу
+  const P2=ph3?4:2; let mod=P2+P2+(S.spd?P2:0)+rcds.length*P2+gs.reduce((a,g)=>a+(g.p3?3:g.pr==="rcbo"?2:1),0)+(S.gen==="gen3"?P2:S.gen==="ats"?(ph3?6:4):0)+(S.inv?6:0)+(S.stab?0:0)+S.cx.reduce((a,c)=>a+(+c.m||0)*(+c.q||1),0);
+  const box=pick([12,18,24,36,48,54,72,96,120],mod*1.2);
+  return {fl,panel,gs,rcds,S,ph3,Pi:Math.round(Pi*100)/100,Pc,Ic:Math.round(Ic*10)/10,inA,rcA,mod,box,bk,Pb,invS,invKw,batS,bat,genS,pvN,warn} }
+const grpBr=g=>(g.p3?"3P ":"")+g.ch+g.a+(g.pr==="rcbo"?" · диф. 30 мА":g.pr==="rcd"?" · через ПЗВ":"");
+const grpCab=g=>`${g.p3?"5":"3"}×${String(g.sec).replace(".",",")}`;
+// що піде в КП: роботи з прайсу і матеріали з довідника цін
+function elKx(E){ const S=E.S, w=new Map(), m=new Map(), W=(n,k,u)=>{ w.set(n,[n,(w.get(n)?.[1]||0)+k,u||"шт"]) }, M=(n,k,u)=>{ m.set(n,[n,Math.round(((m.get(n)?.[1]||0)+k)*100)/100,u||"шт"]) };
+  const ph3=E.ph3, gs=E.gs;
+  if(S.mount==="niche"){ W(E.box<=36?"Вирізка ніші під електрощит (12-36 модулів)":"Вирізка ніші під електрощит (48-60 модулів)",1); W("Монтаж електрощита в нішу",1) }
+  else W(E.box<=36?"Монтаж електрощита накладного (12-36 модулів)":E.box<=60?"Монтаж електрощита накладного (48-60 модулів)":E.box<=90?"Монтаж електрощита накладного (72-90 модулів)":"Монтаж електрощита накладного (120-180 модулів)",1);
+  M(E.box===24?"Щиток на 24 модулі":E.box===36?"Щиток на 36 модулів":E.box===12?"Щиток на 12 модулів прихований":`Щиток на ${E.box} модулів`,1);
+  W(ph3?"Установка автомата трьохполюсного":"Установка автомата двополюсного",1); M(ph3?`Автомат 3-полюсний ${E.inA} А`:`Автомат 2-полюсний ${E.inA} А`,1);
+  W(ph3?"Установка реле напруги (трифазне)":"Установка реле напруги (однофазне)",1); M(ph3?"Реле напруги трифазне":"Реле напруги",1);
+  if(S.spd){ W("Установка обмежувача перенапруги (УЗІП)",1); M("Обмежувач перенапруги (УЗІП)",1) }
+  if(E.rcds.length){ W("Установка пристрою захисного відключення (ПЗВ) - двухполюсний",E.rcds.length); M(`ПЗВ 2-полюсний ${E.rcA} А 30 мА`,E.rcds.length) }
+  gs.forEach(g=>{ if(g.p3){ W("Установка автомата трьохполюсного",1); M(`Автомат 3-полюсний ${g.a} А`,1) } else if(g.pr==="rcbo"){ W("Установка автомата диференційного",1); M(`Диференційний автомат ${g.a} А 30 мА`,1) } else{ W("Установка автомата однополюсного",1); M(`Автомат 1-полюсний ${g.a} А`,1) }
+    // кабель не 1,5 / 2,5 і не тепла підлога — тут, а не в точках
+    if(g.len&&!(g.sec===1.5||g.sec===2.5)&&!g.el?.wf){ W("Прокладка силового кабелю (в гофрі, трубі)",g.len,"м.п."); M(`Кабель ВВГнг ${grpCab(g)}`,Math.round(g.len*1.05*10)/10,"м.п.") } });
+  W("Монтаж нульової шини",2); M("Шина нульова",2); M("Шина з'єднувальна (гребінка) 1P 63 А",Math.max(1,Math.ceil(gs.length/12)));
+  if(S.gen){ const cab=ph3?"Кабель ВВГнг 5×4":"Кабель ВВГнг 3×4";
+    if(S.gen==="gen3"){ W(ph3?"Установка автомата перекидного чотирьохполюсного":"Установка автомата перекидного двухполюсного",1); M("Перемикач трипозиційний I–0–II (мережа – генератор)",1) }
+    else{ W("Установка АВР",1); M("Блок АВР (мережа – генератор)",1) }
+    W("Установка та підключення промислової розетки на фасаді",1); M("Розетка промислова (вхід генератора)",1); W("Прокладка силового кабелю (в гофрі, трубі)",S.gl,"м.п."); M(cab,Math.round(S.gl*1.05*10)/10,"м.п.") }
+  if(S.inv){ W("Монтаж і підключення гібридного інвертора",1); M(`Гібридний інвертор ${String(E.invKw).replace(".",",")} кВт`,1);
+    W("Монтаж і підключення акумуляторної батареї",1); M(`Акумулятор LiFePO4 ${String(E.bat).replace(".",",")} кВт·год`,1);
+    W("Установка автомата двополюсного",2); M("Автомат 2-полюсний 40 А",2); W("Установка автомата перекидного двухполюсного",1); M("Перемикач обходу інвертора (байпас)",1);
+    M("Автомат DC 2P (акумулятор)",1); M("Кабель акумуляторний 25 мм²",4,"м.п.");
+    if(E.pvN){ W("Монтаж сонячних панелей",E.pvN); M("Сонячна панель 450 Вт",E.pvN); M("Автомат DC 2P 1000 В (сонячні панелі)",1); M("УЗІП DC (сонячні панелі)",1); W("Прокладка кабелю (в гофрі)",20,"м.п."); M("Кабель сонячний 6 мм²",40,"м.п.") } }
+  if(S.ups){ W("Підключення ДБЖ котла",1); M("ДБЖ для котла 1 кВА (чиста синусоїда)",1); M("Акумулятор 12 В 100 А·год",1) }
+  if(S.stab){ W("Установка та підключення стабілізатора напруги",1); M(`Стабілізатор напруги ${pick([5,8,10,15],E.Pc)} кВт`,1) }
+  S.cx.forEach(c=>{ if(c.n) M(c.n,+c.q||1) });
+  return {w:[...w.values()].map(([n,k,u])=>[n,Math.round(k*100)/100,u]),m:[...m.values()]} }
+
+/* ---------- вода й каналізація ----------
+   трійникова схема: магістраль від стояка від точки до точки, до кожної — відвід униз/вгору; колекторна — кожна точка окремою трубою від колектора
+   каналізація: Ø50 з ухилом 3 см на 1 м, унітаз — Ø110, 2 см на 1 м, окремо прямо до стояка */
+function wtDesign(fl,F){ F=F||flItems(fl); const sch=P.wt==="col"?"col":"tee", R=F.R, warn=[], ch={cold:[],hot:[],sew:[]}, org=t=>t==="cold"?R.cold:t==="hot"?(R.hot||R.boil||R.cold):t==="sew"?(R.sew||(R.cold&&{...R.cold,ap:1})):null;
+  ["cold","hot"].forEach(t=>{ const o=org(t); if(!o) return; const pts=F.it.filter(x=>x.t===t&&!(x.self&&t==="hot"));
+    if(sch==="col") pts.forEach(x=>{ x.seg=man(x.xy,o.xy); x.lp=(x.seg+x.h)/100*1.1+.3; ch[t].push([o.xy,x.xy]) }); else{ const ord=nnOrder(o.xy,pts); ord.forEach(x=>{ x.lp=(x.seg+x.h+30)/100*1.1+.3 }); ch[t].push([o.xy,...ord.map(x=>x.xy)]) } });
+  F.it.filter(x=>x.t==="hot"&&x.self).forEach(x=>{ x.lp=(x.h+30)/100*1.1+.3 });
+  const so=org("sew"), ti=so?.q?.ti;
+  if(so){ const all=F.it.filter(x=>x.t==="sew");
+    all.filter(x=>x.q?.t==="wc").forEach(x=>{ x.dia=110; x.seg=x.run=man(x.xy,so.xy); ch.sew.push([so.xy,x.xy]); x.fall=Math.round(x.run*.02); x.lp=(x.run+x.h)/100*1.1+.3; if(so.ap) x.ap=1;
+      if(x.run>100) warn.push({r:x.r,k:"w",t:`Унітаз ${fm(x.run)} м від стояка каналізації: Ø110 має йти прямо до стояка з ухилом 2 см на 1 м (перепад ${x.fall} см). Краще ставити ближче 1 м.`}) });
+    let cum=0; const so5=nnOrder(so.xy,all.filter(x=>x.q?.t!=="wc")); ch.sew.push([so.xy,...so5.map(x=>x.xy)]); so5.forEach(x=>{ cum+=x.seg; x.dia=50; x.run=cum; x.fall=Math.round(cum*.03); x.lp=(x.seg+x.h)/100*1.1+.3; if(so.ap) x.ap=1 });
+    all.forEach(x=>{ const he=x.h>0?x.h:(x.d?.sh??0), nm=x.d?.n||"Злив";
+      if(ti!=null&&he<ti+x.fall) warn.push({r:x.r,k:"w",t:`${nm}: злив на ${he} см, а треба не нижче ${ti+x.fall} см (врізка в стояк ${ti} + перепад ${x.fall} см на ${fm(x.run)} м). Підніміть прилад на подіум або ставте ближче до стояка.`});
+      else if(ti==null&&he===0) warn.push({r:x.r,k:"w",t:`${nm}: злив у підлозі — під трубу Ø${x.dia} потрібна стяжка або подіум, перепад ${x.fall} см на ${fm(x.run)} м від стояка.`}) }) }
+  return {sch,warn,ti,ch} }
+
+/* ---------- перевірки: правила безпеки і чи все на місці ---------- */
+function fxRect(p,seg,ww){ const d=ptDef(p), W=fxW(p), D=fxD(p), [a,b]=seg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], s=fxX(p,L), g=(ww||0)/2+(d.gap||0);
+  return {o:[a[0]+u[0]*s+n[0]*g,a[1]+u[1]*s+n[1]*g],u,n,W,D} }
+const rectDist=(R,xy)=>{ const v=[xy[0]-R.o[0],xy[1]-R.o[1]], lx=v[0]*R.u[0]+v[1]*R.u[1], ly=v[0]*R.n[0]+v[1]*R.n[1]; return Math.hypot(Math.max(0,-lx,lx-R.W),Math.max(0,-ly,ly-R.D)) };
+function ruleWarn(fl,F,Wd){ F=F||flItems(fl); Wd=Wd||wtDesign(fl,F); const out=[...Wd.warn], eTypes=["sock","sockp","appl","sw"];
+  fl.rooms.forEach(r=>{ const p=place(r); if(p.ph||!roomStat(r)) return; const pts=r.pts||[], c=labelPt(p.Q,p.bb), has=t=>pts.some(q=>q.t===t);
+    const wetFx=pts.filter(q=>(q.t==="bath"||q.t==="shower")&&q.wall>=0&&p.segs[q.wall]).map(q=>({q,R:fxRect(q,p.segs[q.wall])})), ks=pts.filter(q=>q.t==="ksink"&&q.wall>=0&&p.segs[q.wall]).map(q=>({q,R:fxRect(q,p.segs[q.wall])}));
+    pts.filter(q=>eTypes.includes(q.t)&&q.wall>=0&&p.segs[q.wall]).forEach(q=>{ const xy=ptXY(q,p.segs,c,0,0), h=q.h??ptDef(q).h??0, nm=PT[q.t].n;
+      wetFx.forEach(({q:f,R})=>{ const dd=rectDist(R,xy); if(dd<60&&h<225) out.push({r,k:"e",t:`${nm} на стіні ${q.wall+1} — ${Math.round(dd)} см від ${PT[f.t].n.toLowerCase()}: у санвузлі розетки й вимикачі — не ближче 60 см від ванни й душу (зона 2). Перенесіть далі.`,fix:{a:"editPt",id:q.id}}) });
+      if(q.t!=="sw") ks.forEach(({R})=>{ const dd=rectDist(R,xy); if(dd<50&&h<150) out.push({r,k:"e",t:`${nm} на стіні ${q.wall+1} — ${Math.round(dd)} см від мийки. Рекомендовано не ближче 50 см (бризки).`,fix:{a:"editPt",id:q.id}}) }) });
+    const light=pts.some(q=>["lamp","spot","sconce"].includes(q.t))||(r.led||[]).length;
+    if(!light) out.push({r,k:"c",t:"Немає освітлення.",fix:{a:"fixLamp"}});
+    else if(!has("sw")) out.push({r,k:"c",t:"Є світло, але немає вимикача.",fix:{a:"fixSw"}});
+    if(!isWet(r)&&!pts.some(q=>q.t==="sock")) out.push({r,k:"c",t:"Немає жодної розетки."});
+    if(isWet(r)&&(has("bath")||has("shower"))&&!has("fan")) out.push({r,k:"c",t:"Немає витяжного вентилятора (рекомендовано для санвузла).",fix:{a:"fixFan"}});
+    pts.filter(q=>ptDef(q)?.ask&&q.mx==null).forEach(q=>out.push({r,k:"c",tr:"w",t:`${PT[q.t].n}: де буде змішувач?`,fix:{a:"editPt",id:q.id}}));
+    if(isKitchen(r)&&!pts.some(q=>q.t==="appl")) out.push({r,k:"c",t:"Кухня без техніки: додайте варильну, духовку, витяжку, холодильник («⚡ точка» → Техніка) — щиток порахує окремі лінії."}) });
+  if(F.panel&&isWet(F.panel.r)) out.push({r:F.panel.r,k:"e",t:"Електрощиток у санвузлі — так не можна. Перенесіть у коридор чи іншу суху кімнату.",fix:{a:"editPt",id:F.panel.q.id}});
+  if(F.it.some(x=>PT[x.t]?.g==="e")&&!F.panel) out.push({r:null,k:"c",t:"Немає електрощитка на поверсі — кабель і групи не порахувати.",fix:{a:"fixPanel"}});
+  return out }
+
+// довжини: кабель — по групах щитка, труби — за схемою розведення; кожен прилад сам додає свої виводи
+function ptCalc(fl){ const res=new Map(), F=flItems(fl), E=elDesign(fl,F), Wd=wtDesign(fl,F); let wfCol=0;
+  fl.rooms.forEach(r=>{ const p=place(r), o={tj:new Map(),oth:new Map(),fxn:new Map(),e:{sock:0,sw:0,light:0,other:0},w:{cold:0,hot:0,sew:0},cab:0,pipe:0,noCab:0,noPipe:0,noR:new Set(),wf:null,led:0}; res.set(r.id,o); if(p.ph) return;
+    if(r.wf){ o.wf={k:r.wf,...wfArea(r)}; if(r.wf==="water"&&!wfCol){ wfCol=1; o.oth.set("Монтаж колектора/гребінки",{t:"Монтаж колектора/гребінки",q:1,pw:1,u:"шт"}) } }
+    const job=(t,q,u,pw)=>{ const v=o.oth.get(t)||{t,q:0,...(pw?{pw:1,u:u||"шт"}:{})}; v.q=Math.round((v.q+q)*100)/100; o.oth.set(t,v) }; o.job=job;
+    (r.led||[]).forEach(l=>{ const m=Math.round(ledLen(r,l))/100; if(!(m>0)) return; o.led=Math.round((o.led+m)*100)/100; job(LED_JOB,m); if(l.k==="ceil"&&l.v==="box") job(LED_BOX,m) });
+    (r.pts||[]).forEach(q=>{ const d=ptDef(q); if(!d||q.t==="panel") return;
       if(d.o) job(d.o,1); (d.ow||[]).forEach(([n,k,u])=>job(n,k,u,1));
-      if(PT[q.t].g==="f"||PT[q.t].g==="m"){ const nm=d.n+(d.vars?" ("+d.vars[d.vk].n.toLowerCase()+")":""); o.fxn.set(nm,(o.fxn.get(nm)||0)+1) }
-      if(q.t==="panel"||d.rk||PT[q.t].g==="m") return;
-      if(d.fx) d.fx.forEach(([st,h])=>add(st,1,h,xy,(d.inc||[]).includes(st),d.hw)); else add(q.t,Math.max(1,q.n||1),q.h??d.h??0,xy) }) });
+      if(PT[q.t].g==="f"||PT[q.t].g==="m"){ const nm=d.n+(d.vars?" ("+d.vars[d.vk].n.toLowerCase()+")":""); o.fxn.set(nm,(o.fxn.get(nm)||0)+1) } }) });
+  F.it.forEach(x=>{ const o=res.get(x.r.id), t=x.t, d=PT[t]; if(!o||!d) return; const n=x.n;
+    if(t==="sock"||t==="sockp"||t==="appl") o.e.sock+=n; else if(t==="sw") o.e.sw+=n; else if(t==="lamp"||t==="spot"||t==="sconce") o.e.light+=n; else if(d.g==="e") o.e.other+=n;
+    if(t in o.w) o.w[t]+=n;
+    if(d.g==="e"&&x.share!=null) o.cab+=x.share;
+    if(!d.k||x.inc) return; let lc=null, lp=null, ls=null;
+    if(d.g==="e"&&t!=="spot"&&t!=="box"){ if(x.share!=null){ lc=x.g&&(x.g.sec===1.5||x.g.sec===2.5)?Math.round(x.share/n*10)/10:0; ls=Math.round(x.ls*10)/10 } else o.noCab+=n }
+    if(d.g==="w"||d.g==="s"){ if(x.lp!=null){ lp=Math.round(x.lp*10)/10; o.pipe+=lp*n; if(x.ap) o.apSew=1; if(x.dia===110) lp=0 } else{ o.noPipe+=n; o.noR.add(t) } }
+    const g=o.tj.get(d.k)||{t:d.k,n:0,lc:0,lp:0,ls:0,nc:0,np:0,ns:0}; g.n+=n; if(lc!=null){ g.lc+=lc*n; g.nc+=n } if(lp!=null){ g.lp+=lp*n; g.np+=n } if(ls!=null){ g.ls+=ls*n; g.ns+=n } o.tj.set(d.k,g) });
+  const fsuf=P.floors.length>1?" · "+fl.name:"", wcs=F.it.filter(x=>x.t==="sew"&&x.dia===110&&x.lp!=null&&!x.inc); // підвісний з інсталяцією — Ø110 уже в комплексі
+  if(wcs.length){ const L=Math.round(wcs.reduce((a,x)=>a+x.lp,0)*10)/10, t="Каналізація Ø110 до унітаза"+fsuf; res.get(wcs[0].r.id)?.oth.set(t,{t,q:1,kx:{w:[["Прокладка труб",L,"м.п."]],m:[["Труба каналізаційна 110 мм",Math.round(L*1.1*10)/10,"м.п."],["Коліно каналізаційне 110×45°",2*wcs.length,"шт"]]}}) }
+  if(Wd.sch==="col"&&F.R.cold){ const nC=F.it.filter(x=>x.t==="cold").length, nH=F.it.filter(x=>x.t==="hot"&&!x.self).length, t="Колектор водопостачання за планом"+fsuf;
+    if(nC+nH) res.get(F.R.cold.r.id)?.oth.set(t,{t,q:1,kx:{w:[["Монтаж колектора/гребінки",nC+nH,"контур"]],m:[["Колектор водопостачання 3 виходи",Math.ceil(nC/3)+Math.ceil(nH/3),"шт"]]}}) }
+  if(E.panel){ const o=res.get(E.panel.r.id); o.pnl=1; o.el=E; if(E.gs.length){ const t="Електрощит за планом"+(P.floors.length>1?" · "+fl.name:""); o.oth.set(t,{t,q:1,kx:elKx(E)}) } }
+  res.forEach(o=>{ delete o.job });
   return res }
 // тепла підлога: площа підлоги мінус те, що стоїть на підлозі (ванна, піддон, тумби, шафи, пральна…)
 function wfArea(r){ const s=roomStat(r); if(!s) return {S:0,ex:0}; const ex=(r.pts||[]).reduce((a,p)=>{ const d=ptDef(p); return a+(d?.nofl&&p.wall>=0?fxW(p)*fxD(p)/1e4:0) },0);
   return {S:Math.max(0,Math.round((s.floor-ex)*100)/100),ex:Math.round(Math.min(ex,s.floor)*100)/100} }
 // у КП: роботи «точка» з кількістю і середньою довжиною кабелю (lc) чи труби (lp) на точку — якщо її пораховано для всіх точок
-const ptJobs=o=>[...o.tj.values()].map(g=>{ const p={}; if(g.nc&&g.nc===g.n) p.lc=Math.round(g.lc/g.n*10)/10; if(g.np&&g.np===g.n) p.lp=Math.round(g.lp/g.n*10)/10; return {t:g.t,n:g.n,...(Object.keys(p).length?{p}:{})} });
+const ptJobs=o=>[...o.tj.values()].map(g=>{ const p={}; if(g.nc&&g.nc===g.n) p.lc=Math.round(g.lc/g.n*10)/10; if(g.np&&g.np===g.n) p.lp=Math.round(g.lp/g.n*10)/10; if(g.ns&&g.ns===g.n) p.ls=Math.round(g.ls/g.n*10)/10; return {t:g.t,n:g.n,...(Object.keys(p).length?{p}:{})} });
 function ptSumHTML(list,title){ const t={sock:0,sw:0,light:0,other:0,cold:0,hot:0,sew:0,cab:0,pipe:0,noCab:0,noPipe:0}, fx=new Map(), noR=new Set(), wf={el:0,water:0}; let pnl=0, apS=0, led=0;
-  list.forEach(o=>{ if(!o) return; led+=o.led||0; if(o.wf) wf[o.wf.k]+=o.wf.S; if(o.apSew) apS=1; for(const k in o.e) t[k]+=o.e[k]; for(const k in o.w) t[k]+=o.w[k]; t.cab+=o.cab; t.pipe+=o.pipe; t.noCab+=o.noCab; t.noPipe+=o.noPipe; o.fxn.forEach((q,n)=>fx.set(n,(fx.get(n)||0)+q)); o.noR.forEach(k=>noR.add(k)); if(o.oth.has(PT.panel.o)) pnl++ });
+  list.forEach(o=>{ if(!o) return; led+=o.led||0; if(o.wf) wf[o.wf.k]+=o.wf.S; if(o.apSew) apS=1; for(const k in o.e) t[k]+=o.e[k]; for(const k in o.w) t[k]+=o.w[k]; t.cab+=o.cab; t.pipe+=o.pipe; t.noCab+=o.noCab; t.noPipe+=o.noPipe; o.fxn.forEach((q,n)=>fx.set(n,(fx.get(n)||0)+q)); o.noR.forEach(k=>noR.add(k)); if(o.pnl) pnl++ });
   if(pnl) fx.set("Електрощиток",pnl);
   if(!(t.sock+t.sw+t.light+t.other+t.cold+t.hot+t.sew+fx.size+wf.el+wf.water+led)) return "";
   return `<div class="pl-card"><div class="pl-sec">${title}</div><dl class="pl-kv">
@@ -374,15 +555,11 @@ function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=
       if(on) s+=wallLabels(p.segs,p.lens,fs,false) }
     s+="</g>" });
   const rad=fs*.6;
-  if(lay.r){ let pn=null; const RS={}, all=[];
-    it.forEach(({r,p})=>{ if(p.ph) return; const c=labelPt(p.Q,p.bb), cl=(r.pts||[]).filter(q=>q.wall<0).length; let k=0;
-      (r.pts||[]).forEach(q=>{ const d=ptDef(q); if(!d) return; const xy=ptXY(q,p.segs,c,rad,ww,q.wall<0?k++:0,cl); if(q.t==="panel"){ pn=pn||xy; return }
-        if(d.rk){ d.rk.forEach(t=>{ RS[t]=RS[t]||xy }); return } if(d.hw) RS.boil=RS.boil||xy;
-        all.push({ts:d.fx?d.fx.map(f=>f[0]):[q.t],xy,hw:d.hw}) }) });
-    const path=(o,xy,c)=>`<path d="M${o[0]} ${o[1]}L${xy[0]} ${o[1]}L${xy[0]} ${xy[1]}" class="${c}" fill="none" stroke-width="${ww*.35}" stroke-dasharray="${ww*1.4} ${ww}"/>`;
-    all.forEach(({ts,xy,hw})=>{ const u=new Set(ts);
-      if(pn&&lay.e&&exp!=="w"&&[...u].some(t=>PT[t]?.g==="e")) s+=path(pn,xy,"pl-rt-e");
-      if(lay.w&&exp!=="e"){ if(u.has("cold")&&RS.cold) s+=path(RS.cold,xy,"pl-rt-w"); const hs=RS.hot||RS.boil||RS.cold, ss=RS.sew||RS.cold; if(u.has("hot")&&hs&&hs!==xy&&!hw) s+=path(hs,xy,"pl-rt-h"); if(u.has("sew")&&ss) s+=path(ss,xy,"pl-rt-s") } }) }
+  // траси за правилами: кабель — по групах ланцюжком від щитка, вода — трійникова чи колекторна, каналізація — до стояка
+  if(lay.r){ const F=flItems(fl), E=elDesign(fl,F), Wd=wtDesign(fl,F), sw=ww*.35, da=`stroke-dasharray="${ww*1.4} ${ww}"`;
+    const poly=(pts,c)=>{ if(pts.length<2) return ""; let d=`M${pts[0][0]} ${pts[0][1]}`; for(let i=1;i<pts.length;i++) d+=`L${pts[i][0]} ${pts[i-1][1]}L${pts[i][0]} ${pts[i][1]}`; return `<path d="${d}" class="${c}" fill="none" stroke-width="${sw}" ${da}/>` };
+    if(lay.e&&exp!=="w"&&E.panel) E.gs.forEach(g=>{ s+=poly([E.panel.xy,...(g.ord||[]).map(x=>x.xy)],"pl-rt-e") });
+    if(lay.w&&exp!=="e"){ (Wd.ch.cold||[]).forEach(l=>{ s+=poly(l,"pl-rt-w") }); (Wd.ch.hot||[]).forEach(l=>{ s+=poly(l,"pl-rt-h") }); (Wd.ch.sew||[]).forEach(l=>{ s+=poly(l,"pl-rt-s") }) } }
   const led=top=>it.forEach(({r,p})=>{ if(!p.ph&&(r.led||[]).length&&lay.l) s+=`<g data-for="${esc(r.id)}" class="pl-nop">${ledTop(r,p.segs,ww,top)}</g>` });
   led(0); it.forEach(({r,p})=>{ if(p.ph||!(r.pts||[]).length) return; s+=`<g data-for="${esc(r.id)}">${ptsSVG(r,p.segs,labelPt(p.Q,p.bb),fs,ww,1)}</g>` }); led(1);
   return s+"</svg>" }
@@ -419,8 +596,8 @@ function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; co
   (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; if(exp&&!expShow(p)) return; const on=openPt===p.id, rad=fs*.4, dot=(st,xx,h,rr)=>{ const dd=PT[st]; return `<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rr}"/><text x="${xx}" y="${Y(h)+rr*.38}" font-size="${rr*1.1}" text-anchor="middle">${dd.s}</text></g>` };
     const dv=ptDef(p);
     if(dv.sz){ const W=fxW(p), x=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
-      g+=`<g class="pl-fx${on?" pl-on":""}">${(FXF[fxKey(FXF,p,dv)]||((x,W,Y)=>sR(x,Y(60),W,60,3)))(x,W,Y)}</g>`;
-      (dv.fx||[]).forEach(([st,h],k,all)=>{ if(exp&&expG(st)!==exp) return; const xx=x+W*(k+1)/(all.length+1); g+=dot(st,xx,h,rad*.6); tag(xx,Y(h),p.id+":"+k) });
+      g+=`<g class="pl-fx${on?" pl-on":""}">${(FXF[fxKey(FXF,p,dv)]||((x,W,Y)=>sR(x,Y(60),W,60,3)))(x,W,Y,p)}</g>`;
+      fxOuts(p,L).forEach(o=>{ if(exp&&expG(o.st)!==exp) return; g+=dot(o.st,o.ox,o.h,rad*.6); tag(o.ox,Y(o.h),p.id+":"+o.j) });
       { const hs=(dv.fx||[]).map(f=>f[1]); tag(x+W*.06,Y(hs.length?hs.reduce((a,b)=>a+b,0)/hs.length+12:45),p.id) } return }
     const x=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), h=p.h??d.h??0;
     if(d.rk){ const sw=p.t==="rsew"; g+=sR(x-(sw?9:6),0,sw?18:12,H,2,sw?"pl-pipes":p.t==="rhot"?"pl-pipeh":"pl-pipe"); tag(x+6,Y(H*.55),p.id); return }
@@ -476,6 +653,9 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
     ${fl.rooms.map(x=>{ const s=roomStat(x); return `<button class="pl-rrow" data-a="openRoom" data-id="${esc(x.id)}"><span>${esc(x.name||"Без назви")}</span><span class="pl-mut">${s?f2(s.floor)+" м²":"—"}</span>${badge(x)}</button>` }).join("")||`<p class="pl-mut">Порожньо</p>`}</div>
    ${totalsHTML(sumRooms(fl.rooms),"Разом · "+esc(fl.name))}
    ${ptSumHTML([...ptCalc(fl).values()],"Електрика і сантехніка · "+esc(fl.name))}
+   ${fl.rooms.length?`<div class="pl-row"><button class="pl-b pl-pri" data-a="goPanel">⚡ Щиток: ${elDesign(fl).gs.length} груп</button></div>${chkHTML(ruleWarn(fl),"Перевірка · "+esc(fl.name),true)}
+   <div class="pl-card"><div class="pl-sec">⚙️ Розведення води</div><div class="pl-row">${[["tee","Трійникова"],["col","Колекторна"]].map(([k,l])=>`<button class="pl-chip${(P.wt==="col"?"col":"tee")===k?" on":""}" data-a="wtSch" data-v="${k}">${l}</button>`).join("")}</div>
+    <p class="pl-hint">${P.wt==="col"?"Кожна точка — окремою трубою від колектора біля стояка: довше труби, але кожну точку можна перекрити окремо.":"Магістраль від стояка йде від точки до точки, до кожної — відвід: коротше й дешевше."} Каналізація: Ø50 з ухилом 3 см на 1 м, унітаз — Ø110 прямо до стояка, 2 см на 1 м. Гаряча ліворуч, холодна праворуч, між виводами 15 см.</p></div>`:""}
    ${P.floors.length>1?totalsHTML(sumRooms(P.floors.flatMap(f=>f.rooms)),"Разом · весь об'єкт"):""}
    ${expMenu?`<div class="pl-card" id="plExp"><div class="pl-sec">План робіт для майстра (PDF)</div><div class="pl-row"><button class="pl-b pl-pri" data-a="exp" data-v="e">⚡ Електрику</button><button class="pl-b pl-pri" data-a="exp" data-v="w">🚿 Сантехніку</button></div><p class="pl-hint">План поверху з трасами, схема кожного приміщення, розгортки стін з номерами точок і таблиця: що, на якій стіні, скільки від кута, на якій висоті. Без цін.</p></div>`:""}
    <div class="pl-row"><button class="pl-b" data-a="expMenu">📤 Для майстра</button><button class="pl-b" data-a="copySum">Копіювати підсумок</button>${P.floors.length>1?`<button class="pl-b pl-dang" data-a="delFloor">Видалити поверх</button>`:""}</div>
@@ -564,7 +744,7 @@ function liveHTML(r){ const s=roomStat(r); let m="";
   if(r.H>0&&(r.H<200||r.H>600)) m+=`<div class="pl-msg pl-wr">Висота ${fm(r.H)} м виглядає незвично. Перевірте.</div>`;
   if(s&&!(r.H>0)) m+=`<div class="pl-msg pl-wr">Внесіть висоту, щоб порахувати стіни</div>`;
   return `<div class="pl-card"><div class="pl-sec">Розрахунок</div>${m}
-  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:`<p class="pl-mut" style="margin:0">Внесіть розміри — тут з'являться площі.</p>`}</div>${(r.pts||[]).length||(r.led||[]).length?ptSumHTML([ptCalc(FL()).get(r.id)],"Електрика і сантехніка"):""}` }
+  ${s?`<dl class="pl-kv" style="margin-top:12px"><dt>Підлога / стеля</dt><dd class="pl-big">${f2(s.floor)} м²</dd><dt>Периметр</dt><dd>${f2(s.perim)} м</dd><dt>Стіни брутто</dt><dd>${f2(s.gross)} м²</dd>${s.open?`<dt>Проєми</dt><dd>−${f2(s.open)} м²</dd>`:""}<dt>Стіни чисто</dt><dd class="pl-big">${f2(s.net)} м²</dd>${s.rev?`<dt>Укоси</dt><dd>${f2(s.rev)} м${s.revA?` · ${f2(s.revA)} м²`:""}</dd>`:""}${s.sill?`<dt>Підвіконня</dt><dd>${f2(s.sill)} м</dd>`:""}</dl>`:`<p class="pl-mut" style="margin:0">Внесіть розміри — тут з'являться площі.</p>`}</div>${(r.pts||[]).length||(r.led||[]).length?ptSumHTML([ptCalc(FL()).get(r.id)],"Електрика і сантехніка"):""}${s?chkHTML(ruleWarn(FL()).filter(x=>x.r===r),"Перевірка приміщення",false):""}` }
 function wallsHTML(r){ const s=roomStat(r), pts=i=>(r.pts||[]).filter(p=>p.wall===i);
   if(!s) return `<div class="pl-sec">Стіни і проєми</div><p class="pl-mut" style="margin:0">Внесіть розміри, і тут з'являться стіни. На них додасте вікна, двері й фото.</p>`;
   return `<div class="pl-sec">Стіни і проєми</div>`+s.g.lens.map((len,i)=>{ const ops=(r.ops||[]).filter(o=>o.wall===i), phs=(r.ph||[]).filter(p=>p.w===i);
@@ -586,9 +766,13 @@ const ptErr=(p,len)=>p.wall>=0&&len&&p.off!=null&&p.off+fxW(p)>len+0.5?`<div cla
 function ptEditor(p,len){ const d=ptDef(p), kp=[...(d.o?[d.o]:[]),...(d.ow||[]).map(w=>w[0])];
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px">${ptDot(p.t)}<b>${d.n}</b></div>
   ${d.vars?`<div class="pl-row" style="margin-bottom:10px">${Object.entries(d.vars).map(([k,v])=>`<button class="pl-chip${d.vk===k?" on":""}" data-a="ptVar" data-v="${k}">${v.n}</button>`).join("")}</div>`:""}
-  ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи: "+d.fx.map(([t,h])=>PT[t].n.toLowerCase()+" "+h+" см").join(", "):"Без окремих виводів"}${kp.length?". У КП: "+kp.map(n=>"«"+esc(n)+"»").join(", "):""}</p>`:""}
+  ${d.mo?`<div class="${d.ask&&p.mx==null?"pl-msg pl-wr":""}" style="margin:0 0 10px"><div class="pl-sec" style="margin:0 0 6px;color:inherit">${d.ask&&p.mx==null?"Де буде змішувач? Від цього залежать виводи води й злив":"Змішувач"}</div><div class="pl-row">${MIXO[d.mo].map(([k,l])=>`<button class="pl-chip${mixOpt(p)===k&&(p.mx!=null||!d.ask)?" on":""}" data-a="ptMx" data-v="${k}">${l}</button>`).join("")}</div></div>`:""}
+  ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи (додаються самі): "+(p.wall>=0&&len?fxOuts(p,len):d.fx.map(([st,h])=>({st,h}))).map(o=>PT[o.st].n.toLowerCase()+" "+o.h+" см").join(", ")+(d.fx.some(f=>f[0]==="hot")&&d.fx.some(f=>f[0]==="cold")?". Гаряча ліворуч, холодна праворуч, між ними 15 см":""):"Без окремих виводів"}${kp.length?". У КП: "+kp.map(n=>"«"+esc(n)+"»").join(", "):""}</p>`:""}
+  ${p.t==="appl"||p.t==="sockp"||d.el?`<div class="pl-g2" style="margin-bottom:10px"><div><label class="pl-lb" for="pl-p-kw">Потужність, кВт</label><input id="pl-p-kw" data-pk="kw" inputmode="decimal" autocomplete="off" value="${p.kw>0?String(p.kw).replace(".",","):""}" placeholder="${String(p.t==="appl"?d.kw:p.t==="sockp"?2:d.el.kw).replace(".",",")}"></div></div>`:""}
   ${d.nt?`<p class="pl-hint" style="margin:0 0 8px">${d.nt}</p>`:""}
   ${p.t==="panel"?`<p class="pl-hint" style="margin:0 0 8px">Від щитка рахується довжина кабелю до кожної точки цього поверху.</p>`:d.rk?`<p class="pl-hint" style="margin:0 0 8px">Від цього стояка рахується довжина труб до кожної точки ${p.t==="rsew"?"каналізації":p.t==="rhot"?"гарячої води":p.t==="rcold"?"холодної води (гарячої — від бойлера, котла чи газової колонки, а якщо їх немає — теж від цього вводу)":"води й каналізації"} цього поверху.</p>`:""}
+  ${p.t==="panel"?`<div class="pl-row" style="margin-bottom:10px"><button class="pl-b" data-a="goPanel">⚡ Склад щитка: групи й автомати</button></div>`:""}
+  ${p.t==="rsew"||p.t==="riser"?`<div class="pl-g2" style="margin-bottom:6px">${pfld("Висота врізки каналізації від підлоги","ti",p.ti)}</div><p class="pl-hint" style="margin:0 0 8px">Якщо вказати — застосунок перевірить, чи вистачає перепаду до кожного зливу (Ø50 — 3 см на 1 м, Ø110 — 2 см на 1 м).</p>`:""}
   ${p.wall>=0?frSw(p,"ptFr","ptC"):""}
   ${d.sz?(d.fix?`<p class="pl-hint" style="margin:0 0 8px">Стандартний розмір ${d.sz[0]} × ${d.sz[1]} см.</p>`:`<div class="pl-g2" style="margin-bottom:10px">${pfld("Вздовж стіни","W",fxW(p))}${pfld("Від стіни (глибина)","D",fxD(p))}</div>`):""}
   <div class="pl-g2">${p.wall>=0?pfld((p.fr?"Від правого кута":"Від лівого кута")+(d.sz?" до краю":""),"off",p.off):""}${p.wall>=0&&!d.fx&&!d.rk?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
@@ -605,11 +789,69 @@ function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   <div id="plOpErr">${bad?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:""}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closeOp">Готово</button><button class="pl-b pl-dang" data-a="delOp">Видалити проєм</button></div></div>` }
 
+/* ---------- перевірка і щиток: вигляди ---------- */
+const FIXL={fixLamp:"＋ Люстра",fixSw:"＋ Біля дверей",fixFan:"＋ Вентилятор",fixPanel:"Поставити",editPt:"Відкрити"};
+function chkHTML(list,title,showRoom){ const ic={e:"⚡",w:"💧",c:"📋"};
+  if(!list.length) return `<div class="pl-card"><div class="pl-sec">✅ ${title}</div><div class="pl-msg pl-ok" style="margin-top:0">Усе на місці: світло з вимикачами, розетки, виводи приладів, безпечні відстані.</div></div>`;
+  return `<div class="pl-card"><div class="pl-sec">⚠️ ${title} · ${list.length}</div>${list.map(x=>`<div class="pl-chk"><span>${ic[x.k]}</span><div style="flex:1">${showRoom&&x.r?`<b>${esc(x.r.name||"Приміщення")}:</b> `:""}${esc(x.t)}</div>${x.fix?`<button class="pl-b pl-sm" data-a="fix" data-f="${x.fix.a}" data-rid="${esc(x.r?.id||"")}" data-id="${esc(x.fix.id||"")}">${FIXL[x.fix.a]}</button>`:""}</div>`).join("")}</div>` }
+// вимикач — біля дверей з боку ручки, 15 см від проєму, на висоті 90 см
+function autoSw(r){ const s=roomStat(r), d=(r.ops||[]).find(o=>o.type==="door"&&o.w>0&&s?.g.lens[o.wall]);
+  if(!d) return {id:uid(),t:"sw",wall:0,off:20,fr:0,h:90,n:1};
+  const L=s.g.lens[d.wall], x=clampX(offL(d,L,d.w),L,d.w); let pos=d.hg==="r"?x-15:x+d.w+15; if(pos>L-5) pos=x-15; if(pos<5) pos=x+d.w+15;
+  return {id:uid(),t:"sw",wall:d.wall,off:Math.round(Math.min(Math.max(5,pos),L-5)),fr:0,h:90,n:1} }
+// щиток — у коридорі біля вхідних дверей, 1,7 м
+function autoPanel(fl){ const ok=fl.rooms.filter(q=>roomStat(q)&&!isWet(q)); const r=ok.find(q=>/коридор|передпок|хол|тамбур/i.test(q.name||""))||ok.find(q=>(q.ops||[]).some(o=>o.type==="door"))||ok[0]; if(!r) return;
+  fl.rooms.forEach(x=>{ if(x.pts) x.pts=x.pts.filter(p=>p.t!=="panel") });
+  const s=roomStat(r), d=(r.ops||[]).find(o=>o.type==="door"&&o.w>0); let wall=0, off=20;
+  if(d){ wall=d.wall; const L=s.g.lens[wall], x=clampX(offL(d,L,d.w),L,d.w); off=x>=50?x-40:Math.min(L-30,x+d.w+20) }
+  (r.pts=r.pts||[]).push({id:uid(),t:"panel",wall,off:Math.max(0,Math.round(off)),fr:0,h:170,n:1}); return r }
+let openG=null;
+const tog=(k,on,l)=>`<button class="pl-chip${on?" on":""}" data-a="elTog" data-k="${k}">${l}</button>`;
+const elCh=(k,v,on,l)=>`<button class="pl-chip${on?" on":""}" data-a="elSet" data-k="${k}" data-v="${v}">${l}</button>`;
+const elInp=(k,lb,val,ph)=>`<div><label class="pl-lb" for="pl-el-${k}">${lb}</label><input id="pl-el-${k}" data-el="${k}" inputmode="decimal" autocomplete="off" value="${val>0?String(val).replace(".",","):""}" placeholder="${ph}"></div>`;
+const itName=x=>x.t==="led"?"LED-підсвітка":x.t==="wf"?"Тепла підлога":x.j!=null?(x.d.el?.nm||x.d.n):x.t==="appl"?x.d.vars[x.d.vk].n:PT[x.t].n;
+function devList(E){ const S=E.S, L=[], cnt=new Map(), add=(n,q)=>cnt.set(n,(cnt.get(n)||0)+q);
+  L.push([`Ввідний автомат ${E.ph3?"3P":"2P"} C${E.inA}`,1],[`Реле напруги ${E.ph3?"трифазне":"однофазне"} ${E.inA>40?63:40} А`,1]); if(S.spd) L.push(["УЗІП (обмежувач перенапруги)",1]);
+  E.rcds.forEach(c=>L.push([`ПЗВ 2P ${E.rcA} А 30 мА → групи ${c.map(g=>g.n).join(", ")}`,1]));
+  E.gs.forEach(g=>add(g.p3?`Автомат 3P C${g.a}`:g.pr==="rcbo"?`Диф. автомат ${g.ch}${g.a} 30 мА`:`Автомат 1P ${g.ch}${g.a}`,1)); cnt.forEach((q,n)=>L.push([n,q]));
+  if(S.gen==="gen3") L.push(["Перемикач I–0–II (мережа – генератор)",1],["Промислова розетка входу генератора",1]); if(S.gen==="ats") L.push(["АВР (мережа – генератор)",1],["Промислова розетка входу генератора",1]);
+  if(S.inv){ L.push([`Гібридний інвертор ${String(E.invKw).replace(".",",")} кВт`,1],[`Акумулятор ${String(E.bat).replace(".",",")} кВт·год`,1],["Автомати входу й виходу інвертора 2P",2],["Перемикач обходу інвертора (байпас)",1]); if(E.pvN) L.push([`Сонячні панелі 450 Вт`,E.pvN],["DC-автомат і УЗІП для панелей",1]) }
+  if(S.ups) L.push(["ДБЖ для котла + акумулятор 100 А·год",1]); if(S.stab) L.push([`Стабілізатор напруги ${pick([5,8,10,15],E.Pc)} кВт`,1]);
+  S.cx.forEach(c=>{ if(c.n) L.push([c.n,+c.q||1]) });
+  L.push([`Щит на ${E.box} модулів (зайнято ${E.mod})`,1]); return L }
+const grpEd=g=>{ const m=new Map(); g.items.forEach(x=>{ const k=itName(x)+" · "+(x.r.name||"Приміщення"); m.set(k,(m.get(k)||0)+(x.t==="led"||x.t==="wf"?1:x.n)) });
+  return `<div class="pl-oped"><div class="pl-sec" style="margin:0 0 6px">Автомат</div><div class="pl-row" style="margin-bottom:10px">${[6,10,16,20,25,32,40,50].map(a=>`<button class="pl-chip${g.a===a?" on":""}" data-a="elGa" data-v="${a}">${g.ch}${a}</button>`).join("")}<button class="pl-chip" data-a="elGa" data-v="">авто</button></div>
+  <div class="pl-row"><button class="pl-chip${g.bk?" on":""}" data-a="elGb">🔋 На резерв (генератор / інвертор)</button></div>
+  <p class="pl-hint">${[...m].map(([k,q])=>esc(k)+(q>1?" ×"+q:"")).join("; ")}${g.len?`. Кабель ${grpCab(g)} ≈ ${f2(g.len)} м (${g.mode==="ceil"?"під стелею":"у підлозі"}), штроба ≈ ${f2(g.strobe)} м`:""}.</p>
+  <div class="pl-row" style="margin-top:8px"><button class="pl-b pl-pri" data-a="elG" data-key="${esc(g.key)}">Готово</button></div></div>` };
+const grpRow=(g,E)=>`<button class="pl-grp${openG===g.key?" on":""}" data-a="elG" data-key="${esc(g.key)}"><span class="pl-gn">${g.n}</span><span class="pl-gt"><b>${esc(g.nm)}</b>${g.bk&&(E.S.inv||E.S.gen)?" 🔋":""}<br><span class="pl-mut">${esc(g.where)}${g.L?" · L"+g.L:""}</span></span><span class="pl-gb"><b>${grpBr(g)}</b><br><span class="pl-mut">${grpCab(g)}${g.len?" · "+f2(g.len)+" м":""} · ${f2(g.kw)} кВт</span></span></button>${openG===g.key?grpEd(g):""}`;
+function vPanel(){ const fl=FL(), E=elDesign(fl), S=E.S, pn=E.panel;
+  return `<div class="pl-pnl"><div class="pl-card"><div class="pl-row" style="justify-content:space-between"><b style="font-size:18px">⚡ Щиток · ${esc(fl.name)}</b><span class="pl-mut">${E.gs.length} груп · щит ${E.box} мод.</span></div>
+   ${pn?`<p class="pl-mut" style="margin:6px 0 0">Стоїть: ${esc(pn.r.name||"Приміщення")}, стіна ${pn.q.wall+1}, висота ${fm(pn.h)} м.</p>`:`<div class="pl-msg pl-wr">Щиток ще не поставлено — без нього не порахувати кабель. Зазвичай його ставлять у коридорі біля вхідних дверей на висоті 1,6–1,8 м. <button class="pl-b pl-sm" data-a="fix" data-f="fixPanel">Поставити</button></div>`}</div>
+  <div class="pl-card"><div class="pl-sec">Ввід</div><div class="pl-row" style="margin-bottom:10px">${elCh("ph",1,S.ph===1,"1 фаза")}${elCh("ph",3,S.ph===3,"3 фази")}${elCh("mount","niche",S.mount==="niche","щит у ніші")}${elCh("mount","surf",S.mount==="surf","накладний")}</div>
+   <div class="pl-g2">${elInp("kw","Виділена потужність, кВт",S.kw,"не знаю")}</div>
+   <dl class="pl-kv" style="margin-top:10px"><dt>Встановлена потужність</dt><dd>${f2(E.Pi)} кВт</dd><dt>Розрахункова (одночасно)</dt><dd class="pl-big">${f2(E.Pc)} кВт · ${String(E.Ic).replace(".",",")} А</dd><dt>Ввідний автомат</dt><dd>${E.ph3?"3P":"2P"} C${E.inA}</dd></dl>
+   ${E.warn.map(w=>`<div class="pl-msg pl-wr">${esc(w)}</div>`).join("")}</div>
+  <div class="pl-card"><div class="pl-sec">Групи</div><div class="pl-row" style="margin-bottom:8px"><span class="pl-mut">Розетки ведемо:</span>${elCh("rt","ceil",S.rt==="ceil","під стелею")}${elCh("rt","floor",S.rt==="floor","у підлозі")}</div>
+   ${E.gs.map(g=>grpRow(g,E)).join("")||`<p class="pl-mut">На цьому поверсі ще немає точок електрики.</p>`}
+   <p class="pl-hint">Світло — до 20 точок на групу, B10, 3×1,5. Розетки — до 8 на групу (на кухні до 6), C16, 3×2,5, через ПЗВ 30 мА. Санвузол, пральна, сушильна, посудомийка, бойлер, тепла підлога — окремо, через диф. автомат 30 мА. Духовка, варильна, кондиціонер, котел — окремий автомат за потужністю. Траса: горизонтально — 15 см від стелі (або в підлозі), до точки — строго вертикально. Торкніться групи, щоб змінити автомат чи резерв.</p></div>
+  <div class="pl-card"><div class="pl-sec">Склад щитка</div>${devList(E).map(([n,q])=>`<div class="pl-dev"><span>${esc(n)}</span><b>${q}</b></div>`).join("")}
+   <div class="pl-row" style="margin-top:10px">${tog("spd",S.spd,"＋ УЗІП")}${tog("stab",S.stab,"＋ Стабілізатор")}</div></div>
+  <div class="pl-card"><div class="pl-sec">Резервне живлення</div><div class="pl-row" style="margin-bottom:8px">${elCh("gen","",!S.gen,"Без генератора")}${elCh("gen","gen3",S.gen==="gen3","Генератор: перемикач I–0–II")}${elCh("gen","ats",S.gen==="ats","Генератор: АВР")}</div>
+   ${S.gen?`<p class="pl-mut" style="margin:0 0 8px">Генератор — від ${E.genS} кВт для груп з 🔋 (${f2(E.Pb)} кВт), решту на час роботи генератора вимикайте. ${S.gen==="ats"?"АВР перемикає сам — потрібен генератор з автозапуском.":"Перемикач — вручну: мережа / вимкнено / генератор, щоб генератор ніколи не з'єднався з мережею."} Вхід — промислова розетка, кабель ${E.ph3?"5×4":"3×4"}.</p><div class="pl-g2" style="margin-bottom:8px">${elInp("gl","Кабель до розетки генератора, м",S.gl,"10")}</div>`:""}
+   <div class="pl-row" style="margin-bottom:8px">${tog("inv",S.inv,"＋ Інвертор і акумулятор")}${tog("ups",S.ups,"＋ ДБЖ для котла")}</div>
+   ${S.inv?`<p class="pl-mut" style="margin:0 0 8px">Від інвертора — групи з 🔋: ${f2(E.Pb)} кВт. Пропоную інвертор ${String(E.invS).replace(".",",")} кВт і акумулятор ${String(E.batS).replace(".",",")} кВт·год на ${S.hrs} год. Свої цифри впишіть нижче.</p>
+    <div class="pl-g2">${elInp("invKw","Інвертор, кВт",S.invKw,String(E.invS).replace(".",","))}${elInp("bat","Акумулятор, кВт·год",S.bat,String(E.batS).replace(".",","))}${elInp("hrs","Годин без світла",P.el?.hrs,"8")}${elInp("pv","Сонячні панелі, кВт",S.pv,"без панелей")}</div>${E.pvN?`<p class="pl-hint">Панелей по 450 Вт: ${E.pvN} шт.</p>`:""}`:""}
+   <p class="pl-hint">Що йде на резерв, вибирається в групах (🔋). За замовчуванням — світло, котел і холодильник.</p></div>
+  <div class="pl-card"><div class="pl-sec">Свої пристрої в щиток</div>${S.cx.map((c,i)=>`<div class="pl-cx"><input data-cx="${i}:n" value="${esc(c.n||"")}" placeholder="Назва: лічильник, контактор…" autocomplete="off"><input data-cx="${i}:q" inputmode="numeric" value="${c.q||1}" aria-label="Кількість"><input data-cx="${i}:m" inputmode="numeric" value="${c.m??1}" aria-label="Модулів"><button class="pl-b pl-gh pl-sm" data-a="elCxDel" data-i="${i}" aria-label="Прибрати">✕</button></div>`).join("")}
+   ${S.cx.length?`<p class="pl-hint" style="margin:0 0 8px">Назва · кількість · модулів DIN на один</p>`:""}<button class="pl-b" data-a="elCx">＋ Додати пристрій</button></div>
+  <div class="pl-card"><div class="pl-sec">У КП</div><p class="pl-mut" style="margin:0">Піде одним рядком «Електрощит за планом»: роботи з прайсу (щит, автомати, ПЗВ, реле${S.gen?", генератор":""}${S.inv?", інвертор, акумулятор":""}) і матеріали. Кабель 3×1,5 і 3×2,5 — у точках, за довжиною груп; товщий — у щитку. ${S.inv||S.ups?"Інвертора, акумулятора й ДБЖ немає в прайсі — ціни впишіть у КП.":""}</p></div></div>` }
+
 function render(){ if(!root) return; const m=$p("#plMain"); if(!P){ return }
   if(view==="room"&&!RM()) view="plan";
-  $p("#plBack").textContent=view==="room"?"← План":"← Готово";
-  $p("#plTitle").textContent=view==="room"?`${ctx.site.name||"Об'єкт"} · ${FL().name}`:`📐 ${ctx.site.name||"Об'єкт"}`;
-  m.innerHTML=view==="room"?vRoom():vPlan(); fillPhotos(); root.style.setProperty("--plTop",$p(".pl-top").offsetHeight+"px"); if(view==="room") renderSketch() }
+  $p("#plBack").textContent=view!=="plan"?"← План":"← Готово";
+  $p("#plTitle").textContent=view==="room"?`${ctx.site.name||"Об'єкт"} · ${FL().name}`:view==="panel"?`⚡ ${ctx.site.name||"Об'єкт"} · щиток`:`📐 ${ctx.site.name||"Об'єкт"}`;
+  m.innerHTML=view==="room"?vRoom():view==="panel"?vPanel():vPlan(); fillPhotos(); root.style.setProperty("--plTop",$p(".pl-top").offsetHeight+"px"); if(view==="room") renderSketch() }
 function updLive(skipWalls){ const r=RM(); if(!r) return; recenter(r); const l=$p("#plLive"); if(l) l.innerHTML=liveHTML(r); renderSketch(); const wfc=$p("#plWF"); if(wfc&&r.wf) wfc.innerHTML=wfHTML(r); const lc=$p("#plLED"); if(lc){ if(skipWalls) ledRefresh(r); else lc.innerHTML=ledHTML(r) }
   if(!skipWalls){ const w=$p("#plWalls"); if(w) w.innerHTML=wallsHTML(r); fillPhotos() }
   else{ const s=roomStat(r); if(s) s.wallNet.forEach((v,i)=>{ const e=$p("#pl-wnet-"+i); if(e) e.textContent="чисто "+f2(v)+" м²" }) } }
@@ -654,21 +896,24 @@ function summary(){ const L=[ctx.site.name||"Об'єкт"];
 let exp=null; const expNum=new Map(), EXP_T={e:"Електрика",w:"Сантехніка"};
 const expG=t=>{ const g=PT[t]?.g; return g==="e"?"e":g==="w"||g==="s"?"w":"x" }, expShow=p=>{ const g=expG(p.t); return g==="x"||g===exp };
 // рядки таблиці приміщення; заодно нумерує точки для розгорток (expNum)
-function expRows(r,T){ const s=roomStat(r); if(!s) return []; const lens=s.g.lens, rows=[]; let k=0;
-  const cm=v=>String(Math.round(v)), sd=fr=>fr?"від прав.":"від лів.", pos=(fr,v,c)=>`${cm(v)} ${sd(fr)}${c?" (центр)":""}`;
+function expRows(r,T,M,E){ const s=roomStat(r); if(!s) return []; const lens=s.g.lens, rows=[]; let k=0;
+  const cm=v=>String(Math.round(v)), sd=fr=>fr?"від прав.":"від лів.", pos=(fr,v,c)=>`${cm(v)} ${sd(fr)}${c?" (центр)":""}`, it=(q,j)=>M?.get(q.id+":"+(j??"")), gn=x=>x?.g?.n!=null?String(x.g.n):"";
+  const dia=(st,x)=>st==="sew"?String(x?.dia||50):st==="cold"||st==="hot"?"20":"";
   (r.pts||[]).filter(p=>p.wall>=0&&lens[p.wall]&&PT[p.t]).map(p=>{ const L=lens[p.wall], W=fxW(p); return {p,L,x:p.off==null?(L-W)/2:Math.min(Math.max(0,offL(p,L,W)),Math.max(0,L-W))} })
    .sort((a,b)=>a.p.wall-b.p.wall||a.x-b.x).forEach(({p,L,x})=>{ const d=ptDef(p), wl=String(p.wall+1);
-    if(d.sz){ const W=fxW(p), outs=(d.fx||[]).map(([st,h],j,all)=>({st,h,j,ox:x+W*(j+1)/(all.length+1)})).filter(o=>expG(o.st)===T);
+    if(d.sz){ const W=fxW(p), all=fxOuts(p,L), outs=all.filter(o=>expG(o.st)===T);
       if(!outs.length&&!(T==="w"&&PT[p.t].g==="f"&&!(d.fx||[]).length)) return; // радіатор без виводів — теж сантехніку
       const e=p.fr?L-x-W:x; expNum.set(p.id,++k);
-      rows.push({n:k,nm:`${d.n}${d.vars?" ("+d.vars[d.vk].n.toLowerCase()+")":""}, ${cm(W)}×${cm(fxD(p))}`,w:wl,pos:`край ${pos(p.fr,e,p.c)}`,h:"—",q:"1",b:1});
-      outs.forEach(o=>{ expNum.set(p.id+":"+o.j,++k); rows.push({n:k,nm:"↳ "+PT[o.st].n.toLowerCase(),w:wl,pos:pos(p.fr,p.fr?L-o.ox:o.ox),h:cm(o.h),q:"1",sub:1}) }); return }
-    if(expG(p.t)!==T) return; expNum.set(p.id,++k);
-    rows.push({n:k,nm:d.n+(p.n>1?(p.t==="sock"?` (блок ×${p.n})`:` ×${p.n}`):""),w:wl,pos:p.off==null?`${cm(L/2)} (центр)`:pos(p.fr,p.off,p.c),h:d.rk?"на всю висоту":cm(p.h??d.h??0),q:String(Math.max(1,p.n||1)),b:p.t==="panel"||!!d.rk}) });
-  (r.pts||[]).filter(p=>p.wall<0&&PT[p.t]&&expG(p.t)===T).forEach(p=>rows.push({n:++k,nm:PT[p.t].n,w:"стеля",pos:"",h:"",q:String(p.n||1)}));
+      rows.push({n:k,nm:`${d.n}${d.vars?" ("+d.vars[d.vk].n.toLowerCase()+")":""}, ${cm(W)}×${cm(fxD(p))}`,w:wl,pos:`край ${pos(p.fr,e,p.c)}`,h:"—",gr:"",q:"1",b:1});
+      if(T==="w"&&d.mo){ const hc=all.filter(o=>o.st==="hot"||o.st==="cold"); if(hc.length){ const ox=hc.reduce((a,o)=>a+o.ox,0)/hc.length; rows.push({n:"",nm:"↳ змішувач: "+MIXO[d.mo].find(o=>o[0]===mixOpt(p))[1]+(d.ask&&p.mx==null?" (не підтверджено!)":""),w:wl,pos:pos(p.fr,p.fr?L-ox:ox),h:cm(hc[0].h),gr:"",q:"1",sub:1}) } }
+      outs.forEach(o=>{ const xi=it(p,o.j); expNum.set(p.id+":"+o.j,++k); rows.push({n:k,nm:"↳ "+PT[o.st].n.toLowerCase()+(o.st==="sew"&&xi?.fall!=null?`, перепад ${xi.fall} см`:""),w:wl,pos:pos(p.fr,p.fr?L-o.ox:o.ox),h:cm(o.h),gr:T==="e"?gn(xi):dia(o.st,xi),q:"1",sub:1}) }); return }
+    if(expG(p.t)!==T) return; expNum.set(p.id,++k); const xi=it(p);
+    rows.push({n:k,nm:(p.t==="appl"?d.vars[d.vk].n:d.n)+(p.n>1?(p.t==="sock"?` (блок ×${p.n})`:` ×${p.n}`):""),w:wl,pos:p.off==null?`${cm(L/2)} (центр)`:pos(p.fr,p.off,p.c),h:d.rk?"на всю висоту":cm(p.h??d.h??0),gr:T==="e"?gn(xi):d.rk?"":dia(p.t,xi),q:String(Math.max(1,p.n||1)),b:p.t==="panel"||!!d.rk}) });
+  (r.pts||[]).filter(p=>p.wall<0&&PT[p.t]&&expG(p.t)===T).forEach(p=>rows.push({n:++k,nm:PT[p.t].n,w:"стеля",pos:"",h:"",gr:gn(it(p)),q:String(p.n||1)}));
+  const gOf=t=>E?.gs.find(g=>g.items.some(x=>x.t===t&&x.r===r));
   if(T==="e") (r.led||[]).forEach(l=>{ const m=ledLen(r,l); if(!(m>0)) return;
-    rows.push({n:++k,nm:"LED: "+ledName(r,l),w:l.k==="wall"?String(l.wall+1):"",pos:l.k==="wall"?(l.off==null?"по центру":pos(l.fr,l.off,l.c))+`, h ${cm(l.h??(l.o==="v"?0:(r.H||270)/2))}`:l.k==="fx"?`h ${cm(l.h??5)}`:"",h:"",q:f2(m/100)+" м"}) });
-  if(r.wf&&(r.wf==="el")===(T==="e")) rows.push({n:++k,nm:r.wf==="el"?"Тепла підлога електрична":"Тепла підлога водяна",w:"підлога",pos:"без ванни, тумб, шаф",h:"",q:f2(wfArea(r).S)+" м²"});
+    rows.push({n:++k,nm:"LED: "+ledName(r,l),w:l.k==="wall"?String(l.wall+1):"",pos:l.k==="wall"?(l.off==null?"по центру":pos(l.fr,l.off,l.c))+`, h ${cm(l.h??(l.o==="v"?0:(r.H||270)/2))}`:l.k==="fx"?`h ${cm(l.h??5)}`:"",h:"",gr:String(gOf("led")?.n??""),q:f2(m/100)+" м"}) });
+  if(r.wf&&(r.wf==="el")===(T==="e")) rows.push({n:++k,nm:r.wf==="el"?"Тепла підлога електрична":"Тепла підлога водяна",w:"підлога",pos:"без ванни, тумб, шаф",h:"",gr:r.wf==="el"?String(gOf("wf")?.n??""):"",q:f2(wfArea(r).S)+" м²"});
   return rows }
 function expSum(T){ const t={sock:0,sw:0,light:0,other:0,cold:0,hot:0,sew:0,cab:0,pipe:0,noCab:0,noPipe:0,led:0,wfe:0,wfw:0}, fx=new Map(), ris=new Set(); let pnl=0;
   P.floors.forEach(f=>{ ptCalc(f).forEach(o=>{ for(const k in o.e) t[k]+=o.e[k]; for(const k in o.w) t[k]+=o.w[k]; t.cab+=o.cab; t.pipe+=o.pipe; t.noCab+=o.noCab; t.noPipe+=o.noPipe; t.led+=o.led||0; if(o.wf) t[o.wf.k==="el"?"wfe":"wfw"]+=o.wf.S; o.fxn.forEach((q,n)=>fx.set(n,(fx.get(n)||0)+q)) });
@@ -689,10 +934,10 @@ function expPages(T){ const PW=1240, PH=1754, M=64, FS=21, RH=36, top=M+56, bot=
   const tx=(x,yy,str,o={})=>`<text x="${x}" y="${yy}" font-size="${o.fs||FS}"${o.b?` font-weight="700"`:""} fill="${o.c||"#16181d"}"${o.a?` text-anchor="${o.a}"`:""}>${esc(String(str??""))}</text>`;
   const cut=(str,px,fs)=>{ str=String(str??""); const n=Math.floor(px/((fs||FS)*.55)); return str.length>n?str.slice(0,Math.max(1,n-1))+"…":str };
   const np=()=>{ cur=[]; pages.push(cur); y=top }, need=h=>{ if(!cur||y+h>bot) np() }, put=svg=>cur.push(svg);
-  const COL=[[M,40,"№"],[M+50,470,"Що"],[M+530,70,"Стіна"],[M+610,280,"Від кута, см"],[M+900,120,"Висота, см"],[PW-M,0,"К-сть"]];
-  const thead=()=>{ need(RH*2); put(`<rect x="${M-6}" y="${y}" width="${PW-2*M+12}" height="${RH}" fill="#eef0f3"/>`+COL.map(([x,,t],i)=>tx(i===5?x-4:x,y+RH-11,t,{b:1,fs:FS-2,a:i===5?"end":null})).join("")); y+=RH };
+  const COL=[[M,40,"№"],[M+50,440,"Що"],[M+500,70,"Стіна"],[M+580,270,"Від кута, см"],[M+860,110,"Висота, см"],[M+980,60,T==="e"?"Гр.":"Ø"],[PW-M,0,"К-сть"]];
+  const thead=()=>{ need(RH*2); put(`<rect x="${M-6}" y="${y}" width="${PW-2*M+12}" height="${RH}" fill="#eef0f3"/>`+COL.map(([x,,t],i)=>tx(i===6?x-4:x,y+RH-11,t,{b:1,fs:FS-2,a:i===6?"end":null})).join("")); y+=RH };
   const row=rw=>{ if(!cur||y+RH>bot){ np(); thead() } const f=rw.sub?FS-2:FS, c=rw.sub?"#374151":"#16181d";
-    put(tx(COL[0][0],y+RH-11,rw.n,{fs:f,b:1,c})+tx(COL[1][0]+(rw.sub?18:0),y+RH-11,cut(rw.nm,COL[1][1]-(rw.sub?18:0),f),{fs:f,b:rw.b,c})+tx(COL[2][0],y+RH-11,rw.w,{fs:f,c})+tx(COL[3][0],y+RH-11,cut(rw.pos,COL[3][1],f),{fs:f,c})+tx(COL[4][0],y+RH-11,rw.h,{fs:f,c})+tx(PW-M-4,y+RH-11,rw.q,{fs:f,c,a:"end"})
+    put(tx(COL[0][0],y+RH-11,rw.n,{fs:f,b:1,c})+tx(COL[1][0]+(rw.sub?18:0),y+RH-11,cut(rw.nm,COL[1][1]-(rw.sub?18:0),f),{fs:f,b:rw.b,c})+tx(COL[2][0],y+RH-11,rw.w,{fs:f,c})+tx(COL[3][0],y+RH-11,cut(rw.pos,COL[3][1],f),{fs:f,c})+tx(COL[4][0],y+RH-11,rw.h,{fs:f,c})+tx(COL[5][0],y+RH-11,rw.gr??"",{fs:f,c})+tx(PW-M-4,y+RH-11,rw.q,{fs:f,c,a:"end"})
       +`<line x1="${M-6}" y1="${y+RH}" x2="${PW-M+6}" y2="${y+RH}" stroke="#e5e7eb" stroke-width="1"/>`); y+=RH };
   // перша сторінка: заголовок, підсумок, плани поверхів
   np(); y=M+10;
@@ -700,10 +945,24 @@ function expPages(T){ const PW=1240, PH=1754, M=64, FS=21, RH=36, top=M+56, bot=
   put(tx(M,y+26,"Відстані — в см від кута стіни (лівий і правий — стоячи в кімнаті обличчям до стіни), висота — від підлоги.",{fs:FS-2,c:"#6b7280"})
     +tx(M,y+54,T==="e"?"Траси на плані — від електрощитка, жовтим пунктиром. Номери на розгортках стін — як у таблиці.":"Траси: синя — холодна, червона — гаряча, коричнева — каналізація. Номери на розгортках стін — як у таблиці.",{fs:FS-2,c:"#6b7280"})); y+=76;
   const sm=expSum(T); put(sm.map(([k,v],i)=>{ const cy=y+i*RH+RH-10; return tx(M,cy,cut(k,560),{c:"#374151"})+tx(M+580,cy,cut(v,PW-2*M-580),{b:1})+`<line x1="${M}" y1="${y+(i+1)*RH}" x2="${PW-M}" y2="${y+(i+1)*RH}" stroke="#f0f1f3"/>` }).join("")); y+=sm.length*RH+24;
+  const wrap=(str,px,fs)=>{ const n=Math.floor(px/((fs||FS)*.55)), out=[]; let line=""; String(str).split(" ").forEach(wd=>{ if((line+" "+wd).trim().length>n&&line){ out.push(line); line=wd } else line=(line+" "+wd).trim() }); if(line) out.push(line); return out };
+  const rules=T==="e"?["Кабель: світло — 3×1,5, розетки — 3×2,5, окремі лінії — як у таблиці щитка.","Траси: горизонтально — 15 см від стелі (або в підлозі в гофрі), до точки — строго вертикально.","Санвузол: розетки й вимикачі — не ближче 60 см від ванни й душу, лінії — через диф. автомат 30 мА."]
+    :["Гаряча — ліворуч, холодна — праворуч, між виводами 15 см.",`Вода: ${P.wt==="col"?"колекторна схема — кожна точка окремою трубою від колектора":"трійникова схема — магістраль від стояка з відводами до точок"}, труба Ø20.`,"Каналізація: Ø50 — ухил 3 см на 1 м; унітаз — Ø110 прямо до стояка, 2 см на 1 м."];
+  need(60+rules.length*30); put(tx(M,y+26,"Правила",{b:1})+rules.map((t,i)=>tx(M,y+58+i*30,"• "+t,{fs:FS-1})).join("")); y+=60+rules.length*30;
+  const wl=P.floors.flatMap(f=>ruleWarn(f)).filter(x=>(x.tr||(x.k==="w"?"w":"e"))===T);
+  if(wl.length){ need(80); put(tx(M,y+26,"Перевірте",{b:1,c:"#b45309"})); y+=38; wl.forEach(x=>{ const ls=wrap("• "+(x.r?(x.r.name||"Приміщення")+": ":"")+x.t,PW-2*M,FS-2).slice(0,3); need(ls.length*28+6); put(ls.map((l,i)=>tx(M+(i?18:0),y+22+i*28,l,{fs:FS-2,c:"#92400e"})).join("")); y+=ls.length*28+6 }); y+=14 }
   P.floors.forEach(f=>{ if(!f.rooms.some(r=>roomStat(r))) return; const sv=planSVG(f), w=PW-2*M, h=Math.min(Math.round(w*vbAsp(sv)),820);
     need(h+50); put(tx(M,y+30,P.floors.length>1?f.name:"План",{b:1,fs:24})+nest(sv,M,y+42,w,h)); y+=h+60 });
   // приміщення: схема з номерами стін, розгортки стін зі своїми точками, таблиця
-  P.floors.forEach(f=>f.rooms.forEach(r=>{ expNum.clear(); const rows=expRows(r,T); if(!rows.length) return; const s=roomStat(r);
+  // щиток: групи, автомати, кабель, склад — для електрика
+  if(T==="e") P.floors.forEach(f=>{ const E=elDesign(f); if(!E.gs.length) return; np();
+    put(tx(M,y+34,"Щиток"+(P.floors.length>1?" · "+f.name:""),{fs:32,b:1})+tx(M,y+68,E.panel?`${E.panel.r.name||"Приміщення"}, стіна ${E.panel.q.wall+1}, висота ${fm(E.panel.h)} м · ${E.ph3?"3 фази":"1 фаза"}, ввід ${E.ph3?"3P":"2P"} C${E.inA} · розрахункова ${f2(E.Pc)} кВт`:"Щиток ще не поставлено на плані",{c:"#6b7280"})); y+=86;
+    const GC=[[M,40,"№"],[M+46,320,"Група"],[M+372,270,"Приміщення"],[M+648,250,"Автомат"],[M+890,90,"Кабель"],[M+980,70,"м"],[PW-M,0,"кВт"]];
+    const gh=()=>{ put(`<rect x="${M-6}" y="${y}" width="${PW-2*M+12}" height="${RH}" fill="#eef0f3"/>`+GC.map(([x,,t],i)=>tx(i===6?x-4:x,y+RH-11,t,{b:1,fs:FS-2,a:i===6?"end":null})).join("")); y+=RH }; gh();
+    E.gs.forEach(g=>{ if(y+RH>bot){ np(); gh() } put(tx(GC[0][0],y+RH-11,g.n,{b:1})+tx(GC[1][0],y+RH-11,cut(g.nm+(g.bk&&(E.S.inv||E.S.gen)?" · резерв":"")+(g.L?" · L"+g.L:""),GC[1][1]),{b:1})+tx(GC[2][0],y+RH-11,cut(g.where,GC[2][1]))+tx(GC[3][0],y+RH-11,cut(grpBr(g),GC[3][1]))+tx(GC[4][0],y+RH-11,grpCab(g))+tx(GC[5][0],y+RH-11,g.len?f2(g.len):"—")+tx(PW-M-4,y+RH-11,f2(g.kw),{a:"end"})+`<line x1="${M-6}" y1="${y+RH}" x2="${PW-M+6}" y2="${y+RH}" stroke="#e5e7eb"/>`); y+=RH });
+    y+=24; need(RH*3); put(tx(M,y+26,"Склад щитка",{b:1,fs:24})); y+=40;
+    devList(E).forEach(([n,q])=>{ need(RH); put(tx(M,y+RH-11,cut(n,PW-2*M-120))+tx(PW-M-4,y+RH-11,q,{b:1,a:"end"})+`<line x1="${M}" y1="${y+RH}" x2="${PW-M}" y2="${y+RH}" stroke="#f0f1f3"/>`); y+=RH }) });
+  P.floors.forEach(f=>{ const F=flItems(f), E=elDesign(f,F); wtDesign(f,F); const MI=new Map(F.it.filter(x=>x.q).map(x=>[x.q.id+":"+(x.j??""),x])); f.rooms.forEach(r=>{ expNum.clear(); const rows=expRows(r,T,MI,E); if(!rows.length) return; const s=roomStat(r);
     np(); put(tx(M,y+34,(P.floors.length>1?f.name+" · ":"")+(r.name||"Приміщення"),{fs:32,b:1})
       +tx(M,y+68,`${r.shape==="rect"?fm(r.L)+" × "+fm(r.W)+" м, ":""}підлога ${f2(s.floor)} м², висота ${fm(r.H||270)} м`,{c:"#6b7280"})); y+=84;
     if(r.note){ put(tx(M,y+24,cut("Примітка: "+r.note,PW-2*M),{fs:FS-1,c:"#374151"})); y+=34 }
@@ -712,7 +971,7 @@ function expPages(T){ const PW=1240, PH=1754, M=64, FS=21, RH=36, top=M+56, bot=
     y+=sh+20;
     const ws=[...new Set(rows.map(x=>+x.w).filter(v=>v>0))].sort((a,b)=>a-b); for(let i=0;i<ws.length;i+=2){ const pair=ws.slice(i,i+2).map(n=>{ const e=elevSVG(r,n-1); return {n,e,h:Math.min(Math.round(540*vbAsp(e)),400)} }), h=Math.max(...pair.map(x=>x.h));
       need(h+44); put(pair.map((x,j)=>tx(M+j*572,y+26,`Стіна ${x.n} · ${fm(s.g.lens[x.n-1])} м`,{b:1})+nest(x.e,M+j*572,y+36,540,x.h)).join("")); y+=h+50 }
-    need(RH*3); thead(); rows.forEach(row) }));
+    need(RH*3); thead(); rows.forEach(row) }) });
   const N=pages.length, css=EXP_CSS(), who=`${ctx.site.name||"Об'єкт"} · ${EXP_T[T].toLowerCase()}`;
   return pages.map((pg,i)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}" style="font-family:Roboto,'Segoe UI',Arial,sans-serif"><style>${css}</style><rect width="${PW}" height="${PH}" fill="#fff"/>`
     +(i?tx(M,M+18,cut(who,800),{fs:FS-3,c:"#6b7280"})+`<line x1="${M}" y1="${M+32}" x2="${PW-M}" y2="${M+32}" stroke="#e5e7eb"/>`:"")+tx(PW-M,PH-M+6,`стор. ${i+1} з ${N}`,{fs:FS-3,c:"#6b7280",a:"end"})+pg.join("")+"</svg>") }
@@ -766,7 +1025,24 @@ const onVis=()=>{ if(document.visibilityState==="hidden") save() };
 /* ---------- події ---------- */
 async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.contains(b)) return; const a=b.dataset.a, fl=FL(), r=RM();
   switch(a){
-  case "back": if(view==="room") goPlan(); else close(); break;
+  case "back": if(view!=="plan") goPlan(); else close(); break;
+  case "goPanel": openG=null; if(view==="room"){ openPt=null } view="panel"; if(!roomBk){ roomBk=document.createElement("div"); roomBk.dataset.bk="1"; roomBk.style.display="none"; roomBk._close=()=>{ roomBk=null; view="plan"; openEd=null; render() }; document.body.appendChild(roomBk) } render(); root.scrollTop=0; break;
+  case "wtSch": P.wt=b.dataset.v==="col"?"col":"tee"; touch(); render(); break;
+  case "elSet":{ P.el=P.el||{}; const k=b.dataset.k, v=b.dataset.v; if(v==="") delete P.el[k]; else P.el[k]=k==="ph"?+v:v; touch(); render(); break }
+  case "elTog":{ P.el=P.el||{}; const k=b.dataset.k; P.el[k]=!P.el[k]; if(!P.el[k]) delete P.el[k]; touch(); render(); break }
+  case "elG": openG=openG===b.dataset.key?null:b.dataset.key; render(); break;
+  case "elGa":{ P.el=P.el||{}; P.el.go=P.el.go||{}; if(b.dataset.v) P.el.go[openG]={a:+b.dataset.v}; else delete P.el.go[openG]; touch(); render(); break }
+  case "elGb":{ const g=elDesign(fl).gs.find(x=>x.key===openG); if(!g) return; P.el=P.el||{}; P.el.bg=P.el.bg||{}; P.el.bg[openG]=g.bk?0:1; touch(); render(); break }
+  case "elCx": P.el=P.el||{}; (P.el.cx=P.el.cx||[]).push({id:uid(),n:"",q:1,m:1}); touch(); render(); setTimeout(()=>{ const l=root.querySelectorAll('[data-cx$=":n"]'); l[l.length-1]?.focus() },60); break;
+  case "elCxDel": P.el.cx.splice(+b.dataset.i,1); touch(); render(); break;
+  case "fix":{ const f=b.dataset.f, x=fl.rooms.find(q=>q.id===b.dataset.rid)||r;
+    if(f==="fixPanel"){ const pr=autoPanel(fl); touch(); if(view==="room") updLive(); else render(); if(pr) toast(`Щиток поставлено: ${pr.name||"приміщення"} — перевірте місце`,3500); break }
+    if(!x) return;
+    if(f==="editPt"){ if(view!=="room"||rid!==x.id) goRoom(x.id); const p=(x.pts||[]).find(q=>q.id===b.dataset.id); if(p){ openPt=p.id; pickW=null; openEd=null; if(p.wall>=0) actW=p.wall; updLive(); setTimeout(()=>$p(".pl-oped")?.scrollIntoView({behavior:"smooth",block:"center"}),80) } break }
+    if(f==="fixLamp") (x.pts=x.pts||[]).push({id:uid(),t:"lamp",wall:-1,n:1});
+    if(f==="fixSw") (x.pts=x.pts||[]).push(autoSw(x));
+    if(f==="fixFan") (x.pts=x.pts||[]).push({id:uid(),t:"fan",wall:0,off:20,fr:0,h:220,n:1});
+    touch(); if(view==="room") updLive(); else render(); toast("Додано — за потреби поправте місце"); break }
   case "retry": load(); break;
   case "floor": fid=b.dataset.id; sel=null; render(); break;
   case "addFl": addFl=!addFl; render(); break;
@@ -800,7 +1076,7 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; actW=i; openPt=null; openEd=null; updLive(); break }
   case "newPt":{ const tt=b.dataset.v, d=PT[tt], wall=pickW; if(!d||wall==null) return; const s=roomStat(r), len=s?s.g.lens[wall]:0, last=(r.pts||[]).filter(p=>p.wall===wall).pop();
     if(d.one) fl.rooms.forEach(x=>{ if((x.pts||[]).some(p=>p.t===tt)){ x.pts=x.pts.filter(p=>p.t!==tt); toast(d.n+" перенесено сюди") } });
-    const d0=ptDef({t:tt}), W=d0?.sz?d0.sz[0]:0, pt={id:uid(),t:tt,wall,fr:lastFr,off:Math.max(0,Math.round(last&&!!last.fr===!!lastFr&&last.off!=null?Math.min(len-W,last.off+fxW(last)+(W?10:30)):(len-W)/2)),h:d0.fx?null:(d.h??null),n:d.dn||1,...(d0.sz?{ed:1}:{})};
+    const d0=ptDef({t:tt}), W=d0?.sz?d0.sz[0]:0, pt={id:uid(),t:tt,wall,fr:lastFr,off:Math.max(0,Math.round(last&&!!last.fr===!!lastFr&&last.off!=null?Math.min(len-W,last.off+fxW(last)+(W?10:30)):(len-W)/2)),h:d0.fx?null:(d0.h??d.h??null),n:d.dn||1,...(d0.sz?{ed:1}:{})};
     (r.pts=r.pts||[]).push(pt); pickW=null; openPt=pt.id; actW=wall; touch(); updLive(); setTimeout(()=>$p("#pl-p-off")?.focus(),60); break }
   case "addCeil":{ const d=PT[b.dataset.v]; const pt={id:uid(),t:b.dataset.v,wall:-1,n:d.dn||1}; (r.pts=r.pts||[]).push(pt); openPt=pt.id; pickW=null; touch(); updLive(); setTimeout(()=>$p("#pl-p-n")?.focus(),60); break }
   case "editPt":{ openPt=openPt===b.dataset.id?null:b.dataset.id; pickW=null; openEd=null; const p=(r.pts||[]).find(x=>x.id===openPt); if(p&&p.wall>=0) actW=p.wall; updLive(); break }
@@ -824,7 +1100,8 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
     else{ const f=+v?1:0; if(!!l.fr!==!!f){ const L=roomStat(r)?.g.lens[l.wall]; if(l.off!=null&&L) l.off=Math.max(0,Math.round(L-l.off-(l.o==="v"?0:(l.len||0)))); l.fr=f } lastFr=f }
     if(l.v===undefined) delete l.v; touch(); updLive(); break }
   case "wf": r.wf=b.dataset.v||undefined; if(!r.wf) delete r.wf; touch(); updLive(); { const w=$p("#plWF"); if(w) w.innerHTML=wfHTML(r) } break;
-  case "ptVar":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; if(p.v!==b.dataset.v){ p.v=b.dataset.v; delete p.W; delete p.D } touch(); updLive(); break }
+  case "ptVar":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; if(p.v!==b.dataset.v){ const od=ptDef(p); p.v=b.dataset.v; delete p.W; delete p.D; const nd=ptDef(p); if(p.mx&&!(MIXO[nd.mo]||[]).some(o=>o[0]===p.mx)) delete p.mx; if(!nd.sz&&nd.h!=null&&(p.h==null||p.h===od.h)) p.h=nd.h } touch(); updLive(); break }
+  case "ptMx":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; p.mx=b.dataset.v; touch(); updLive(); break }
   case "delPt":{ const i=(r.pts||[]).findIndex(x=>x.id===openPt); if(i<0) return; const cp=r.pts[i]; r.pts.splice(i,1); openPt=null; touch(); updLive(); undoToast(`${PT[cp.t]?.n||"Точку"} видалено`,()=>{ r.pts.splice(i,0,cp); touch(); updLive() }); break }
   case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op);
     if(op.type==="door"&&!(op.h>0)){ op.h=DOOR_H; op.hA=1 } else if(op.type!=="door"&&op.hA){ op.h=null; delete op.hA } touch(); updLive() } break }
@@ -842,13 +1119,17 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "copySum":{ const t=summary(); try{ await navigator.clipboard.writeText(t); toast("📋 Підсумок скопійовано") }catch(_){ toast(t,8000) } break }
   case "undo":{ const f=undoFn; undoFn=null; $p("#plToast").hidden=true; if(f) f(); break }
   } }
-function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
+function onInput(e){ const t=e.target;
+  if(t.dataset.el){ P.el=P.el||{}; const v=parseFloat(String(t.value).replace(",",".")); if(v>0) P.el[t.dataset.el]=v; else delete P.el[t.dataset.el]; touch(); return }
+  if(t.dataset.cx){ const [i,k]=t.dataset.cx.split(":"), c=P.el?.cx?.[+i]; if(!c) return; c[k]=k==="n"?t.value:Math.max(0,parseInt(t.value)||0); touch(); return }
+  const r=RM(); if(!r) return;
   if(t.dataset.f){ const f=t.dataset.f; if(f==="name"||f==="note"){ r[f]=t.value; touch(); return } r[f]=parseLen(t.value,true); const q=$p("#pl-eq-"+f); if(q) q.textContent=eqTxt(r[f]); touch(); updLive(f==="diag"); return }
   if(t.dataset.wl!=null){ const w=r.walls[+t.dataset.wl]; w.len=parseLen(t.value,true); const q=$p("#pl-eqw-"+t.dataset.wl); if(q) q.textContent=eqTxt(w.len); touch(); updLive(); return }
   if(t.dataset.pf){ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; const f=t.dataset.pf;
-    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ if(f==="off"&&p.c){ delete p.c; $p('[data-a="ptC"]')?.classList.remove("on") } p[f]=parseLen(t.value,false,f==="off"); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
+    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ if(f==="off"&&p.c){ delete p.c; $p('[data-a="ptC"]')?.classList.remove("on") } p[f]=parseLen(t.value,false,f==="off"||f==="ti"); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
     touch(); updLive(true); if(p.c) syncOff("#pl-p-off","#pl-eqp-off",p.off); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=ptErr(p,len);
     root.querySelectorAll(`[data-a="editPt"][data-id="${p.id}"] .pl-num`).forEach(n=>{ if(ptDef(p)?.sz) n.textContent=fin(fxW(p))+"×"+fin(fxD(p)) }); return }
+  if(t.dataset.pk){ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; const v=parseFloat(String(t.value).replace(",",".")); if(v>0) p.kw=Math.round(v*100)/100; else delete p.kw; touch(); updLive(true); return }
   if(t.dataset.lf){ const l=(r.led||[]).find(x=>x.id===openLed); if(!l) return; const f=t.dataset.lf;
     if(f==="off"&&l.c){ delete l.c; $p('[data-a="ledC"]')?.classList.remove("on") }
     if(f==="nm") l.nm=t.value; else{ l[f]=f==="L"?parseM(t.value):parseLen(t.value,f==="len",f==="off"||f==="h"); const q=$p("#pl-eql-"+f); if(q) q.textContent=eqTxt(l[f]) }
@@ -857,7 +1138,8 @@ function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
     root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
 async function onChange(e){ const t=e.target;
-  if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const k=t.dataset.of||t.dataset.pf, v=parseLen(t.value,!t.dataset.of&&!t.dataset.pf,k==="off"||k==="sill"); if(v!=null) t.value=fin(v) }
+  if(t.dataset.el||t.dataset.cx&&!t.dataset.cx.endsWith(":n")){ if(view==="panel") render(); return }
+  if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const k=t.dataset.of||t.dataset.pf, v=parseLen(t.value,!t.dataset.of&&!t.dataset.pf,k==="off"||k==="sill"||k==="ti"); if(v!=null) t.value=fin(v) }
   if(t.dataset.lf&&t.dataset.lf!=="nm"){ const f=t.dataset.lf, v=f==="L"?parseM(t.value):parseLen(t.value,f==="len",f==="off"||f==="h"); if(v!=null) t.value=fin(v) }
   if(t.dataset.photo!=null&&t.files?.[0]){ const r=RM(); if(!r||!S.db) return; const w=+t.dataset.photo; toast("Стискаю фото…");
     try{ const d=await compress(t.files[0]); if(!d){ toast("Фото завелике, спробуйте ще раз"); return } const id=uid(); PH[id]=d;
@@ -951,6 +1233,9 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-oped{background:var(--bg);border-radius:12px;padding:12px;margin:8px 0}
 .pl-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.pl-thumbs button{padding:0;width:64px;height:64px;overflow:hidden;border-radius:8px;border:1px solid var(--line);background:var(--bg)}.pl-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
 #plToast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:10px;z-index:1001;max-width:calc(100vw - 24px);font-size:14px}#plToast[hidden]{display:none}
+.pl-chk{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.pl-chk:first-of-type{border-top:0}.pl-sm{min-height:34px;padding:0 10px;font-size:13.5px}
+.pl-grp{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:0;border-top:1px solid var(--line);padding:9px 2px;cursor:pointer}.pl-grp.on{background:var(--bg)}.pl-gn{flex:none;width:26px;height:26px;border-radius:50%;background:var(--text);color:var(--bg);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}.pl-gt{flex:1;font-size:14px}.pl-gb{text-align:right;font-size:14px;white-space:nowrap}
+.pl-dev{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.pl-cx{display:grid;grid-template-columns:1fr 64px 64px auto;gap:6px;margin-bottom:6px}.pl-pnl>*+*{margin-top:14px}@media(min-width:900px){.pl-pnl{max-width:860px;margin:0 auto}}
 .pl-xov{position:fixed;inset:0;z-index:1002;background:#1b1d22;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) 12px 40px}.pl-xov img{width:min(100%,760px);background:#fff;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.4)}.pl-xbar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:6px;border-radius:12px;background:rgba(20,22,26,.85)}.pl-xnm{color:#d1d5db;font-size:13px;text-align:center}
 .pl-ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:1002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}.pl-ov img{max-width:100%;max-height:78vh;border-radius:8px}`;
 
