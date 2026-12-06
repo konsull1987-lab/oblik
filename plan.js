@@ -477,7 +477,14 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
    <div class="pl-row"><button class="pl-b" data-a="copySum">Копіювати підсумок</button>${P.floors.length>1?`<button class="pl-b pl-dang" data-a="delFloor">Видалити поверх</button>`:""}</div>
   </div></div>` }
 function fld(label,f,val){ return `<div><label class="pl-lb" for="pl-f-${f}">${label}</label><div class="pl-inp"><input id="pl-f-${f}" inputmode="decimal" autocomplete="off" data-f="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eq-${f}">${eqTxt(val)}</span></div></div>` }
-const frSw=(o,a)=>`<div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відлік:</span><button class="pl-chip${o.fr?"":" on"}" data-a="${a}" data-v="0">від лівого кута</button><button class="pl-chip${o.fr?" on":""}" data-a="${a}" data-v="1">від правого кута</button></div>`;
+const frSw=(o,a,c)=>`<div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відлік:</span><button class="pl-chip${o.fr?"":" on"}" data-a="${a}" data-v="0">від лівого кута</button><button class="pl-chip${o.fr?" on":""}" data-a="${a}" data-v="1">від правого кута</button>${c?`<button class="pl-chip${o.c?" on":""}" data-a="${c}">⇔ по центру стіни</button>`:""}</div>`;
+// «по центру стіни»: c:1 — відступ сам перераховується, коли міняється ширина предмета чи довжина стіни; ручний відступ знімає позначку
+const ctrOff=(L,W)=>Math.max(0,Math.round((L-W)/2));
+function recenter(r){ const s=roomStat(r); if(!s) return; const lens=s.g.lens;
+  (r.ops||[]).forEach(o=>{ if(o.c&&lens[o.wall]) o.off=ctrOff(lens[o.wall],o.w||0) });
+  (r.pts||[]).forEach(p=>{ if(p.c&&p.wall>=0&&lens[p.wall]) p.off=ctrOff(lens[p.wall],fxW(p)) });
+  (r.led||[]).forEach(l=>{ if(l.c&&l.k==="wall"&&lens[l.wall]) l.off=ctrOff(lens[l.wall],l.o==="v"?0:(l.len||0)) }) }
+function syncOff(id,eq,v){ const i=$p(id); if(i&&document.activeElement!==i){ i.value=fin(v); const q=$p(eq); if(q) q.textContent=eqTxt(v) } }
 function ofld(label,f,val){ return `<div><label class="pl-lb" for="pl-o-${f}">${label}</label><div class="pl-inp"><input id="pl-o-${f}" inputmode="decimal" autocomplete="off" data-of="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eqo-${f}">${eqTxt(val)}</span></div></div>` }
 const opDim=o=>`${o.w>0?fin(o.w):"?"}×${o.h>0?fin(o.h):"?"}${o.dep>0?", укіс "+fin(o.dep):""}`;
 const cornerTxt=w=>w.turn==="L"?"зовнішній кут":"внутрішній кут";
@@ -527,7 +534,7 @@ function ledEditor(r,l){ const s=roomStat(r), n=s?s.g.lens.length:0, ch=(a,v,on,
     b=row(fxs.map(q=>ch("ledFx",q.id,q.id===l.p,esc(ptDef(q).n)+" · ст. "+(q.wall+1))).join("")||`<span class="pl-mut">Немає приладів на стінах</span>`)
      +(p?row(`<span class="pl-mut">Сторони:</span>`+[["ліва",0],["передня",1],["права",2]].map(([t,k])=>ch("ledS",k,sd[k],t)).join(""))
      +`<p class="pl-hint" style="margin:0 0 8px">Бокова сторона, що впирається в кут, не світиться — це враховано само. Висота: 5 см — світло під ванною чи тумбою біля підлоги.</p><div class="pl-g2" style="margin-bottom:10px">${lfld("Висота від підлоги","h",l.h)}</div>`+ovr:"") }
-  else if(l.k==="wall") b=row(Array.from({length:n},(_,i)=>ch("ledW",i,l.wall===i,"Стіна "+(i+1))).join(""))+row(ch("ledO","h",l.o!=="v","Горизонтально")+ch("ledO","v",l.o==="v","Вертикально"))+frSw(l,"ledFr")
+  else if(l.k==="wall") b=row(Array.from({length:n},(_,i)=>ch("ledW",i,l.wall===i,"Стіна "+(i+1))).join(""))+row(ch("ledO","h",l.o!=="v","Горизонтально")+ch("ledO","v",l.o==="v","Вертикально"))+frSw(l,"ledFr","ledC")
     +`<div class="pl-g2">${lfld("Довжина","len",l.len)}${lfld((l.fr?"Від правого кута":"Від лівого кута")+(l.o==="v"?"":" до краю"),"off",l.off)}${lfld(l.o==="v"?"Від підлоги до низу":"Висота від підлоги","h",l.h)}<div><label class="pl-lb" for="pl-l-nm">Де саме</label><input id="pl-l-nm" data-lf="nm" value="${esc(l.nm||"")}" placeholder="ніша, дзеркало, полиця" autocomplete="off"></div></div>`;
   else b=`<div class="pl-g2"><div><label class="pl-lb" for="pl-l-nm">Де саме</label><input id="pl-l-nm" data-lf="nm" value="${esc(l.nm||"")}" placeholder="лінія на стелі, шафа, сходи" autocomplete="off"></div>${lfld("Довжина","len",l.len)}</div>`;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px"><i class="pl-ledi${l.k==="skirt"?" sk":""}"></i><b>${LED_K[l.k]}</b></div>${b}
@@ -578,7 +585,7 @@ function ptEditor(p,len){ const d=ptDef(p), kp=[...(d.o?[d.o]:[]),...(d.ow||[]).
   ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи: "+d.fx.map(([t,h])=>PT[t].n.toLowerCase()+" "+h+" см").join(", "):"Без окремих виводів"}${kp.length?". У КП: "+kp.map(n=>"«"+esc(n)+"»").join(", "):""}</p>`:""}
   ${d.nt?`<p class="pl-hint" style="margin:0 0 8px">${d.nt}</p>`:""}
   ${p.t==="panel"?`<p class="pl-hint" style="margin:0 0 8px">Від щитка рахується довжина кабелю до кожної точки цього поверху.</p>`:d.rk?`<p class="pl-hint" style="margin:0 0 8px">Від цього стояка рахується довжина труб до кожної точки ${p.t==="rsew"?"каналізації":p.t==="rhot"?"гарячої води":p.t==="rcold"?"холодної води (гарячої — від бойлера, котла чи газової колонки, а якщо їх немає — теж від цього вводу)":"води й каналізації"} цього поверху.</p>`:""}
-  ${p.wall>=0?frSw(p,"ptFr"):""}
+  ${p.wall>=0?frSw(p,"ptFr","ptC"):""}
   ${d.sz?(d.fix?`<p class="pl-hint" style="margin:0 0 8px">Стандартний розмір ${d.sz[0]} × ${d.sz[1]} см.</p>`:`<div class="pl-g2" style="margin-bottom:10px">${pfld("Вздовж стіни","W",fxW(p))}${pfld("Від стіни (глибина)","D",fxD(p))}</div>`):""}
   <div class="pl-g2">${p.wall>=0?pfld((p.fr?"Від правого кута":"Від лівого кута")+(d.sz?" до краю":""),"off",p.off):""}${p.wall>=0&&!d.fx&&!d.rk?pfld("Висота від підлоги","h",p.h):""}${d.cnt?pfld(p.t==="sock"?"Розеток у блоці":"Кількість","n",p.n,1):""}</div>
   <div id="plPtErr">${ptErr(p,len)}</div>
@@ -586,7 +593,7 @@ function ptEditor(p,len){ const d=ptDef(p), kp=[...(d.o?[d.o]:[]),...(d.ow||[]).
 const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec" style="margin:4px 0 6px">${g}</div><div class="pl-row" style="margin-bottom:6px">${l.map(t=>`<button class="pl-chip" data-a="newPt" data-v="${t}">${ptDot(t)} ${PT[t].n}</button>`).join("")}</div>`).join("")}<div class="pl-row" style="margin-top:6px"><button class="pl-b pl-gh" data-a="pickPt" data-i="${i}">Скасувати</button></div></div>`;
 function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:10px">${Object.entries(TYPES).map(([k,t])=>`<button class="pl-chip${o.type===k?" on":""}" data-a="opType" data-v="${k}">${t}</button>`).join("")}</div>
-  ${frSw(o,"opFr")}
+  ${frSw(o,"opFr","opC")}
   ${o.type==="door"?`<div class="pl-row" style="margin-bottom:8px"><span class="pl-mut">Петлі:</span><button class="pl-chip${o.hg!=="r"?" on":""}" data-a="opHg" data-v="l">ліворуч</button><button class="pl-chip${o.hg==="r"?" on":""}" data-a="opHg" data-v="r">праворуч</button></div>
   <div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відчиняються:</span><button class="pl-chip${o.sw!=="out"?" on":""}" data-a="opSw" data-v="in">у кімнату</button><button class="pl-chip${o.sw==="out"?" on":""}" data-a="opSw" data-v="out">з кімнати</button></div>`:""}
   <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld(o.fr?"Від правого кута":"Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
@@ -599,7 +606,7 @@ function render(){ if(!root) return; const m=$p("#plMain"); if(!P){ return }
   $p("#plBack").textContent=view==="room"?"← План":"← Готово";
   $p("#plTitle").textContent=view==="room"?`${ctx.site.name||"Об'єкт"} · ${FL().name}`:`📐 ${ctx.site.name||"Об'єкт"}`;
   m.innerHTML=view==="room"?vRoom():vPlan(); fillPhotos(); root.style.setProperty("--plTop",$p(".pl-top").offsetHeight+"px"); if(view==="room") renderSketch() }
-function updLive(skipWalls){ const r=RM(); if(!r) return; const l=$p("#plLive"); if(l) l.innerHTML=liveHTML(r); renderSketch(); const wfc=$p("#plWF"); if(wfc&&r.wf) wfc.innerHTML=wfHTML(r); const lc=$p("#plLED"); if(lc){ if(skipWalls) ledRefresh(r); else lc.innerHTML=ledHTML(r) }
+function updLive(skipWalls){ const r=RM(); if(!r) return; recenter(r); const l=$p("#plLive"); if(l) l.innerHTML=liveHTML(r); renderSketch(); const wfc=$p("#plWF"); if(wfc&&r.wf) wfc.innerHTML=wfHTML(r); const lc=$p("#plLED"); if(lc){ if(skipWalls) ledRefresh(r); else lc.innerHTML=ledHTML(r) }
   if(!skipWalls){ const w=$p("#plWalls"); if(w) w.innerHTML=wallsHTML(r); fillPhotos() }
   else{ const s=roomStat(r); if(s) s.wallNet.forEach((v,i)=>{ const e=$p("#pl-wnet-"+i); if(e) e.textContent="чисто "+f2(v)+" м²" }) } }
 function setSt(k,extra){ const T={saving:"Зберігаю…",ok:"✓ Збережено",off:"📴 Без інтернету: збережено на телефоні",slow:"⏳ Відправляю…",err:"⚠️ Не збереглось"+(extra?": "+extra:""),ro:"👁 Лише перегляд",load:""}; const e=$p("#plSync"); if(e) e.textContent=T[k]??"" }
@@ -681,9 +688,11 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; op.fr=lastFr; r.ops.push(op); openEd=op.id; actW=op.wall; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
   case "editOp":{ openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; const o=(r.ops||[]).find(x=>x.id===openEd); if(o) actW=o.wall; updLive(); break }
   case "lay": lay[b.dataset.v]=lay[b.dataset.v]?0:1; render(); break;
+  case "opC": case "ptC": case "ledC":{ const it=a==="opC"?(r.ops||[]).find(x=>x.id===openEd):a==="ptC"?(r.pts||[]).find(x=>x.id===openPt):(r.led||[]).find(x=>x.id===openLed); if(!it) return;
+    if(it.c) delete it.c; else{ it.c=1; if(a==="opC"&&!(it.w>0)) toast("Впишіть ширину — проєм стане по центру",3000) } touch(); updLive(); break }
   case "opHg": case "opSw":{ const op=(r.ops||[]).find(x=>x.id===openEd); if(!op) return; const v=b.dataset.v; if(a==="opHg"){ if(v==="r") op.hg="r"; else delete op.hg } else{ if(v==="out") op.sw="out"; else delete op.sw } touch(); updLive(); break }
   case "opFr": case "ptFr":{ const it=a==="opFr"?(r.ops||[]).find(x=>x.id===openEd):(r.pts||[]).find(x=>x.id===openPt); if(!it) return; const v=+b.dataset.v?1:0;
-    if(!!it.fr!==!!v){ const L=roomStat(r)?.g.lens[it.wall]; if(it.off!=null&&L) it.off=Math.max(0,Math.round(L-it.off-(a==="opFr"?(it.w||0):0))); it.fr=v } lastFr=v; touch(); updLive(); break }
+    if(!!it.fr!==!!v){ const L=roomStat(r)?.g.lens[it.wall]; if(it.off!=null&&L) it.off=Math.max(0,Math.round(L-it.off-(a==="opFr"?(it.w||0):fxW(it)))); it.fr=v } lastFr=v; touch(); updLive(); break }
   case "pin": pin=!pin; try{ localStorage.setItem("pl.pin",pin?"1":"0") }catch(_){} renderSketch(); break;
   case "actW":{ const i=+b.dataset.i; actW=i<0?null:i; renderSketch(); if(i>=0&&b.closest("svg")) $p("#pl-wall-"+i)?.scrollIntoView({behavior:"smooth",block:"start"}); break }
   case "pickPt":{ const i=+b.dataset.i; pickW=pickW===i?null:i; actW=i; openPt=null; openEd=null; updLive(); break }
@@ -732,13 +741,14 @@ function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
   if(t.dataset.f){ const f=t.dataset.f; if(f==="name"||f==="note"){ r[f]=t.value; touch(); return } r[f]=parseLen(t.value,true); const q=$p("#pl-eq-"+f); if(q) q.textContent=eqTxt(r[f]); touch(); updLive(f==="diag"); return }
   if(t.dataset.wl!=null){ const w=r.walls[+t.dataset.wl]; w.len=parseLen(t.value,true); const q=$p("#pl-eqw-"+t.dataset.wl); if(q) q.textContent=eqTxt(w.len); touch(); updLive(); return }
   if(t.dataset.pf){ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; const f=t.dataset.pf;
-    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ p[f]=parseLen(t.value,false,f==="off"); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
-    touch(); updLive(true); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=ptErr(p,len);
+    if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ if(f==="off"&&p.c){ delete p.c; $p('[data-a="ptC"]')?.classList.remove("on") } p[f]=parseLen(t.value,false,f==="off"); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
+    touch(); updLive(true); if(p.c) syncOff("#pl-p-off","#pl-eqp-off",p.off); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=ptErr(p,len);
     root.querySelectorAll(`[data-a="editPt"][data-id="${p.id}"] .pl-num`).forEach(n=>{ if(ptDef(p)?.sz) n.textContent=fin(fxW(p))+"×"+fin(fxD(p)) }); return }
   if(t.dataset.lf){ const l=(r.led||[]).find(x=>x.id===openLed); if(!l) return; const f=t.dataset.lf;
+    if(f==="off"&&l.c){ delete l.c; $p('[data-a="ledC"]')?.classList.remove("on") }
     if(f==="nm") l.nm=t.value; else{ l[f]=f==="L"?parseM(t.value):parseLen(t.value,f==="len",f==="off"||f==="h"); const q=$p("#pl-eql-"+f); if(q) q.textContent=eqTxt(l[f]) }
-    touch(); updLive(true); return }
-  if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; if(t.dataset.of==="h") delete op.hA; op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
+    touch(); updLive(true); if(l.c) syncOff("#pl-l-off","#pl-eql-off",l.off); return }
+  if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; if(t.dataset.of==="h") delete op.hA; if(t.dataset.of==="off"&&op.c){ delete op.c; $p('[data-a="opC"]')?.classList.remove("on") } op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true); if(op.c) syncOff("#pl-o-off","#pl-eqo-off",op.off);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
     root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
 async function onChange(e){ const t=e.target;
