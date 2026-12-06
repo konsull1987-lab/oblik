@@ -4,6 +4,7 @@
 {
 const DIR=[[1,0],[0,1],[-1,0],[0,-1]];
 const TYPES={win:"Вікно",door:"Двері",arch:"Арка"};
+const DOOR_H=205; // стандартна висота дверей, см
 const NAMES=["Кімната","Спальня","Вітальня","Дитяча","Кухня","Санвузол","Ванна","Туалет","Коридор","Балкон"];
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-5);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -571,7 +572,8 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "wf": r.wf=b.dataset.v||undefined; if(!r.wf) delete r.wf; touch(); updLive(); { const w=$p("#plWF"); if(w) w.innerHTML=wfHTML(r) } break;
   case "ptVar":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) return; if(p.v!==b.dataset.v){ p.v=b.dataset.v; delete p.W; delete p.D } touch(); updLive(); break }
   case "delPt":{ const i=(r.pts||[]).findIndex(x=>x.id===openPt); if(i<0) return; const cp=r.pts[i]; r.pts.splice(i,1); openPt=null; touch(); updLive(); undoToast(`${PT[cp.t]?.n||"Точку"} видалено`,()=>{ r.pts.splice(i,0,cp); touch(); updLive() }); break }
-  case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op); touch(); updLive() } break }
+  case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op);
+    if(op.type==="door"&&!(op.h>0)){ op.h=DOOR_H; op.hA=1 } else if(op.type!=="door"&&op.hA){ op.h=null; delete op.hA } touch(); updLive() } break }
   case "closeOp":{ const op=r.ops.find(x=>x.id===openEd); if(op&&!(op.w>0&&op.h>0)) r.ops=r.ops.filter(x=>x!==op); openEd=null; touch(); updLive(); break }
   case "delOp":{ const i=r.ops.findIndex(x=>x.id===openEd); if(i<0) return; const cp=r.ops[i]; r.ops.splice(i,1); openEd=null; touch(); updLive(); undoToast(`${TYPES[cp.type]} видалено`,()=>{ r.ops.splice(i,0,cp); touch(); updLive() }); break }
   case "viewPh":{ const id=b.dataset.id, ov=document.createElement("div"); ov.className="pl-ov"; ov.dataset.bk="1";
@@ -590,7 +592,7 @@ function onInput(e){ const t=e.target; const r=RM(); if(!r) return;
     if(f==="n") p.n=Math.max(1,parseInt(t.value)||1); else{ p[f]=parseLen(t.value,false,f==="off"); const q=$p("#pl-eqp-"+f); if(q) q.textContent=eqTxt(p[f]) }
     touch(); updLive(true); const s=roomStat(r), len=s&&p.wall>=0?s.g.lens[p.wall]:0, er=$p("#plPtErr"); if(er) er.innerHTML=ptErr(p,len);
     root.querySelectorAll(`[data-a="editPt"][data-id="${p.id}"] .pl-num`).forEach(n=>{ if(ptDef(p)?.sz) n.textContent=fin(fxW(p))+"×"+fin(fxD(p)) }); return }
-  if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
+  if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; if(t.dataset.of==="h") delete op.hA; op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
     root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
 async function onChange(e){ const t=e.target;
