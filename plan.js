@@ -100,7 +100,8 @@ Object.assign(PT.hyg,{sz:[14,8],fix:1,fx:[["cold",60],["hot",60]],ow:[["Монт
 Object.assign(PT.sink,{vars:{
   wall:{n:"Підвісний",sz:[60,45]},
   vanity:{n:"На тумбі",sz:[60,46],nofl:1},
-  counter:{n:"Накладний на стільницю",sz:[80,50],nofl:1}},fx:[["cold",55],["hot",55],["sew",45]],o:"Умивальник із сифоном і змішувачем"});
+  counter:{n:"Накладний на стільницю",sz:[80,50],nofl:1},
+  corner:{n:"Кутовий",sz:[40,40]}},fx:[["cold",55],["hot",55],["sew",45]],o:"Умивальник із сифоном і змішувачем"});
 Object.assign(PT.bath,{vars:{
   rect:{n:"Прямокутна",sz:[170,70],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],o:"Ванна"},
   corner:{n:"Кутова / асиметрична",sz:[150,150],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],ow:[["Установка ванни асиметричної",1],MIX,["Герметизація ванни силіконом",3,"м.п."]]},
@@ -152,6 +153,7 @@ const FXTOP={
   bidet:(W,D)=>sE(W/2,D/2+2,W*.47,D/2-2)+sE(W/2,D/2+4,W*.3,D/2-10,"pl-fi")+sC(W/2,9,2.5,"pl-mix"),
   hyg:(W,D)=>sR(W/2-5,0,10,4,1,"pl-mix")+sC(W/2,6,2.5,"pl-mix"),
   sink:(W,D)=>sR(0,0,W,D,4)+sE(W/2,D*.56,W*.36,D*.32,"pl-fi")+sC(W/2,D*.56,2.5,"pl-fd")+mixT(W/2,4,5),
+  "sink.corner":(W,D,p)=>`<g${p?.fr?` transform="matrix(-1 0 0 1 ${W} 0)"`:""}><path d="M0 0H${W}Q${W} ${D} 0 ${D}Z" class="pl-fo"/>${sC(W*.36,D*.36,Math.min(W,D)*.22,"pl-fi")}${sC(W*.36,D*.36,2.2,"pl-fd")}${mixT(Math.max(6,W*.14),3,4)}</g>`,
   "bath.rect":(W,D)=>sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(W-24,D/2,3.5,"pl-fd")+mixT(W-24,3,7),
   "bath.corner":(W,D)=>`<path d="M0 0H${W}V${D*.42}A${W*.58} ${D*.58} 0 0 1 ${W*.42} ${D}H0Z" class="pl-fo"/><path d="M8 8H${W-8}V${D*.42}A${W*.58-8} ${D*.58-8} 0 0 1 ${W*.42} ${D-8}H8Z" class="pl-fi"/>`+sC(W*.3,D*.3,3.5,"pl-fd")+mixT(W*.3,3,7),
   "bath.free":(W,D)=>sE(W/2,D/2,W/2,D/2)+sE(W/2,D/2,W/2-8,D/2-8,"pl-fi")+sC(W-26,D/2,3.5,"pl-fd")+sC(W+9,D/2,4,"pl-mix"),
@@ -179,6 +181,7 @@ const FXF={
   "bidet.floor":(x,W,Y)=>wcBowl(x,W,Y,1)+mixF(x+W/2,Y(47)),
   hyg:(x,W,Y)=>mixF(x+W/2,Y(60))+`<path d="M${x+W/2} ${Y(57)}q-10 16 4 26" class="pl-mixl"/>`+sR(x+W/2+2,Y(84),5,10,1,"pl-mix"),
   "sink.wall":(x,W,Y)=>`<path d="M${x} ${Y(85)}H${x+W}V${Y(81)}Q${x+W*.92} ${Y(64)} ${x+W/2} ${Y(64)}Q${x+W*.08} ${Y(64)} ${x} ${Y(81)}Z" class="pl-fo"/>`+sL(x+W/2,Y(64),x+W/2,Y(44))+mixF(x+W/2,Y(92)),
+  "sink.corner":(x,W,Y)=>`<path d="M${x} ${Y(85)}H${x+W}V${Y(81)}Q${x+W*.9} ${Y(66)} ${x+W/2} ${Y(66)}Q${x+W*.1} ${Y(66)} ${x} ${Y(81)}Z" class="pl-fo"/>`+sL(x+W/2,Y(66),x+W/2,Y(46))+mixF(x+W/2,Y(92)),
   "sink.vanity":(x,W,Y)=>sR(x+2,Y(82),W-4,70,2)+sL(x+W/2,Y(78),x+W/2,Y(16))+sL(x+W/2-5,Y(60),x+W/2-5,Y(50),"pl-mixl")+sL(x+W/2+5,Y(60),x+W/2+5,Y(50),"pl-mixl")+sR(x,Y(87),W,5,1,"pl-fi")+mixF(x+W/2,Y(94)),
   "sink.counter":(x,W,Y)=>sR(x-5,Y(85),W+10,4,1,"pl-fi")+sR(x,Y(81),W,71,2,"pl-fbox")+`<path d="M${x+W*.2} ${Y(85)}Q${x+W*.2} ${Y(100)} ${x+W/2} ${Y(100)}Q${x+W*.8} ${Y(100)} ${x+W*.8} ${Y(85)}Z" class="pl-fo"/>`+mixF(x+W/2,Y(112)),
   "bath.rect":(x,W,Y)=>sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+W-24,Y(75)),
@@ -202,7 +205,7 @@ const FXF={
 // ключ малюнка: «тип.різновид», а якщо такого немає — просто тип
 const fxKey=(o,p,d)=>o[p.t+"."+d.vk]?p.t+"."+d.vk:p.t;
 function fxTop(p,seg,ww,on){ const d=ptDef(p), W=fxW(p), D=fxD(p), g=ww/2+(d.gap||0), [a,b]=seg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], s=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
-  return `<g class="pl-fx${on?" pl-on":""}" transform="matrix(${u[0]} ${u[1]} ${n[0]} ${n[1]} ${a[0]+u[0]*s+n[0]*g} ${a[1]+u[1]*s+n[1]*g})">${(FXTOP[fxKey(FXTOP,p,d)]||((W,D)=>sR(0,0,W,D,3)))(W,D)}</g>` }
+  return `<g class="pl-fx${on?" pl-on":""}" transform="matrix(${u[0]} ${u[1]} ${n[0]} ${n[1]} ${a[0]+u[0]*s+n[0]*g} ${a[1]+u[1]*s+n[1]*g})">${(FXTOP[fxKey(FXTOP,p,d)]||((W,D)=>sR(0,0,W,D,3)))(W,D,p)}</g>` }
 // значки зверху (план): центр (0,0), розмір r
 function icoTop(t,r){ const L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx");
   switch(t){
