@@ -671,7 +671,7 @@ const wfDefs=s=>`<defs>${["el","water"].map(k=>`<pattern id="plWF${k}${s}" width
 function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
   it.forEach(({p})=>{ x1=Math.min(x1,p.bb.x1); y1=Math.min(y1,p.bb.y1); x2=Math.max(x2,p.bb.x2); y2=Math.max(y2,p.bb.y2) });
   const span=Math.max(x2-x1,y2-y1,300), pad=span*.09+50, fs=Math.max(span/24,16), ww=Math.max(span/120,5), W=x2-x1+2*pad, H=y2-y1+2*pad;
-  let s=`<svg id="plPlan" style="aspect-ratio:${Math.round(W)}/${Math.round(H)}" viewBox="${x1-pad} ${y1-pad} ${W} ${H}" role="img" aria-label="План поверху">`+wfDefs("p");
+  let s=`<svg id="plPlan"${sel?` class="pl-drag"`:""} style="aspect-ratio:${Math.round(W)}/${Math.round(H)}" viewBox="${x1-pad} ${y1-pad} ${W} ${H}" role="img" aria-label="План поверху">`+wfDefs("p");
   it.forEach(({r,p})=>{ const on=sel===r.id; s+=`<g class="pl-rm" data-id="${esc(r.id)}">`;
     const [cx,cy]=p.ph?[(p.bb.x1+p.bb.x2)/2,(p.bb.y1+p.bb.y2)/2]:labelPt(p.Q,p.bb);
     if(p.ph) s+=`<rect x="${p.bb.x1}" y="${p.bb.y1}" width="200" height="200" class="pl-ph${on?" pl-fs":""}" stroke-width="${ww*.5}"/><text x="${cx}" y="${cy-fs*.1}" font-size="${fs*.6}" text-anchor="middle" class="pl-tx">${esc(r.name||"?")}</text><text x="${cx}" y="${cy+fs*.75}" font-size="${fs*.5}" text-anchor="middle" class="pl-tm">не заміряно</text>`;
@@ -752,7 +752,7 @@ function renderSketch(){ const r=RM(), e=$p("#plSketch"); if(!r||!e) return; e.c
   requestAnimationFrame(()=>{ if(root&&e.isConnected) root.style.setProperty("--plSk",(pin?e.offsetHeight:0)+"px") }) }
 
 /* ---------- стан ---------- */
-let expMenu=false, expBusy=false, lastFr=0, lay={e:1,w:1,r:0,h:1,m:1,l:1,v:1}, openPt=null, openLed=null, ledPick=0, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
+let dockTo=null, dockAl="s", nudge=10, expMenu=false, expBusy=false, lastFr=0, lay={e:1,w:1,r:0,h:1,m:1,l:1,v:1}, openPt=null, openLed=null, ledPick=0, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
 let P=null, ctx=null, root=null, view="plan", fid=null, rid=null, sel=null, openEd=null, addFl=false, tmr=null, dirty=false, roomBk=null, undoFn=null, undoT=null;
 const PH={};
 const FL=()=>P&&(P.floors.find(f=>f.id===fid)||P.floors[0]);
@@ -769,14 +769,14 @@ function totalsHTML(t,title){
 function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, st=r?roomStat(r):null;
   return `<div class="pl-floors">${P.floors.map(f=>`<button class="pl-chip${f.id===fl.id?" on":""}" data-a="floor" data-id="${esc(f.id)}">${esc(f.name)}</button>`).join("")}<button class="pl-chip" data-a="addFl">＋ поверх</button></div>
   ${addFl?`<div class="pl-card pl-row" style="margin-top:10px"><span class="pl-mut">Новий поверх:</span><button class="pl-b" data-a="addFloor">Порожній</button><button class="pl-b" data-a="addFloor" data-copy="1">Копія контуру «${esc(fl.name)}»</button><button class="pl-b pl-gh" data-a="addFl">Скасувати</button></div>`:""}
-  <div class="pl-grid"><div>
-   ${fl.rooms.length?`<div class="pl-row" style="margin-bottom:8px">${[["e","⚡ Електрика"],["w","🚿 Сантехніка"],["v","🌀 Вентиляція"],["h","🔥 Тепла підлога"],["l","💡 Підсвітка"],["r","〰 Траси"]].map(([k,l])=>`<button class="pl-chip${lay[k]?" on":""}" data-a="lay" data-v="${k}">${l}</button>`).join("")}</div>`:""}
+  <div class="pl-grid"><div class="${sel&&fl.rooms.length>1?"pl-stkc":""}">
+   ${fl.rooms.length?`<div class="pl-row pl-lays" style="margin-bottom:8px">${[["e","⚡ Електрика"],["w","🚿 Сантехніка"],["v","🌀 Вентиляція"],["h","🔥 Тепла підлога"],["l","💡 Підсвітка"],["r","〰 Траси"]].map(([k,l])=>`<button class="pl-chip${lay[k]?" on":""}" data-a="lay" data-v="${k}">${l}</button>`).join("")}</div>`:""}
    <div class="pl-box">${fl.rooms.length?planSVG(fl):`<div class="pl-empty" style="height:clamp(220px,38vh,380px)"><div><p>На цьому поверсі ще немає приміщень</p><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button>${ctx.canWrite&&P.floors.length===1?` <button class="pl-b" data-a="planIn">📥 План з файлу</button>`:""}</div></div>`}</div>
-   ${fl.rooms.length?`<p class="pl-hint">Торкніться приміщення, щоб вибрати. Перетягуйте пальцем: стіни чіпляються одна до одної.</p>`:""}
+   ${fl.rooms.length?`<p class="pl-hint">${sel?"Тягніть вибране приміщення пальцем — стіни прилипають до сусідів. Або нижче: «Пристикувати до» і стрілки. Торкніться порожнього місця, щоб зняти вибір і гортати.":"Торкніться приміщення, щоб вибрати, — потім тягніть його пальцем або стикуйте кнопками нижче."}</p>`:""}
   </div><div class="pl-side">
    ${r?`<div class="pl-card"><div class="pl-row" style="justify-content:space-between"><b style="font-size:17px">${esc(r.name||"Без назви")}</b>${badge(r)}</div>
     <div class="pl-mut" style="margin:6px 0 10px">${st?`${f2(st.floor)} м² · стіни чисто ${f2(st.net)} м²`:"Розміри ще не внесені"}${(()=>{ const nb=neighbours(fl,r); return nb.length?`<br>Межує з: ${nb.map(([n,l])=>`${esc(n)} (${fm(l)} м)`).join(", ")}`:"" })()}</div>
-    <div class="pl-row"><button class="pl-b pl-pri" data-a="openRoom" data-id="${esc(r.id)}">Відкрити</button><button class="pl-b" data-a="rotRoom">↻ 90°</button><button class="pl-b pl-dang" data-a="delRoom">Видалити</button></div></div>`:""}
+    <div class="pl-row"><button class="pl-b pl-pri" data-a="openRoom" data-id="${esc(r.id)}">Відкрити</button><button class="pl-b" data-a="rotRoom">↻ 90°</button><button class="pl-b pl-dang" data-a="delRoom">Видалити</button></div>${dockHTML(fl,r)}</div>`:""}
    <div class="pl-card"><div class="pl-row" style="justify-content:space-between;margin-bottom:4px"><div class="pl-sec" style="margin:0">Приміщення · ${esc(fl.name)}</div><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button></div>
     ${fl.rooms.map(x=>{ const s=roomStat(x); return `<button class="pl-rrow" data-a="openRoom" data-id="${esc(x.id)}"><span>${esc(x.name||"Без назви")}</span><span class="pl-mut">${s?f2(s.floor)+" м²":"—"}</span>${badge(x)}</button>` }).join("")||`<p class="pl-mut">Порожньо</p>`}</div>
    ${totalsHTML(sumRooms(fl.rooms),"Разом · "+esc(fl.name))}
@@ -1330,6 +1330,11 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "addRoom":{ const x=newRoom(fl); touch(); goRoom(x.id); setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
   case "nextRoom":{ const x=newRoom(fl,r); touch(); rid=x.id; openEd=null; openPt=null; openLed=null; ledPick=0; pickW=null; actW=null; render(); root.scrollTop=0; setTimeout(()=>$p('[data-f="name"]')?.focus(),60); break }
   case "openRoom": goRoom(b.dataset.id); break;
+  case "dkTo": dockTo=dockTo===b.dataset.id?null:b.dataset.id; render(); break;
+  case "dkAl": dockAl=b.dataset.v; render(); break;
+  case "dkSide":{ const x=fl.rooms.find(q=>q.id===sel), o=fl.rooms.find(q=>q.id===dockTo); if(!x||!o) break; dock(x,o,b.dataset.v,dockAl); touch(); render(); toast(`«${x.name||"Приміщення"}» ${({l:"ліворуч від",r:"праворуч від",t:"вище за",b:"нижче за"})[b.dataset.v]} «${o.name||"сусіда"}»`,2500); break }
+  case "nudge":{ const x=fl.rooms.find(q=>q.id===sel); if(!x) break; const v=b.dataset.v; x.x=(x.x||0)+(v==="l"?-nudge:v==="r"?nudge:0); x.y=(x.y||0)+(v==="t"?-nudge:v==="b"?nudge:0); touch(); render(); break }
+  case "nudgeS": nudge=+b.dataset.v||10; render(); break;
   case "rotRoom":{ const x=fl.rooms.find(q=>q.id===sel); if(x){ x.rot=((x.rot||0)+1)%4; touch(); render() } break }
   case "delRoom":{ const x=r||fl.rooms.find(q=>q.id===sel); if(!x) return; const i=fl.rooms.indexOf(x), cp=clone(x); fl.rooms.splice(i,1); sel=null; touch(); if(view==="room") goPlan(); else render(); undoToast(`${cp.name||"Приміщення"} видалено`,()=>{ fl.rooms.splice(i,0,cp); touch(); render() }); break }
   case "nm":{ const n=b.dataset.v, same=fl.rooms.filter(q=>q!==r&&((q.name||"")===n||(q.name||"").startsWith(n+" "))).length; r.name=same?n+" "+(same+1):n; touch(); const ni=$p('[data-f="name"]'); if(ni) ni.value=r.name; break }
@@ -1451,16 +1456,35 @@ async function onChange(e){ const t=e.target;
       S.db.doc(ctx.phCol+"/"+id).set({site:ctx.site.id,room:r.id,wall:w,d,t:Date.now(),by:S.meName||""}).catch(err=>toast("Фото не збереглось: "+String(err?.code||err).slice(0,40)));
       (r.ph=r.ph||[]).push({id,w}); touch(); updLive(); toast("📷 Фото додано") }catch(_){ toast("Не вдалося обробити фото") }
     t.value="" } }
+// стикування кнопками (зручно на телефоні): до кого, з якого боку, як вирівняти; і зсув стрілками
+function dockHTML(fl,r){ const os=fl.rooms.filter(x=>x!==r&&!place(x).ph), to=os.find(x=>x.id===dockTo), lr=!0;
+  const al=[["s","верх / лівий край"],["c","по центру"],["e","низ / правий край"]];
+  return `<div class="pl-sec" style="margin:14px 0 6px">Пристикувати до</div>${os.length?`<div class="pl-row">${os.map(x=>`<button class="pl-chip${to===x?" on":""}" data-a="dkTo" data-id="${esc(x.id)}">${esc(x.name||"Без назви")}</button>`).join("")}</div>
+   ${to?`<div class="pl-row" style="margin-top:8px">${[["l","⬅ Ліворуч"],["r","Праворуч ➡"],["t","⬆ Вище"],["b","⬇ Нижче"]].map(([k,l])=>`<button class="pl-b" data-a="dkSide" data-v="${k}">${l}</button>`).join("")}</div>
+   <div class="pl-row" style="margin-top:6px"><span class="pl-mut">Вирівняти:</span>${al.map(([k,l])=>`<button class="pl-chip${dockAl===k?" on":""}" data-a="dkAl" data-v="${k}">${l}</button>`).join("")}</div>
+   <p class="pl-hint" style="margin:4px 0 0">«${esc(r.name||"Це приміщення")}» стане впритул до «${esc(to.name||"сусіда")}» з вибраного боку. Спільні двері, арки й вікна з'являться самі.</p>`:`<p class="pl-hint" style="margin:4px 0 0">Виберіть сусіда, потім бік. Або тягніть приміщення на плані пальцем — стіни прилипають до сусідів. Торкніться порожнього місця на плані, щоб зняти вибір.</p>`}`:`<p class="pl-mut" style="margin:0">Додайте ще приміщення.</p>`}
+   <div class="pl-sec" style="margin:14px 0 6px">Зсунути на ${nudge} см</div><div class="pl-row">${[["l","←"],["t","↑"],["b","↓"],["r","→"]].map(([k,l])=>`<button class="pl-b pl-nud" data-a="nudge" data-v="${k}" aria-label="Зсунути">${l}</button>`).join("")}<span style="width:8px"></span>${[1,10,50].map(v=>`<button class="pl-chip${nudge===v?" on":""}" data-a="nudgeS" data-v="${v}">${v} см</button>`).join("")}</div>` }
+function dock(r,o,side,al){ const a=place(r).bb, b=place(o).bb; let dx=0, dy=0;
+  if(side==="r") dx=b.x2-a.x1; else if(side==="l") dx=b.x1-a.x2; else if(side==="b") dy=b.y2-a.y1; else dy=b.y1-a.y2;
+  if(side==="l"||side==="r") dy=al==="s"?b.y1-a.y1:al==="e"?b.y2-a.y2:((b.y1+b.y2)-(a.y1+a.y2))/2;
+  else dx=al==="s"?b.x1-a.x1:al==="e"?b.x2-a.x2:((b.x1+b.x2)-(a.x1+a.x2))/2;
+  r.x=Math.round((r.x||0)+dx); r.y=Math.round((r.y||0)+dy) }
 // перетягування приміщень на плані з прилипанням до стін сусідів
-function onDown(e){ const g=e.target.closest?.("#plPlan .pl-rm"); if(!g||!root?.contains(g)) return; const svg=$p("#plPlan"), fl=FL(), r=fl.rooms.find(x=>x.id===g.dataset.id); if(!r) return;
-  e.preventDefault(); try{ g.setPointerCapture(e.pointerId) }catch(_){}
+function onDown(e){ const g=e.target.closest?.("#plPlan .pl-rm");
+  if(!g){ const sv=e.target.closest?.("#plPlan"); if(sv&&sel&&root?.contains(sv)){ const c=[e.clientX,e.clientY], u=ev=>{ sv.removeEventListener("pointerup",u); if(Math.hypot(ev.clientX-c[0],ev.clientY-c[1])<8){ sel=null; dockTo=null; render() } }; sv.addEventListener("pointerup",u) } return }
+  if(!root?.contains(g)) return; const svg=$p("#plPlan"), fl=FL(), r=fl.rooms.find(x=>x.id===g.dataset.id); if(!r) return;
+  // палець: спершу торкнутися (вибрати), потім тягнути; поки нічого не вибрано — план гортається разом зі сторінкою
+  const can=e.pointerType!=="touch"||sel===r.id;
+  if(can){ e.preventDefault(); try{ g.setPointerCapture(e.pointerId) }catch(_){} }
   const m=svg.getScreenCTM().inverse(), pt=ev=>{ const p=svg.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; return p.matrixTransform(m) };
   const p0=pt(e), c0=[e.clientX,e.clientY], x0=r.x||0, y0=r.y||0, bb=place(r).bb, others=fl.rooms.filter(x=>x!==r).map(x=>place(x).bb), thr=14/(svg.getScreenCTM().a||1); let moved=false;
   const best=(d,cs)=>{ let b=d,bd=thr; cs.forEach(c=>{ if(Math.abs(c-d)<bd){ bd=Math.abs(c-d); b=c } }); return b };
-  const mv=ev=>{ if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return; moved=true; const p=pt(ev); let dx=p.x-p0.x, dy=p.y-p0.y;
+  const mv=ev=>{ if(!can) return; if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return; moved=true; const p=pt(ev); let dx=p.x-p0.x, dy=p.y-p0.y;
     dx=best(dx,others.flatMap(q=>[q.x2-bb.x1,q.x1-bb.x2,q.x1-bb.x1,q.x2-bb.x2])); dy=best(dy,others.flatMap(q=>[q.y2-bb.y1,q.y1-bb.y2,q.y1-bb.y1,q.y2-bb.y2]));
     r.x=Math.round(x0+dx); r.y=Math.round(y0+dy); const tr=`translate(${r.x-x0} ${r.y-y0})`; g.setAttribute("transform",tr); svg.querySelectorAll(`[data-for="${r.id}"]`).forEach(x=>x.setAttribute("transform",tr)) };
-  const up=()=>{ g.removeEventListener("pointermove",mv); g.removeEventListener("pointerup",up); g.removeEventListener("pointercancel",up); if(moved){ sel=r.id; touch() } else sel=sel===r.id?null:r.id; render() };
+  const up=ev=>{ g.removeEventListener("pointermove",mv); g.removeEventListener("pointerup",up); g.removeEventListener("pointercancel",up);
+    if(ev?.type==="pointercancel"&&!moved) return; // сторінку гортали — не вибираємо
+    if(moved){ sel=r.id; touch() } else if(sel!==r.id){ sel=r.id; dockTo=null } else if(e.pointerType!=="touch") sel=null; render() };
   g.addEventListener("pointermove",mv); g.addEventListener("pointerup",up); g.addEventListener("pointercancel",up) }
 
 const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:var(--text);overflow:auto;overscroll-behavior:contain}
@@ -1492,7 +1516,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-box{border:1px solid var(--line);border-radius:14px;background-color:var(--bg);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
 #plPlan{display:block;width:100%;height:auto;min-height:240px;max-height:66vh}.pl-mini{display:block;width:100%;height:clamp(200px,34vh,360px)}
 .pl-empty{display:grid;place-items:center;text-align:center;color:var(--muted);padding:16px}
-.pl-rm{touch-action:none;cursor:grab}
+.pl-rm{cursor:grab}#plPlan.pl-drag{touch-action:none}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
 .pl-w{stroke:var(--text);stroke-linecap:square;fill:none}.pl-gp{stroke:var(--bg)}.pl-wn{stroke:#2f7fe0}.pl-dr{stroke:#cf5530}.pl-dsw{stroke:#cf5530;stroke-width:1.2px;vector-effect:non-scaling-stroke;opacity:.8}.pl-ar{stroke:var(--muted)}.pl-bad{fill:var(--bad)}
 .pl-fl{fill:var(--card)}.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}.pl-ph{fill:var(--card);stroke:var(--muted);stroke-dasharray:12 8}.pl-ph.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}
 .pl-tx{fill:var(--text);font-weight:600}.pl-tm{fill:var(--muted)}.pl-tw{fill:var(--warn);font-weight:700}
