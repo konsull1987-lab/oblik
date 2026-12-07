@@ -2921,7 +2921,7 @@ function siteForm(s,pre){
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="test" style="width:22px;height:22px" ${isTestSite(s)?"checked":""}> 🧪 Тестовий (пісочниця) — гроші не рахуються ніде</label></div>
       ${s.type!=="warehouse"?`<div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="perm" style="width:22px;height:22px" ${isPerm(s)?"checked":""}> ♾️ Постійний (як «Шабашка»): дрібні разові роботи, прибуток ділиться одразу, не закривається</label></div>
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="split" style="width:22px;height:22px" ${s.split||isPerm(s)?"checked":""}> Прибуток поділено між власниками</label></div>`:""}
-      ${s.type!=="warehouse"&&!par?`<div class="field" style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px"><label style="font-size:15px;color:var(--text)">📐 Обміри для КП</label>
+      ${s.type!=="warehouse"?`<div class="field" style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px"><label style="font-size:15px;color:var(--text)">📐 Обміри для КП</label>
         <div class="m" style="font-size:12.5px;margin-bottom:6px">Приміщення з розмірами (довжина × ширина × висота, вікна, двері). У КП обсяги робіт — стіни, стеля, підлога, периметр — порахуються самі.</div>
         <div id="smRooms"></div>${!isNew?`<button type="button" class="btn" id="smPlan" style="width:100%;margin-bottom:6px">📐 План: заміри стінами</button>`:`<div class="m" style="font-size:12.5px;margin-bottom:6px">📐 План приміщень відкриється після збереження об'єкта.</div>`}<button type="button" class="btn ghost" id="smAdd" style="width:100%">＋ Приміщення з розмірами</button>
         ${isNew?`<label style="display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--text);font-size:14.5px"><input type="checkbox" id="smKp"> 📄 Після збереження — одразу скласти КП</label>`:`<button type="button" class="btn ghost" id="smGo" style="width:100%;margin-top:6px">📄 Скласти КП за обмірами</button>`}</div>`:""}
@@ -4307,8 +4307,8 @@ function loadPlanJs(){ if(window.PlanEd) return Promise.resolve();
 async function openPlan(site,cb){ if(!site?.id) return; try{ await loadPlanJs() }catch(e){ toast(e.message||"Не вдалося завантажити план"); return }
   const sc=RD("sites",site.id), pre=sc.startsWith("duo_")?"duo_":"";
   window.PlanEd.open({site,col:pre+"plans",phCol:pre+"plan_photos",canWrite:S.canWrite!==false,onRooms:async(rooms,imp)=>{
-    const cur=(S.sites.get(site.id)||site).rooms||[], next=[...cur.filter(r=>!r.plan&&!imp.includes(planRoomKey(r))),...rooms];
-    if(S.canWrite!==false&&JSON.stringify(next)!==JSON.stringify(cur)&&await write(db=>db.doc(sc+"/"+site.id).update({rooms:next}))){ const x=S.sites.get(site.id); if(x) x.rooms=next; toast(`📐 Обміри оновлено: ${rooms.length} прим. з плану`) }
+    const loc=()=>S.B.trio.sites?.get(site.id)||S.B.duo.sites?.get(site.id)||S.sites.get(site.id), cur=(loc()||site).rooms||[], next=[...cur.filter(r=>!r.plan&&!imp.includes(planRoomKey(r))),...rooms];
+    if(S.canWrite!==false&&JSON.stringify(next)!==JSON.stringify(cur)&&await write(db=>db.doc("sites/"+site.id).update({rooms:next}))){ const x=loc(); if(x) x.rooms=next; toast(`📐 Обміри оновлено: ${rooms.length} прим. з плану`) }
     if(cb) cb(rooms,imp) }}) }
 // ---------- 🏠 Приміщення в кошторисі: розміри → площі й периметри самі ----------
 const SURF={floor:"підлога",ceil:"стеля",walls:"стіни",perim:"периметр",skirt:"плінтус",slopes:"укоси",wf:"стіни+підлога",wc:"стіни+стеля"};
@@ -6060,7 +6060,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v316"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v317"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
