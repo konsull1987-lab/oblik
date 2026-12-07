@@ -445,8 +445,9 @@ function icoFront(t,a,n){ const h=a/2, L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx")
     case "panel": return sR(-a*.85,-a*1.1,a*1.7,a*2.2,a*.08,"pl-ic")+[-.45,.2].map(y=>sR(-a*.65,a*y,a*1.3,a*.38,0,"pl-ic2")+[-.45,-.15,.15,.45].map(x=>L(a*x,a*(y+.04),a*x,a*(y+.34))).join("")).join("");
   } return "" }
 function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).filter(p=>p.wall<0).length, fl=lay.e&&exp!=="w"?flOf(r):null, CC=fl?circuits(fl):null; let s="",k=0;
-  (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(exp?!expShow(p):!lay[ptLay(p.t)]) return; const on=openPt===p.id;
-    if(ptDef(p).sz&&p.wall>=0&&segs[p.wall]){ s+=fxTop(p,segs[p.wall],ww,on); return }
+  const s0=s; let s1=""; (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(exp?!expShow(p):!lay[ptLay(p.t)]) return; const on=openPt===p.id; const dg=exp?"":` data-pt="${esc(p.id)}" data-rid="${esc(r.id)}" class="pl-ptd"`; s="";
+    const hit=([x,y])=>dg?`<circle cx="${x}" cy="${y}" r="${rad*1.7}" fill="transparent"/>`:"";
+    if(ptDef(p).sz&&p.wall>=0&&segs[p.wall]){ s1+=`<g${dg}>${fxTop(p,segs[p.wall],ww,on)}</g>`; return }
     const ic=icoTop(p.t,rad), one=([x,y])=>ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${y})">${ic}</g>`
       :`<g class="pl-pt pl-pt-${d.g}${on?" pl-pton":""}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text></g>`;
     const msb=([x,y])=>p.ms?`<g class="pl-nop"><circle cx="${x+rad*.95}" cy="${y-rad*.95}" r="${rad*.48}" fill="#16a34a" stroke="#fff" stroke-width="${rad*.1}"/><text x="${x+rad*.95}" y="${y-rad*.78}" font-size="${rad*.5}" text-anchor="middle" fill="#fff" font-weight="700">Д</text></g>`:"";
@@ -454,10 +455,10 @@ function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).f
       if(e2?.c&&e2!==e) o+=`<circle cx="${x}" cy="${y}" r="${rad*1.62}" fill="none" stroke="${e2.c}" stroke-width="${rad*.26}" class="pl-nop"/>`;
       if(e?.c) o+=`<circle cx="${x}" cy="${y}" r="${rad*1.28}" fill="none" stroke="${e.c}" stroke-width="${rad*.3}" class="pl-nop"/>`; return o };
     const keys=([x,y])=>{ if(!CC||p.t!=="sw") return ""; const K=swK(p), d=rad*.7; let o=""; for(let j=0;j<K;j++){ const e=CC.C.get(p.id+":"+j); if(e) o+=`<circle cx="${x-(K-1)*d/2+j*d}" cy="${y-rad*1.5}" r="${rad*.32}" fill="${e.c}" stroke="#fff" stroke-width="${rad*.08}" class="pl-nop"/>` } return o };
-    if(p.wall<0){ ceilXY(r,p,segs,c).forEach(q=>{ s+=ring(q)+one(q)+msb(q) }); return }
-    const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl); s+=ring([x,y])+one([x,y])+msb([x,y])+keys([x,y]);
-    if(p.n>1) s+=`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" class="pl-tx">×${p.n}</text>` });
-  return s }
+    if(p.wall<0){ ceilXY(r,p,segs,c).forEach(q=>{ s+=hit(q)+ring(q)+one(q)+msb(q) }); s1+=`<g${dg}>${s}</g>`; return }
+    const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl); s+=hit([x,y])+ring([x,y])+one([x,y])+msb([x,y])+keys([x,y]);
+    if(p.n>1) s+=`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" class="pl-tx">×${p.n}</text>`; s1+=`<g${dg}>${s}</g>` });
+  return s0+s1 }
 /* ---------- LED-підсвітка ----------
    r.led: {k:"ceil"} по стелі (кут стелі або ГКЛ-короб, v:"box"), {k:"skirt"} у плінтусі, {k:"fx",p} навколо приладу (s — сторони: ліва, перед, права),
    {k:"wall",wall,off,fr,len,h,o:"h"|"v"} відрізок на стіні (ніша, дзеркало, полиця), {k:"free",len,nm} інше місце; w — вибрані стіни (немає = усі), L — своя довжина */
@@ -981,24 +982,24 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
   const xs=P.map(p=>p[0]), ys=P.map(p=>p[1]), x1=Math.min(...xs), y1=Math.min(...ys), x2=Math.max(...xs), y2=Math.max(...ys);
   const span=Math.max(x2-x1,y2-y1,200), fs=Math.max(span/13,14), ww=Math.max(span/70,4), pad=fs*2.2;
   const segs=(closed?P:P.slice(0,-1)).map((p,i)=>[p,P[(i+1)%P.length]]), pts=P.map(q=>q.join(",")).join(" ");
-  let s=`<svg class="pl-mini" viewBox="${x1-pad} ${y1-pad} ${x2-x1+2*pad} ${y2-y1+2*pad}" role="img" aria-label="Схема приміщення">`+wfDefs("r");
+  let s=`<svg class="pl-mini${openPt?" pl-drag":""}" viewBox="${x1-pad} ${y1-pad} ${x2-x1+2*pad} ${y2-y1+2*pad}" role="img" aria-label="Схема приміщення">`+wfDefs("r");
   if(closed) s+=`<polygon points="${pts}" class="pl-fl"/>${r.wf&&(!exp||(r.wf==="el")===(exp==="e"))?`<polygon points="${pts}" fill="url(#plWF${r.wf}r)" class="pl-wfa"/>`:""}<polygon points="${pts}" class="pl-w" stroke-width="${ww}"/>`;
   else s+=`<polyline points="${pts}" class="pl-w" stroke-width="${ww}"/><line x1="${P[P.length-1][0]}" y1="${P[P.length-1][1]}" x2="0" y2="0" class="pl-ar" stroke-width="${ww*.4}" stroke-dasharray="${ww*2} ${ww*1.5}"/>`;
   if(actW!=null&&segs[actW]){ const [a,b]=segs[actW]; s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-acw" stroke-width="${ww*2.2}"/>` }
   s+=opsSVG(r,segs,ww)+wallLabels(segs,lens,fs,true);
   const ao=(r.ops||[]).find(o=>o.id===openEd); if(ao&&segs[ao.wall]&&ao.w>0){ const [a,b]=segs[ao.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], o=Math.min(Math.max(0,offL(ao,L,ao.w)),Math.max(0,L-ao.w));
     s+=`<line x1="${a[0]+u[0]*o}" y1="${a[1]+u[1]*o}" x2="${a[0]+u[0]*(o+ao.w)}" y2="${a[1]+u[1]*(o+ao.w)}" class="pl-aco" stroke-width="${ww*2.6}"/>` }
+  segs.forEach(([a,b],i)=>{ s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-hit" data-a="actW" data-i="${i}" stroke-width="${fs*1.4}"><title>Стіна ${i+1}</title></line>` });
   if(closed&&(r.led||[]).length) s+=ledTop(r,segs,ww,0);
   if(closed&&lay.e&&(r.pts||[]).some(p=>p.t==="sw")){ const fl=flOf(r), c0=labelPt(P,{x1,y1,x2,y2}); if(fl) s+=circLines(fl,r,q=>q===r?{segs,c:c0}:null,fs*.42,ww) }
   if(closed&&(r.pts||[]).length) s+=ptsSVG(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww);
   if(closed&&(r.led||[]).length) s+=`<g class="pl-nop">${ledTop(r,segs,ww,1)}</g>`;
-  segs.forEach(([a,b],i)=>{ s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-hit" data-a="actW" data-i="${i}" stroke-width="${fs*1.4}"><title>Стіна ${i+1}</title></line>` });
   if(g&&r.shape==="poly"&&g.gap>3){ const e=polyPts(r).pop(); s+=`<circle cx="${e[0]}" cy="${e[1]}" r="${ww*1.6}" class="pl-bad"/>` }
   return s+"</svg>" }
 
 // розгортка стіни: вигляд зсередини кімнати — проєми й точки на своїй висоті, з розмірами для того, що зараз редагується
 function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; const H=r.H||270, fs=Math.max(L,H)/12, pad=fs*1.4, Y=h=>H-h, short=L<fs*13;
-  let g=`<svg class="pl-elev" viewBox="${-pad} ${-pad*1.3} ${L+2*pad} ${H+pad*2.7}" role="img" aria-label="Розгортка стіни ${i+1}"><rect x="0" y="0" width="${L}" height="${H}" class="pl-ew"/>`;
+  let g=`<svg class="pl-elev${openPt?" pl-drag":""}" viewBox="${-pad} ${-pad*1.3} ${L+2*pad} ${H+pad*2.7}" role="img" aria-label="Розгортка стіни ${i+1}"><rect x="0" y="0" width="${L}" height="${H}" class="pl-ew"/>`;
   g+=finElev(r,i,L,H,Y,fs);
   const fl0=lay.e&&exp!=="w"?flOf(r):null, CC=fl0?circuits(fl0):null;
   (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
@@ -1010,14 +1011,14 @@ function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; co
   (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; if(exp&&!expShow(p)) return; const on=openPt===p.id, rad=fs*.4, dot=(st,xx,h,rr)=>{ const dd=PT[st]; return `<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rr}"/><text x="${xx}" y="${Y(h)+rr*.38}" font-size="${rr*1.1}" text-anchor="middle">${dd.s}</text></g>` };
     const dv=ptDef(p);
     if(dv.sz){ const W=fxW(p), x=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
-      g+=`<g class="pl-fx${on?" pl-on":""}">${(FXF[fxKey(FXF,p,dv)]||((x,W,Y)=>sR(x,Y(60),W,60,3)))(x,W,Y,p)}</g>`;
+      g+=`<g class="pl-fx${on?" pl-on":""}"${exp?"":` data-pt="${esc(p.id)}" data-rid="${esc(r.id)}"`}>${(FXF[fxKey(FXF,p,dv)]||((x,W,Y)=>sR(x,Y(60),W,60,3)))(x,W,Y,p)}</g>`;
       fxOuts(p,L,s.g.lens).forEach(o=>{ if(o.w!=null&&o.w!==i) return; if(exp&&expG(o.st)!==exp) return; g+=dot(o.st,o.ox,o.h,rad*.6); tag(o.ox,Y(o.h),p.id+":"+o.j) });
       { const hs=(dv.fx||[]).map(f=>f[1]); tag(x+W*.06,Y(hs.length?hs.reduce((a,b)=>a+b,0)/hs.length+12:45),p.id) } return }
     const x=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), h=p.h??d.h??0;
     if(d.rk){ const sw=p.t==="rsew"; g+=sR(x-(sw?9:6),0,sw?18:12,H,2,sw?"pl-pipes":p.t==="rhot"?"pl-pipeh":p.t==="rheat"?"pl-pipet":"pl-pipe"); tag(x+6,Y(H*.55),p.id); return }
     const ic=icoFront(p.t,fs*.75,p.n);
     if(CC&&LT.includes(p.t)){ const e=CC.by.get(p.id); if(e?.c) g+=`<circle cx="${x}" cy="${Y(h)}" r="${fs*.52}" fill="none" stroke="${e.c}" stroke-width="${fs*.12}"/>` }
-    g+=ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${Y(h)})">${ic}</g>`:dot(p.t,x,h,rad); tag(x,Y(h),p.id);
+    g+=`<g${exp?"":` data-pt="${esc(p.id)}" data-rid="${esc(r.id)}" class="pl-ptd"`}>${exp?"":`<circle cx="${x}" cy="${Y(h)}" r="${fs*.7}" fill="transparent"/>`}${ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${Y(h)})">${ic}</g>`:dot(p.t,x,h,rad)}</g>`; tag(x,Y(h),p.id);
     if(CC&&p.t==="sw"){ const K=swK(p), d=fs*.36; for(let j=0;j<K;j++){ const e=CC.C.get(p.id+":"+j); if(e) g+=`<circle cx="${x-(K-1)*d/2+j*d}" cy="${Y(h)-fs*.72}" r="${fs*.15}" fill="${e.c}" stroke="#fff" stroke-width="${fs*.04}"/>` } } });
   // змішувач приладу з сусідньої стіни (ванна, душ) — на цій розгортці
   (r.pts||[]).filter(p=>p.wall>=0&&p.wall!==i&&ptDef(p)?.mo&&s.g.lens[p.wall]).forEach(p=>{ const os=fxOuts(p,s.g.lens[p.wall],s.g.lens).filter(o=>o.w===i&&(!exp||expG(o.st)===exp)); if(!os.length) return; const on=openPt===p.id, rad=fs*.4;
@@ -1824,6 +1825,40 @@ function dock(r,o,side,al){ const a=place(r).bb, b=place(o).bb; let dx=0, dy=0;
   else dx=al==="s"?b.x1-a.x1:al==="e"?b.x2-a.x2:((b.x1+b.x2)-(a.x1+a.x2))/2;
   r.x=Math.round((r.x||0)+dx); r.y=Math.round((r.y||0)+dy) }
 // перетягування приміщень на плані з прилипанням до стін сусідів
+/* перетягування точки пальцем чи мишею: на схемі кімнати (по стінах і стелі), на розгортці (вздовж стіни і по висоті), на плані поверху.
+   палець: спершу торкнутися (відкрити точку чи вибрати приміщення на плані), потім тягнути; крок 5 см */
+const r5=v=>Math.round(v/5)*5;
+function ptDrag(e,hit){ const kind=hit.closest("#plPlan")?"plan":hit.closest(".pl-elev")?"elev":"room", fl=FL(), r=fl?.rooms.find(x=>x.id===hit.dataset.rid); if(!r) return;
+  const p=(r.pts||[]).find(q=>q.id===hit.dataset.pt), d=p&&ptDef(p); if(!d) return;
+  const armed=e.pointerType!=="touch"||(kind==="plan"?sel===r.id:openPt===p.id), host=kind==="plan"?$p("#plPlan")?.parentElement:$p("#plSketch"); if(!host) return;
+  const c0=[e.clientX,e.clientY]; let moved=false, raf=0, lastEv=null, st=null;
+  if(armed){ e.preventDefault(); try{ host.setPointerCapture(e.pointerId) }catch(_){} }
+  const svgNow=()=>kind==="plan"?$p("#plPlan"):$p(kind==="elev"?"#plSketch .pl-elev":"#plSketch .pl-mini");
+  const toSvg=ev=>{ const svg=svgNow(); if(!svg) return null; const q=svg.createSVGPoint(); q.x=ev.clientX; q.y=ev.clientY; const t=q.matrixTransform(svg.getScreenCTM().inverse()); return [t.x,t.y] };
+  const geoNow=()=>{ if(kind==="plan"){ const pl=place(r); return {segs:pl.segs,c:labelPt(pl.Q,pl.bb)} } const g=geo(r); if(!g) return null; const P=g.P, xs=P.map(q=>q[0]), ys=P.map(q=>q[1]); return {segs:P.map((q,i)=>[q,P[(i+1)%P.length]]),c:labelPt(P,{x1:Math.min(...xs),y1:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)})} };
+  const setX=(L,x)=>{ const W=d.sz?fxW(p):0; x=Math.max(0,Math.min(L-W,x)); p.off=Math.max(0,r5(p.fr?L-x-W:x)); delete p.c };
+  const apply=ev=>{ const pt=toSvg(ev); if(!pt) return;
+    if(kind==="elev"){ const L=roomStat(r)?.g.lens[p.wall], H=r.H||270; if(!L) return; setX(L,d.sz?pt[0]-fxW(p)/2:pt[0]); if(!d.sz&&!d.fx&&!d.rk) p.h=Math.max(0,Math.min(H,r5(H-pt[1]))) }
+    else{ const G0=geoNow(); if(!G0) return; const {segs,c}=G0;
+      if(p.wall>=0){ let b=null; segs.forEach(([a,q],i)=>{ const L=Math.hypot(q[0]-a[0],q[1]-a[1])||1, u=[(q[0]-a[0])/L,(q[1]-a[1])/L], t=Math.max(0,Math.min(L,(pt[0]-a[0])*u[0]+(pt[1]-a[1])*u[1])), dd=Math.hypot(pt[0]-a[0]-u[0]*t,pt[1]-a[1]-u[1]*t); if(!b||dd<b.dd) b={i,t,L,dd} });
+        if(!b) return; if(p.wall!==b.i){ p.wall=b.i; if(kind==="room") actW=b.i } setX(b.L,d.sz?b.t-fxW(p)/2:b.t) }
+      else{ const G=ceilGeo(segs,c), n=Math.max(1,p.n||1), m=ceilDef(p);
+        if(!st){ if(n>1&&m!=="w"&&m!=="l") return; let a, bb;
+          if(m==="w"||m==="l"){ a=ceilA(G,p); bb=m==="w"?ceilB(G,p,a):null }
+          else{ const ds=segs.map((_,i)=>Math.abs(G.dist(i,pt))); a=ds.indexOf(Math.min(...ds)); bb=null; let bd=1e9; ds.forEach((v,i)=>{ if(i!==a&&!G.par(a,i)&&v<bd){ bd=v; bb=i } }) }
+          const o=ceilXY(r,p,segs,c)[0], p0=toSvg({clientX:c0[0],clientY:c0[1]})||pt; st={m:m==="l"?"l":"w",a,b:bb,da:m==="l"?(p.da??40):G.dist(a,o),db:bb==null?0:G.dist(bb,o),p0} }
+        const da=r5(st.da+G.dist(st.a,pt)-G.dist(st.a,st.p0));
+        if(st.m==="l") p.da=Math.max(5,da); else{ p.cm="w"; p.ca=st.a; p.da=da; if(st.b!=null){ p.cb=st.b; p.db=r5(st.db+G.dist(st.b,pt)-G.dist(st.b,st.p0)) } } } }
+    if(kind==="plan"){ const sv=$p("#plPlan"); if(sv) sv.outerHTML=planSVG(fl) } else renderSketch() };
+  const mv=ev=>{ if(!armed) return; if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return;
+    if(!moved&&p.wall<0&&Math.max(1,p.n||1)>1&&!["w","l"].includes(ceilDef(p))){ moved=true; toast("Сітку й периметр налаштовуйте в редакторі точки"); return }
+    moved=true; lastEv=ev; if(!raf) raf=requestAnimationFrame(()=>{ raf=0; apply(lastEv) }) };
+  const up=ev=>{ host.removeEventListener("pointermove",mv); host.removeEventListener("pointerup",up); host.removeEventListener("pointercancel",up); if(raf){ cancelAnimationFrame(raf); raf=0; if(lastEv) apply(lastEv) }
+    if(ev?.type==="pointercancel"&&!moved) return;
+    if(moved){ touch(); if(kind==="plan") render(); else updLive(); return }
+    if(kind==="plan"){ if(sel!==r.id){ sel=r.id; dockTo=null; render() } return }
+    if(openPt!==p.id){ openPt=p.id; openEd=null; openLed=null; pickW=null; ledPick=0; if(p.wall>=0) actW=p.wall; updLive(); setTimeout(()=>$p(".pl-oped")?.scrollIntoView({behavior:"smooth",block:"center"}),80) } };
+  host.addEventListener("pointermove",mv); host.addEventListener("pointerup",up); host.addEventListener("pointercancel",up) }
 // маркер заборонених зон: малює / стирає клітинки 20 см під пальцем, пензель 20 або 60 см
 function nzPaint(e,svg){ const fl=FL(); if(!fl) return; e.preventDefault(); try{ svg.setPointerCapture(e.pointerId) }catch(_){}
   const m=svg.getScreenCTM().inverse(), pt=ev=>{ const p=svg.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; const q=p.matrixTransform(m); return [q.x,q.y] };
@@ -1835,7 +1870,8 @@ function nzPaint(e,svg){ const fl=FL(); if(!fl) return; e.preventDefault(); try{
   const mv=ev=>go(pt(ev)), up=()=>{ svg.removeEventListener("pointermove",mv); svg.removeEventListener("pointerup",up); svg.removeEventListener("pointercancel",up);
     if(S.size) fl.nz=[...S]; else delete fl.nz; touch(); render() };
   svg.addEventListener("pointermove",mv); svg.addEventListener("pointerup",up); svg.addEventListener("pointercancel",up) }
-function onDown(e){ if(nzMode&&ctx.canWrite){ const sv=e.target.closest?.("#plPlan"); if(sv&&root?.contains(sv)){ nzPaint(e,sv); return } }
+function onDown(e){ { const hp=!nzMode&&ctx.canWrite?e.target.closest?.("#plPlan [data-pt], #plSketch [data-pt]"):null; if(hp&&root?.contains(hp)){ ptDrag(e,hp); return } }
+  if(nzMode&&ctx.canWrite){ const sv=e.target.closest?.("#plPlan"); if(sv&&root?.contains(sv)){ nzPaint(e,sv); return } }
   const g=e.target.closest?.("#plPlan .pl-rm");
   if(!g){ const sv=e.target.closest?.("#plPlan"); if(sv&&sel&&root?.contains(sv)){ const c=[e.clientX,e.clientY], u=ev=>{ sv.removeEventListener("pointerup",u); if(Math.hypot(ev.clientX-c[0],ev.clientY-c[1])<8){ sel=null; dockTo=null; render() } }; sv.addEventListener("pointerup",u) } return }
   if(!root?.contains(g)) return; const svg=$p("#plPlan"), fl=FL(), r=fl.rooms.find(x=>x.id===g.dataset.id); if(!r) return;
@@ -1882,7 +1918,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-box{border:1px solid var(--line);border-radius:14px;background-color:var(--bg);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
 #plPlan{display:block;width:100%;height:auto;min-height:240px;max-height:66vh}.pl-mini{display:block;width:100%;height:clamp(200px,34vh,360px)}
 .pl-empty{display:grid;place-items:center;text-align:center;color:var(--muted);padding:16px}
-.pl-rm{cursor:grab}.pl-wt{fill:color-mix(in srgb,var(--text) 22%,transparent);stroke:none}.pl-cut{fill:var(--card);stroke:none}#plPlan.pl-drag{touch-action:none}#plPlan.pl-nzon{cursor:crosshair}.pl-nz rect{fill:rgba(220,38,38,.3);stroke:none}.pl-nzw{fill:rgba(220,38,38,.12);stroke:rgba(220,38,38,.55);stroke-width:1.5px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}.pl-nzt{opacity:.8}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
+.pl-rm{cursor:grab}.pl-wt{fill:color-mix(in srgb,var(--text) 22%,transparent);stroke:none}.pl-cut{fill:var(--card);stroke:none}#plPlan.pl-drag{touch-action:none}.pl-mini.pl-drag,.pl-elev.pl-drag{touch-action:none}[data-pt]{cursor:grab}#plPlan.pl-nzon{cursor:crosshair}.pl-nz rect{fill:rgba(220,38,38,.3);stroke:none}.pl-nzw{fill:rgba(220,38,38,.12);stroke:rgba(220,38,38,.55);stroke-width:1.5px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}.pl-nzt{opacity:.8}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
 .pl-w{stroke:var(--text);stroke-linecap:square;fill:none}.pl-gp{stroke:var(--bg)}.pl-wn{stroke:#2f7fe0}.pl-dr{stroke:#cf5530}.pl-dsw{stroke:#cf5530;stroke-width:1.2px;vector-effect:non-scaling-stroke;opacity:.8}.pl-ar{stroke:var(--muted)}.pl-bad{fill:var(--bad)}
 .pl-fl{fill:var(--card)}.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}.pl-ph{fill:var(--card);stroke:var(--muted);stroke-dasharray:12 8}.pl-ph.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}
 .pl-tx{fill:var(--text);font-weight:600}.pl-tm{fill:var(--muted)}.pl-tw{fill:var(--warn);font-weight:700}
