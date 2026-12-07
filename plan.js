@@ -77,7 +77,7 @@ const PT={
   sw:{g:"e",n:"Вимикач",s:"В",h:90,k:"Точка вимикача",cnt:1},
   sconce:{g:"e",n:"Бра",s:"Б",h:170,k:"Точка освітлення: люстра / підвісний світильник",cnt:1},
   box:{g:"e",n:"Розподільча коробка",s:"К",h:240,k:"Розподільча коробка"},
-  fan:{g:"e",n:"Вентилятор",s:"Вт",h:220,k:"Витяжний вентилятор у санвузлі"},
+  fan:{g:"e",n:"Витяжний вентилятор",s:"Вт",h:220,k:"Витяжний вентилятор у санвузлі",nt:"Витяжка без центральної установки — у вентканал (санвузол, кухня, комора). Якщо в кімнаті є дифузор «Витяжка» від установки, вентилятор не потрібен."},
   mot:{g:"e",n:"Датчик руху",s:"ДР",h:230,k:"Точка вимикача"},
   motc:{g:"e",n:"Датчик руху стельовий",s:"ДР",ceil:1,cnt:1,dn:1},
   panel:{g:"e",n:"Електрощиток",s:"Щ",h:160,one:1,o:"Електрощит квартирний (до 36 модулів)"},
@@ -192,8 +192,8 @@ Object.assign(PT,{
 // властивості конкретної точки з урахуванням різновиду (vk — ключ різновиду)
 const ptDef=p=>{ const d=PT[p.t]; if(!d||!d.vars) return d; const vk=p.v&&d.vars[p.v]?p.v:Object.keys(d.vars)[0]; return {...d,...d.vars[vk],n:d.n,vk} };
 const fxW=p=>{ const d=ptDef(p); return d?.sz?(!d.fix&&p.W>0?p.W:d.sz[0]):0 }, fxD=p=>{ const d=ptDef(p); return d?.sz?(!d.fix&&p.D>0?p.D:d.sz[1]):0 };
-const PT_GR=[["⚡ Електрика",["sock","sockp","appl","sw","mot","sconce","box","fan","panel"]],["🚿 Сантехніка",["wc","bidet","hyg","sink","bath","shower","ksink","wash","dish","boiler","gcol","kotel","towel","rad"]],["💧 Точки і стояки",["cold","hot","sew","riser","rcold","rsew","rheat"]],["🌀 Вентиляція",["vunit","vout"]],["🪑 Меблі (без теплої підлоги)",["cab","kcab"]]];
-const ptLay=t=>PT[t]?.g==="e"?"e":PT[t]?.g==="m"?"m":PT[t]?.g==="v"?"v":"w";
+const PT_GR=[["⚡ Електрика",["sock","sockp","appl","sw","mot","sconce","box","panel"]],["🚿 Сантехніка",["wc","bidet","hyg","sink","bath","shower","ksink","wash","dish","boiler","gcol","kotel","towel","rad"]],["💧 Точки і стояки",["cold","hot","sew","riser","rcold","rsew","rheat"]],["🌀 Вентиляція",["fan","vunit","vout"]],["🪑 Меблі (без теплої підлоги)",["cab","kcab"]]];
+const ptLay=t=>t==="fan"?"v":PT[t]?.g==="e"?"e":PT[t]?.g==="m"?"m":PT[t]?.g==="v"?"v":"w";
 const ptHasE=d=>d.g==="e"||(d.fx||[]).some(f=>PT[f[0]].g==="e"), ptHasW=d=>d.g==="w"||d.g==="s"||(d.fx||[]).some(f=>PT[f[0]].g!=="e");
 // точка на плані: на стіні — off від лівого кута, трохи всередину кімнати; на стелі — над назвою кімнати
 function ptXY(p,segs,c,rad,ww,k,cl){ if(p.wall>=0&&segs[p.wall]){ const [a,b]=segs[p.wall], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], W=fxW(p), o=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,W)+W/2),L), d=W?ww/2+(ptDef(p).gap||0)+fxD(p)/2:ww/2+rad*1.15;
@@ -607,7 +607,8 @@ function vDesign(fl,F){ F=F||flItems(fl); const all=F.vu||[], dec=all.filter(u=>
     if(as>0&&tg>man0){ const f=(tg-man0)/as; au.forEach(x=>{ x.vq=Math.round(x.vq*f); x.vqt=x.vq*x.n }); bal=(a<b?"Приплив":"Витяжку")+" збільшено до "+tg+" м³/год — для балансу" } } }
   const Qs=sm(sup), Qe=sm(ext);
   const S=Math.round(fl.rooms.reduce((a,r)=>a+(place(r).ph?0:roomStat(r)?.floor||0),0)*100)/100;
-  const any=!!(all.length||pts.length||out); if(!any) return {any:false,warn,lines};
+  const fans=F.it.filter(x=>x.t==="fan").reduce((a,x)=>a+x.n,0);
+  const any=!!(all.length||pts.length||out||fans); if(!any) return {any:false,warn,lines};
   const need=Math.max(exo?Qe:Math.max(Qs,Qe),pts.length?0:Math.round(S*VM2));
   const cap=u?(uv.cap||pick(VCAP,need*1.1)):0;
   const L=new Map(), addL=(d,v)=>{ if(v>0) L.set(d,(L.get(d)||0)+v) }, dif=new Map(); let flex=0, outl=0, coll=0, tees=0, elb=0, red=0;
@@ -624,10 +625,10 @@ function vDesign(fl,F){ F=F||flItems(fl); const all=F.vu||[], dec=all.filter(u=>
   let Lo=0, nOut=0; const dO=VOD[cap]||160;
   if(u){ nOut=exo?1:2; Lo=((out?man(u.xy,out.xy)/100:2)*1.15+1)*nOut; if(out) lines.push(["pl-rt-vo",[u.xy,out.xy]]) }
   // перевірки
-  const kids=(f,t)=>[...new Set(fl.rooms.filter(r=>!place(r).ph&&roomStat(r)&&f(r)&&!(r.pts||[]).some(p=>p.t===t)).map(r=>r.name||"Приміщення"))];
+  const kids=(f,t)=>[...new Set(fl.rooms.filter(r=>!place(r).ph&&roomStat(r)&&f(r)&&!(r.pts||[]).some(p=>[].concat(t).includes(p.t))).map(r=>r.name||"Приміщення"))];
   if(pts.length&&!u) warn.push({r:null,k:"v",t:"Є дифузори вентиляції, але на поверсі немає вентустановки — поставте її (коридор, комора, горище), щоб порахувати повітропроводи."});
   if(u&&!exo){ if(!pts.length) warn.push({r:u.r,k:"v",t:"Вентустановка без дифузорів: додайте «Приплив» у кімнати і «Витяжку» на кухні, у ванній і санвузлі (кнопки на стелі приміщення)."});
-    else{ const ns=kids(r=>!isWet(r)&&!isKitchen(r)&&!/коридор|хол|передпок|комор|гардероб|балкон|лоджі|тамбур/i.test(r.name||""),"vsup"), ne=kids(r=>isWet(r)||isKitchen(r),"vext");
+    else{ const ns=kids(r=>!isWet(r)&&!isKitchen(r)&&!/коридор|хол|передпок|комор|гардероб|балкон|лоджі|тамбур/i.test(r.name||""),"vsup"), ne=kids(r=>isWet(r)||isKitchen(r),["vext","fan"]);
       if(ns.length) warn.push({r:null,k:"v",t:`Без припливу: ${ns.join(", ")}.`}); if(ne.length) warn.push({r:null,k:"v",t:`Без витяжки: ${ne.join(", ")}.`});
       if(!bal&&Qs&&Qe&&Math.abs(Qs-Qe)>.25*Math.max(Qs,Qe)) warn.push({r:null,k:"v",t:`Приплив ${Qs} і витяжка ${Qe} м³/год сильно різняться — рекуператор працює збалансовано. Змініть повітря на дифузорах або додайте точки.`}) } }
   if(u&&exo&&sup.length) warn.push({r:null,k:"v",t:"Установка лише витяжна — дифузори «Приплив» не підключено. Приплив — через віконні або стінові клапани."});
@@ -635,7 +636,7 @@ function vDesign(fl,F){ F=F||flItems(fl); const all=F.vu||[], dec=all.filter(u=>
   if(u&&!out) warn.push({r:u.r,k:"v",t:"Не позначено вихід на фасад / дах — для забору й викиду взято по 2 м. «⚡ точка» → Вентиляція → «Вихід на фасад»."});
   if(cen.length>1) warn.push({r:cen[1].r,k:"v",t:"На поверсі дві центральні вентустановки — рахую від першої."});
   const Ls=[...L.values()].reduce((a,v)=>a+v,0);
-  return {any,u,uv,exo,dec,out,cap,need,S,Qs,Qe,bal,sch,L,dif,flex,coll,tees,elb,red,Lo,nOut,dO,Lsum:Math.round((Ls+flex)*10)/10,warn,lines,
+  return {any,u,uv,exo,dec,out,cap,need,S,Qs,Qe,bal,sch,fans,L,dif,flex,coll,tees,elb,red,Lo,nOut,dO,Lsum:Math.round((Ls+flex)*10)/10,warn,lines,
     room:u?u.r:dec[0]?.r||pts[0]?.r||null,uName:u?(exo?"Канальний витяжний вентилятор":`Припливно-витяжна установка з рекуперацією ${cap} м³/год`)+(uv.cap?"":" (підібрано)"):""} }
 // у КП: роботи з прайсу і матеріали з довідника
 function vKx(V){ const w=new Map(), m=new Map(), r2=v=>Math.round(v*100)/100, W=(n,k,u)=>{ if(k>0) w.set(n,[n,r2((w.get(n)?.[1]||0)+k),u||"шт"]) }, M=(n,k,u)=>{ if(k>0) m.set(n,[n,r2((m.get(n)?.[1]||0)+k),u||"шт"]) };
@@ -654,7 +655,7 @@ function vKx(V){ const w=new Map(), m=new Map(), r2=v=>Math.round(v*100)/100, W=
   return {w:[...w.values()],m:[...m.values()]} }
 function ventHTML(fl){ const V=vDesign(fl); if(!V.any) return ""; const ch=(k,l)=>`<button class="pl-chip${V.sch===k?" on":""}" data-a="vtSch" data-v="${k}">${l}</button>`;
   return `<div class="pl-card"><div class="pl-sec">🌀 Вентиляція</div>${V.u?`<p style="margin:0 0 8px"><b>${esc(V.uName)}</b></p>`:""}
-   <dl class="pl-kv"><dt>Площа</dt><dd>${f2(V.S)} м²</dd>${V.Qs+V.Qe?`<dt>Приплив / витяжка</dt><dd>${V.Qs} / ${V.Qe} м³/год</dd>`:""}${V.u&&!V.exo?`<dt>Установка</dt><dd class="pl-big">${V.cap} м³/год${V.need?` <span class="pl-mut">(потрібно ≈ ${V.need})</span>`:""}</dd>`:""}${V.dec.length?`<dt>Децентралізовані</dt><dd>${V.dec.length} шт</dd>`:""}${V.Lsum?`<dt>Повітропроводи</dt><dd>≈ ${f2(V.Lsum)} м${V.flex?` (гнучкі Ø75 ${f2(V.flex)} м)`:""}</dd>`:""}${V.Lo?`<dt>До фасаду</dt><dd>≈ ${f2(V.Lo)} м, Ø${V.dO}</dd>`:""}</dl>${V.bal?`<p class="pl-hint" style="margin:6px 0 0">${V.bal}.</p>`:""}
+   <dl class="pl-kv"><dt>Площа</dt><dd>${f2(V.S)} м²</dd>${V.Qs+V.Qe?`<dt>Приплив / витяжка</dt><dd>${V.Qs} / ${V.Qe} м³/год</dd>`:""}${V.u&&!V.exo?`<dt>Установка</dt><dd class="pl-big">${V.cap} м³/год${V.need?` <span class="pl-mut">(потрібно ≈ ${V.need})</span>`:""}</dd>`:""}${V.dec.length?`<dt>Децентралізовані</dt><dd>${V.dec.length} шт</dd>`:""}${V.fans?`<dt>Витяжні вентилятори</dt><dd>${V.fans} шт</dd>`:""}${V.Lsum?`<dt>Повітропроводи</dt><dd>≈ ${f2(V.Lsum)} м${V.flex?` (гнучкі Ø75 ${f2(V.flex)} м)`:""}</dd>`:""}${V.Lo?`<dt>До фасаду</dt><dd>≈ ${f2(V.Lo)} м, Ø${V.dO}</dd>`:""}</dl>${V.bal?`<p class="pl-hint" style="margin:6px 0 0">${V.bal}.</p>`:""}
    ${V.u&&!V.exo?`<div class="pl-row" style="margin-top:10px">${ch("trunk","Магістральна")}${ch("rad","Колекторна (гнучкі Ø75)")}</div>
    <p class="pl-hint">${V.sch==="rad"?"Від установки — розподільчий колектор, далі до кожного дифузора окремий гнучкий повітропровід Ø75 (до 30 м³/год кожен): тихо, легко ховається в стяжці чи стелі, але більше метрів.":"Від установки магістраль іде від дифузора до дифузора, діаметр зменшується за кількістю повітря: коротше, але потрібен простір під стелею (короб чи підвісна стеля)."}</p>`:""}
    <p class="pl-hint">Повітря: житлові кімнати — 3 м³/год на 1 м² (не менше 30), кухня 60, ванна чи туалет 25, суміщений санвузол 50 м³/год; установка — із запасом 10 %. Повітря на дифузорі можна змінити. Траси — шар «〰 Траси».</p></div>` }
@@ -671,7 +672,8 @@ function ruleWarn(fl,F,Wd){ F=F||flItems(fl); Wd=Wd||wtDesign(fl,F); const out=[
       if(nm.length) out.push({r,k:"c",t:ms.length||lt.some(q=>q.ms)?`Без вимикача й датчика руху: ${nm.join(", ")}.`:"Є світло, але немає вимикача (або датчика руху).",fix:{a:"fixSw"}}) }
     if(pts.some(q=>q.t==="mot"||q.t==="motc")&&!pts.some(q=>["lamp","spot","sconce"].includes(q.t))&&!(r.led||[]).length) out.push({r,k:"c",t:"Датчик руху є, а світла немає."});
     if(!isWet(r)&&!pts.some(q=>q.t==="sock")) out.push({r,k:"c",t:"Немає жодної розетки."});
-    if(isWet(r)&&(has("bath")||has("shower"))&&!has("fan")) out.push({r,k:"c",t:"Немає витяжного вентилятора (рекомендовано для санвузла).",fix:{a:"fixFan"}});
+    if(isWet(r)&&(has("bath")||has("shower"))&&!has("fan")&&!has("vext")) out.push({r,k:"v",t:"Немає витяжки: поставте витяжний вентилятор або дифузор «Витяжка» від вентустановки.",fix:{a:"fixFan"}});
+    if(has("fan")&&has("vext")) out.push({r,k:"v",t:"Тут і витяжний вентилятор, і дифузор витяжки від установки — зазвичай потрібне щось одне."});
     pts.filter(q=>ptDef(q)?.ask&&q.mx==null).forEach(q=>out.push({r,k:"c",tr:"w",t:`${PT[q.t].n}: де буде змішувач?`,fix:{a:"editPt",id:q.id}}));
     if(isKitchen(r)&&!pts.some(q=>q.t==="appl")) out.push({r,k:"c",t:"Кухня без техніки: додайте варильну, духовку, витяжку, холодильник («⚡ точка» → Техніка) — щиток порахує окремі лінії."}) });
   if(F.panel&&isWet(F.panel.r)) out.push({r:F.panel.r,k:"e",t:"Електрощиток у санвузлі — так не можна. Перенесіть у коридор чи іншу суху кімнату.",fix:{a:"editPt",id:F.panel.q.id}});
@@ -1119,7 +1121,7 @@ function finElev(r,i,L,H,Y,fs){ const F=finOf(r); let g=""; F.z.forEach(z=>{ if(
   g+=`<rect x="${a}" y="${Y(y1)}" width="${b-a}" height="${y1-y0}" class="pl-zn${on}"/><text x="${a+fs*.2}" y="${Y(y1)+fs*.55}" font-size="${fs*.42}" class="pl-znt">${esc((z.nm||ZK[z.k])+" · "+finLabel("w",z.fin))}</text>` }); return g }
 
 /* ---------- перевірка і щиток: вигляди ---------- */
-const FIXL={fixLamp:"＋ Люстра",fixSw:"＋ Біля дверей",fixFan:"＋ Вентилятор",fixPanel:"Поставити",editPt:"Відкрити"};
+const FIXL={fixLamp:"＋ Люстра",fixSw:"＋ Біля дверей",fixFan:"＋ Витяжний вентилятор",fixPanel:"Поставити",editPt:"Відкрити"};
 function chkHTML(list,title,showRoom){ const ic={e:"⚡",w:"💧",c:"📋",v:"🌀"};
   if(!list.length) return `<div class="pl-card"><div class="pl-sec">✅ ${title}</div><div class="pl-msg pl-ok" style="margin-top:0">Усе на місці: світло з вимикачами, розетки, виводи приладів, безпечні відстані.</div></div>`;
   return `<div class="pl-card"><div class="pl-sec">⚠️ ${title} · ${list.length}</div>${list.map(x=>`<div class="pl-chk"><span>${ic[x.k]}</span><div style="flex:1">${showRoom&&x.r?`<b>${esc(x.r.name||"Приміщення")}:</b> `:""}${esc(x.t)}</div>${x.fix?`<button class="pl-b pl-sm" data-a="fix" data-f="${x.fix.a}" data-rid="${esc(x.r?.id||"")}" data-id="${esc(x.fix.id||"")}">${FIXL[x.fix.a]}</button>`:""}</div>`).join("")}</div>` }
