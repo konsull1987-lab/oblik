@@ -1864,7 +1864,7 @@ ${names.map((n,i)=>`${i}. ${n}`).join("\n")}
 // ---------- 🧱 Довідник матеріалів + 🛒 список на закупівлю ----------
 // MATCAT_SEED → seeds.js
 const MAT_CATS=[...new Set(MATCAT_SEED.map(m=>m.cat))];
-const MATCAT_VER=9, MAT_BASE_DATE="12.2026"; // 9 = + блоки живлення LED 12/24 В 36–400 Вт, шнур для стрічки 220 В; 8 = + двері міжкімнатні комплектом за розміром полотна (40–90 × 190–210); 7 = + вентиляція: установки 150–800 м³/год, повітропроводи, фасонні, дифузори; 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
+const MATCAT_VER=10, MAT_BASE_DATE="12.2026"; // 10 = + кабель ВВГнг 4×1,5 і 5×1,5 (вимикачі на 3–4 клавіші, люстра на 2 групи); 9 = + блоки живлення LED 12/24 В 36–400 Вт, шнур для стрічки 220 В; 8 = + двері міжкімнатні комплектом за розміром полотна (40–90 × 190–210); 7 = + вентиляція: установки 150–800 м³/год, повітропроводи, фасонні, дифузори; 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
 function matCat(){ const sv=S.matcat?.items; if(!sv) return MATCAT_SEED; if((S.matcat.seedVer||1)>=MATCAT_VER) return sv;
   if(!S.matcatMerged){ const l=sv.map(x=>({...x})), by=new Map(l.map(x=>[normName(x.name),x]));
     for(const it of MATCAT_SEED){ const o=by.get(normName(it.name)); if(!o){ const n={...it}; delete n.p0; l.push(n) } else { if(!(+o.price>0)&&+it.price>0) o.price=it.price; else if(it.p0!=null&&+o.price===+it.p0) o.price=it.price; if(!o.alt&&it.alt) o.alt=it.alt } }
@@ -4571,7 +4571,7 @@ function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=
   if(r.fin){ const cp=x=>JSON.parse(JSON.stringify(x||[])); a.wj=cp(r.fin.wj); a.cj=cp(r.fin.cj); a.fj=cp(r.fin.fj); a.ex=[]; a.fin=1;
     for(const e of r.fin.ex||[]){ const at=e.wall!=null?a.walls?.[e.wall]?.id:e.at; if(!at) continue; a.ex.push({at,...(+e.S?{S:+e.S}:{}),r:cp(e.r),nm:e.nm||""}) } }
   // точки: з плану (якщо в приміщенні плану щось поставлено — лише вони, без шаблону), інакше — шаблон за назвою
-  if(r.tj?.length||r.np) a.tj=(r.tj||[]).map(j=>({t:j.t,n:+j.n||1,...(j.p?{p:{...j.p}}:{})}));
+  if(r.tj?.length||r.np) a.tj=(r.tj||[]).map(j=>({t:j.t,n:+j.n||1,...(j.p?{p:{...j.p}}:{}),...(j.mr?{mr:{...j.mr}}:{})}));
   if(r.wf?.k==="el"){ const WF="Тепла підлога електрична під плитку"; a.fj=a.fj||[]; if(!a.fj.some(j=>j.t===WF)) a.fj.push({t:WF}); if(+r.wf.ex>0){ a.ex=a.ex||[]; a.ex.push({at:"floor",S:+r.wf.ex,r:[{f:WF}],nm:"Без теплої підлоги: ванна, тумби, шафи"}) } }
   return a }) }
 // оновити калькулятор з плану: приміщення плану й позиції з плану замінюються, додане в КП вручну лишається
@@ -4698,7 +4698,7 @@ function aptRoom(st,rm,isNew,back){ const ov=aptOv(1200), A=st.apt;
         ${g.dor.length?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="arDo" ${rm.doors?"checked":""}> Міжкімнатні двері (${g.dor.length} шт)</label>`:""}`:""}
       ${jobs("cj","Стеля",`площа ${aF(g.S)} м²`)}${jobs("fj","Підлога",`площа ${aF(g.S)} м²; стяжка, покриття, тепла підлога`)}${jobs("pj","По периметру",`${aF(g.P)} м.п.: короб, підсвітка`)}
       <div class="section-t" style="margin-top:12px">Точки й комплекти</div>
-      ${(rm.tj||[]).map((j,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0"><span style="flex:1;font-size:13.5px" data-aj="tj|${i}">${esc((APT_PTS.find(x=>x[0]===j.t)||[,j.t])[1])} <span class="m">⚙️</span></span><input data-atn="${i}" inputmode="numeric" value="${esc(aF(j.n))}" style="width:64px;padding:6px 8px"></div>`).join("")}
+      ${(rm.tj||[]).map((j,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0"><span style="flex:1;font-size:13.5px" data-aj="tj|${i}">${esc((APT_PTS.find(x=>x[0]===j.t)||[,j.t])[1])}${j.mr?esc(" · "+Object.values(j.mr).map(v=>v.replace(/^Кабель ВВГнг /,"кабель ").replace(/^Вимикач /,"")).join(", ")):""} <span class="m">⚙️</span></span><input data-atn="${i}" inputmode="numeric" value="${esc(aF(j.n))}" style="width:64px;padding:6px 8px"></div>`).join("")}
       <button type="button" class="btn ghost sm" data-aadd="tj" style="width:100%;margin-top:4px">+ Точка / комплект (ванна, інсталяція, радіатор…)</button>
       <div class="actions">${isNew?"":`<button type="button" class="btn danger" id="arDel">🗑</button><button type="button" class="btn ghost" id="arCp">📋 Копія</button>`}<button type="button" class="btn" id="arOk">Готово</button></div>`) };
   const wall=id=>rm.walls.find(w=>w.id===id);
@@ -6069,7 +6069,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v330"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v331"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
