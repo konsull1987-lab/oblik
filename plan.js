@@ -226,7 +226,7 @@ const ceilA=(G,p)=>p.ca!=null&&p.ca<G.N?p.ca:G.longest();
 const ceilB=(G,p,a)=>{ if(p.cb!=null&&p.cb<G.N&&!G.par(a,p.cb)) return p.cb; for(let k=1;k<G.N;k++){ const j=(a+k)%G.N; if(!G.par(a,j)) return j } return null };
 // усі точки світильника на стелі (для n>1 — кожен окремо); k — котрий це предмет «по центру» в кімнаті (щоб не накладались)
 function ceilXY(r,p,segs,c){ const n=Math.max(1,p.n||1), m=ceilDef(p); if(!segs?.length) return Array.from({length:n},()=>c);
-  const G=ceilGeo(segs,c), out=[];
+  const G=ceilGeo(segs,c), out=[], sh=l=>{ if(!(p.gx||p.gy)) return l; const w=G.W(G.longest()); return l.map(q=>[q[0]+w.u[0]*(p.gx||0)+w.nn[0]*(p.gy||0),q[1]+w.u[1]*(p.gx||0)+w.nn[1]*(p.gy||0)]) };
   if(m==="w"){ const a=ceilA(G,p), b=ceilB(G,p,a), da=p.da??Math.round(G.dist(a,G.ctr)), db=b==null?0:p.db??Math.round(G.dist(b,G.ctr)), sp=p.sp||100;
     const o=b==null?G.ctr:G.X(G.off(a,da),G.off(b,db))||G.ctr, u=G.W(a).u; for(let k=0;k<n;k++) out.push([o[0]+u[0]*sp*k*(G.dist(b??a,[o[0]+u[0],o[1]+u[1]])>=G.dist(b??a,o)?1:-1),o[1]+u[1]*sp*k*(G.dist(b??a,[o[0]+u[0],o[1]+u[1]])>=G.dist(b??a,o)?1:-1)]); return out }
   if(m==="l"){ const a=ceilA(G,p), w=G.W(a), d=p.da??40, mg=Math.min(p.mg??40,w.L/2); for(let k=0;k<n;k++){ const t=n>1?mg+(w.L-2*mg)*k/(n-1):w.L/2; out.push([w.a[0]+w.u[0]*t+w.nn[0]*d,w.a[1]+w.u[1]*t+w.nn[1]*d]) } return out }
@@ -234,11 +234,12 @@ function ceilXY(r,p,segs,c){ const n=Math.max(1,p.n||1), m=ceilDef(p); if(!segs?
     for(let k=0;k<n;k++){ let t=(k+.5)*T/n, i=0; while(i<G.N-1&&t>L[i]){ t-=L[i]; i++ } const v=V[i], w=V[(i+1)%G.N], f=L[i]?t/L[i]:0; out.push([v[0]+(w[0]-v[0])*f,v[1]+(w[1]-v[1])*f]) } return out }
   if(m==="g"){ const {x1,x2,y1,y2}=G.bb, Wd=x2-x1, Hd=y2-y1, mg=Math.max(0,Math.min(p.mg??50,Wd/2-5,Hd/2-5)), R=Math.max(1,Math.min(n,p.rows>0?p.rows:Math.round(Math.sqrt(n*Hd/(Wd||1)))||1)), C=Math.ceil(n/R);
     const sx=C>1?(Wd-2*mg)/(C-1):0, sy=R>1?(Hd-2*mg)/(R-1):0; let k=0;
-    for(let i=0;i<R&&k<n;i++){ const m2=Math.min(C,n-k), x0=C>1?x1+mg+(C-m2)*sx/2:(x1+x2)/2; for(let j=0;j<m2;j++,k++) out.push([C>1?x0+j*sx:x0,R>1?y1+mg+i*sy:(y1+y2)/2]) } return out }
+    for(let i=0;i<R&&k<n;i++){ const m2=Math.min(C,n-k), x0=C>1?x1+mg+(C-m2)*sx/2:(x1+x2)/2; for(let j=0;j<m2;j++,k++) out.push([C>1?x0+j*sx:x0,R>1?y1+mg+i*sy:(y1+y2)/2]) } return sh(out) }
   // по центру: кілька — у ряд уздовж довшої стіни; інші предмети «по центру» в цій кімнаті трохи зсуваються
-  const cs=(r.pts||[]).filter(q=>q.wall<0&&ceilDef(q)==="c"), k0=Math.max(0,cs.indexOf(p)), sh=(k0?(k0%2?1:-1)*Math.ceil(k0/2)*55:0), {x1,x2,y1,y2}=G.bb, hor=x2-x1>=y2-y1;
-  for(let k=0;k<n;k++){ const t=(n>1?((k+.5)/n-.5)*(hor?x2-x1:y2-y1):0)+sh; out.push(hor?[G.ctr[0]+t,G.ctr[1]]:[G.ctr[0],G.ctr[1]+t]) } return out }
-function ceilDesc(r,p){ const m=ceilDef(p), n=Math.max(1,p.n||1), s=roomStat(r), segs=s?s.g.P.map((q,i,P)=>[q,P[(i+1)%P.length]]):[]; if(!segs.length) return "";
+  const cs=(r.pts||[]).filter(q=>q.wall<0&&ceilDef(q)==="c"), k0=Math.max(0,cs.indexOf(p)), sh0=(k0?(k0%2?1:-1)*Math.ceil(k0/2)*55:0), {x1,x2,y1,y2}=G.bb, hor=x2-x1>=y2-y1;
+  for(let k=0;k<n;k++){ const t=(n>1?((k+.5)/n-.5)*(hor?x2-x1:y2-y1):0)+sh0; out.push(hor?[G.ctr[0]+t,G.ctr[1]]:[G.ctr[0],G.ctr[1]+t]) } return sh(out) }
+function ceilDesc(r,p){ const d0=ceilDesc0(r,p); return d0&&(p.gx||p.gy)&&["g","c"].includes(ceilDef(p))?d0+`, зсунуто на ${fin(Math.abs(p.gx||0))} / ${fin(Math.abs(p.gy||0))} см`:d0 }
+function ceilDesc0(r,p){ const m=ceilDef(p), n=Math.max(1,p.n||1), s=roomStat(r), segs=s?s.g.P.map((q,i,P)=>[q,P[(i+1)%P.length]]):[]; if(!segs.length) return "";
   const G=ceilGeo(segs,[0,0]), a=ceilA(G,p);
   if(m==="w"){ const b=ceilB(G,p,a); return `від ст.${a+1} — ${fin(p.da??Math.round(G.dist(a,G.ctr)))} см, від ст.${b==null?"?":b+1} — ${b==null?"":fin(p.db??Math.round(G.dist(b,G.ctr)))+" см"}${n>1?`, крок ${fin(p.sp||100)} см`:""}` }
   if(m==="l") return `уздовж ст.${a+1}: ${fin(p.da??40)} см від стіни, ${fin(p.mg??40)} см від кутів`;
@@ -446,7 +447,7 @@ function icoFront(t,a,n){ const h=a/2, L=(x1,y1,x2,y2)=>sL(x1,y1,x2,y2,"pl-icx")
   } return "" }
 function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).filter(p=>p.wall<0).length, fl=lay.e&&exp!=="w"?flOf(r):null, CC=fl?circuits(fl):null; let s="",k=0;
   const s0=s; let s1=""; (r.pts||[]).forEach(p=>{ const d=PT[p.t]; if(!d) return; const ci=p.wall<0?k++:0; if(exp?!expShow(p):!lay[ptLay(p.t)]) return; const on=openPt===p.id; const dg=exp?"":` data-pt="${esc(p.id)}" data-rid="${esc(r.id)}" class="pl-ptd"`; s="";
-    const hit=([x,y])=>dg?`<circle cx="${x}" cy="${y}" r="${rad*1.7}" fill="transparent"/>`:"";
+    const hit=([x,y])=>dg?`<circle cx="${x}" cy="${y}" r="${rad*(big?1.7:2.6)}" fill="transparent"/>`:"";
     if(ptDef(p).sz&&p.wall>=0&&segs[p.wall]){ s1+=`<g${dg}>${fxTop(p,segs[p.wall],ww,on)}</g>`; return }
     const ic=icoTop(p.t,rad), one=([x,y])=>ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${y})">${ic}</g>`
       :`<g class="pl-pt pl-pt-${d.g}${on?" pl-pton":""}"><circle cx="${x}" cy="${y}" r="${rad}"/><text x="${x}" y="${y+rad*.38}" font-size="${rad*(d.s.length>1?.85:1.1)}" text-anchor="middle">${d.s}</text></g>`;
@@ -1008,7 +1009,7 @@ function roomSVG(r){ let P,closed=false,lens=[]; const g=geo(r);
   segs.forEach(([a,b],i)=>{ s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-hit" data-a="actW" data-i="${i}" stroke-width="${fs*1.4}"><title>Стіна ${i+1}</title></line>` });
   if(closed&&(r.led||[]).length) s+=ledTop(r,segs,ww,0);
   if(closed&&lay.e&&(r.pts||[]).some(p=>p.t==="sw")){ const fl=flOf(r), c0=labelPt(P,{x1,y1,x2,y2}); if(fl) s+=circLines(fl,r,q=>q===r?{segs,c:c0}:null,fs*.42,ww) }
-  if(closed&&(r.pts||[]).length) s+=ptsSVG(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww);
+  if(closed&&(r.pts||[]).length) s+=ptsSVG(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww)+ptDimTop(r,segs,labelPt(P,{x1,y1,x2,y2}),fs,ww);
   if(closed&&(r.led||[]).length) s+=`<g class="pl-nop">${ledTop(r,segs,ww,1)}</g>`;
   if(g&&r.shape==="poly"&&g.gap>3){ const e=polyPts(r).pop(); s+=`<circle cx="${e[0]}" cy="${e[1]}" r="${ww*1.6}" class="pl-bad"/>` }
   return s+"</svg>" }
@@ -1045,8 +1046,9 @@ function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; co
   const dim=(x,h,fr,v)=>{ const c0=fr?L:0; return `<line x1="${c0}" y1="${H+fs*.55}" x2="${x}" y2="${H+fs*.55}" class="pl-dim"/><line x1="${x}" y1="${H}" x2="${x}" y2="${H+fs*.8}" class="pl-dim"/><text x="${fr?Math.min((L+x)/2,L-fs*.9):Math.max(x/2,fs*.9)}" y="${H+fs*1.35}" font-size="${fs*.6}" text-anchor="middle" class="pl-tw">${fin(v)}</text>` }
   const dimH=(x,h)=>h!=null&&h>0?`<line x1="${x}" y1="${H}" x2="${x}" y2="${Y(h)}" class="pl-dim"/><text x="${x+fs*.35}" y="${Y(h/2)+fs*.2}" font-size="${fs*.6}" class="pl-tw">${fin(h)}</text>`:"";
   const ap=(r.pts||[]).find(p=>p.id===openPt&&p.wall===i), ao=(r.ops||[]).find(o=>o.id===openEd&&o.wall===i), al=(r.led||[]).find(l=>l.id===openLed&&l.k==="wall"&&l.wall===i&&l.len>0);
-  if(ap&&ptDef(ap)?.sz){ const W=fxW(ap), x=Math.min(Math.max(0,ap.off==null?(L-W)/2:offL(ap,L,W)),Math.max(0,L-W)), e=ap.fr?x+W:x; g+=dim(e,0,ap.fr,ap.fr?L-e:e) }
-  else if(ap){ const x=Math.min(Math.max(0,ap.off==null?L/2:offL(ap,L,0)),L); g+=dim(x,0,ap.fr,ap.fr?L-x:x)+dimH(x,ptDef(ap)?.fx||PT[ap.t]?.rk?null:(ap.h??PT[ap.t]?.h)) }
+  if(ap&&ptDef(ap)?.sz){ const W=fxW(ap), x=Math.min(Math.max(0,ap.off==null?(L-W)/2:offL(ap,L,W)),Math.max(0,L-W)); if(x>1) g+=dim(x,0,false,x); if(L-x-W>1) g+=dim(x+W,0,true,L-x-W) }
+  else if(ap){ const x=Math.min(Math.max(0,ap.off==null?L/2:offL(ap,L,0)),L), hh=ptDef(ap)?.fx||PT[ap.t]?.rk?null:(ap.h??PT[ap.t]?.h); if(x>1) g+=dim(x,0,false,x); if(L-x>1) g+=dim(x,0,true,L-x); g+=dimH(x,hh);
+    if(hh!=null&&H-hh>fs*.8) g+=`<line x1="${x}" y1="0" x2="${x}" y2="${Y(hh)-fs*.45}" class="pl-dim"/><text x="${x+fs*.35}" y="${Y((H+hh)/2)+fs*.2}" font-size="${fs*.6}" class="pl-tw">↑${fin(H-hh)}</text>` }
   else if(al){ const w=al.o==="v"?0:al.len, x=al.o==="v"?Math.min(Math.max(0,al.off==null?L/2:offL(al,L,0)),L):clampX(al.off==null?(L-w)/2:offL(al,L,w),L,w), e=al.fr?x+w:x; g+=dim(e,0,al.fr,al.fr?L-e:e)+dimH(e,al.h??(al.o==="v"?0:H/2)) }
   else if(ao&&ao.w>0){ const x=Math.min(Math.max(0,offL(ao,L,ao.w)),Math.max(0,L-ao.w)), e=ao.fr?x+ao.w:x; g+=dim(e,0,ao.fr,ao.fr?L-e:e)+dimH(e,ao.type==="win"?(ao.sill??85):null) }
   g+=`<text x="0" y="${-fs*.45}" font-size="${fs*.6}" class="pl-tm">${short?"← лів.":"← лівий кут"}</text><text x="${L}" y="${-fs*.45}" font-size="${fs*.6}" text-anchor="end" class="pl-tm">${short?"прав. →":"правий кут →"}</text>`;
@@ -1683,7 +1685,7 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "ltG2":{ const o=(r.pts||[]).find(x=>x.id===openPt); if(!o) break; if(o.g2){ delete o.g2; delete o.sw2 } else o.g2=1; touch(); updLive(); break }
   case "ptMs":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; if(p.ms) delete p.ms; else p.ms=1; touch(); updLive(); break }
   case "motCtl":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; const all=(r.pts||[]).filter(q=>["lamp","spot","sconce"].includes(q.t)&&!q.ms).map(q=>q.id), cur=new Set(p.ctl||all), id=b.dataset.id; if(cur.has(id)) cur.delete(id); else cur.add(id); const l=all.filter(x=>cur.has(x)); if(l.length===all.length) delete p.ctl; else p.ctl=l; touch(); updLive(); break }
-  case "ceilM":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.cm=b.dataset.v; touch(); updLive(); break }
+  case "ceilM":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.cm=b.dataset.v; delete p.gx; delete p.gy; touch(); updLive(); break }
   case "ceilWa":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.ca=+b.dataset.v; delete p.da; if(p.cb===p.ca) delete p.cb; touch(); updLive(); break }
   case "ceilWb":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.cb=+b.dataset.v; delete p.db; touch(); updLive(); break }
   case "dkTo": dockTo=dockTo===b.dataset.id?null:b.dataset.id; render(); break;
@@ -1841,35 +1843,52 @@ function dock(r,o,side,al){ const a=place(r).bb, b=place(o).bb; let dx=0, dy=0;
   else dx=al==="s"?b.x1-a.x1:al==="e"?b.x2-a.x2:((b.x1+b.x2)-(a.x1+a.x2))/2;
   r.x=Math.round((r.x||0)+dx); r.y=Math.round((r.y||0)+dy) }
 // перетягування приміщень на плані з прилипанням до стін сусідів
+// відкрита точка на схемі зверху: відстані до обох кутів стіни (розетка, прилад) або до двох стін (світильник на стелі)
+function ptDimTop(r,segs,c,fs,ww){ const p=(r.pts||[]).find(q=>q.id===openPt), d=p&&ptDef(p); if(!d||exp) return ""; let s="";
+  const ln=(a,b)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="pl-dim"/>`, tx=(q,v)=>`<text x="${q[0]}" y="${q[1]+fs*.18}" font-size="${fs*.52}" text-anchor="middle" class="pl-tw pl-dimt">${fin(v)}</text>`;
+  if(p.wall>=0&&segs[p.wall]){ const [A,B]=segs[p.wall], L=Math.hypot(B[0]-A[0],B[1]-A[1])||1, u=[(B[0]-A[0])/L,(B[1]-A[1])/L], n=[-u[1],u[0]], W=d.sz?fxW(p):0, x=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
+    const off=d.sz?ww/2+(d.gap||0)+fxD(p)+fs*.6:ww/2+fs*1.25, P=(t,k)=>[A[0]+u[0]*t+n[0]*k,A[1]+u[1]*t+n[1]*k];
+    if(x>1) s+=ln(P(0,off),P(x,off))+tx(P(x/2,off+fs*.55),x);
+    if(L-x-W>1) s+=ln(P(x+W,off),P(L,off))+tx(P((x+W+L)/2,off+fs*.55),L-x-W);
+    return s }
+  if(p.wall<0&&(Math.max(1,p.n||1)===1||ceilDef(p)==="w")){ const G=ceilGeo(segs,c), a=ceilA(G,p), b=ceilB(G,p,a), o=ceilXY(r,p,segs,c)[0];
+    [a,b].forEach(i=>{ if(i==null) return; const w=G.W(i), dd=G.dist(i,o), F=[o[0]-w.nn[0]*dd,o[1]-w.nn[1]*dd]; s+=ln(o,F)+tx([(o[0]+F[0])/2+w.u[0]*fs*.5,(o[1]+F[1])/2+w.u[1]*fs*.5],Math.abs(dd)) }) }
+  return s }
 /* перетягування точки пальцем чи мишею: на схемі кімнати (по стінах і стелі), на розгортці (вздовж стіни і по висоті), на плані поверху.
    палець: спершу торкнутися (відкрити точку чи вибрати приміщення на плані), потім тягнути; крок 5 см */
 const r5=v=>Math.round(v/5)*5;
 function ptDrag(e,hit){ const kind=hit.closest("#plPlan")?"plan":hit.closest(".pl-elev")?"elev":"room", fl=FL(), r=fl?.rooms.find(x=>x.id===hit.dataset.rid); if(!r) return;
   const p=(r.pts||[]).find(q=>q.id===hit.dataset.pt), d=p&&ptDef(p); if(!d) return;
   const armed=e.pointerType!=="touch"||(kind==="plan"?sel===r.id:openPt===p.id), host=kind==="plan"?$p("#plPlan")?.parentElement:$p("#plSketch"); if(!host) return;
-  const c0=[e.clientX,e.clientY]; let moved=false, raf=0, lastEv=null, st=null;
+  const c0=[e.clientX,e.clientY]; let moved=false, raf=0, lastEv=null, st=null, hud=null;
+  const showHud=(t,ev)=>{ if(!hud){ hud=document.createElement("div"); hud.className="pl-hud"; root.appendChild(hud) } hud.textContent=t; hud.style.left=Math.max(8,Math.min(innerWidth-8-hud.offsetWidth,ev.clientX-hud.offsetWidth/2))+"px"; hud.style.top=Math.max(8,ev.clientY-74)+"px" };
   if(armed){ e.preventDefault(); try{ host.setPointerCapture(e.pointerId) }catch(_){} }
   const svgNow=()=>kind==="plan"?$p("#plPlan"):$p(kind==="elev"?"#plSketch .pl-elev":"#plSketch .pl-mini");
   const toSvg=ev=>{ const svg=svgNow(); if(!svg) return null; const q=svg.createSVGPoint(); q.x=ev.clientX; q.y=ev.clientY; const t=q.matrixTransform(svg.getScreenCTM().inverse()); return [t.x,t.y] };
   const geoNow=()=>{ if(kind==="plan"){ const pl=place(r); return {segs:pl.segs,c:labelPt(pl.Q,pl.bb)} } const g=geo(r); if(!g) return null; const P=g.P, xs=P.map(q=>q[0]), ys=P.map(q=>q[1]); return {segs:P.map((q,i)=>[q,P[(i+1)%P.length]]),c:labelPt(P,{x1:Math.min(...xs),y1:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)})} };
   const setX=(L,x)=>{ const W=d.sz?fxW(p):0; x=Math.max(0,Math.min(L-W,x)); p.off=Math.max(0,r5(p.fr?L-x-W:x)); delete p.c };
   const apply=ev=>{ const pt=toSvg(ev); if(!pt) return;
-    if(kind==="elev"){ const L=roomStat(r)?.g.lens[p.wall], H=r.H||270; if(!L) return; setX(L,d.sz?pt[0]-fxW(p)/2:pt[0]); if(!d.sz&&!d.fx&&!d.rk) p.h=Math.max(0,Math.min(H,r5(H-pt[1]))) }
+    const H=r.H||270, wTxt=L=>{ const W=d.sz?fxW(p):0, x=offL(p,L,W), hh=p.h??d.h; return `← ${fin(x)} см   ·   ${fin(L-x-W)} см →${!d.sz&&!d.fx&&!d.rk&&hh!=null?`\nвисота ${fin(hh)} · до стелі ${fin(H-hh)} см`:""}` };
+    if(kind==="elev"){ const L=roomStat(r)?.g.lens[p.wall]; if(!L) return; setX(L,d.sz?pt[0]-fxW(p)/2:pt[0]); if(!d.sz&&!d.fx&&!d.rk) p.h=Math.max(0,Math.min(H,r5(H-pt[1]))); showHud(`Стіна ${p.wall+1}: `+wTxt(L),ev) }
     else{ const G0=geoNow(); if(!G0) return; const {segs,c}=G0;
       if(p.wall>=0){ let b=null; segs.forEach(([a,q],i)=>{ const L=Math.hypot(q[0]-a[0],q[1]-a[1])||1, u=[(q[0]-a[0])/L,(q[1]-a[1])/L], t=Math.max(0,Math.min(L,(pt[0]-a[0])*u[0]+(pt[1]-a[1])*u[1])), dd=Math.hypot(pt[0]-a[0]-u[0]*t,pt[1]-a[1]-u[1]*t); if(!b||dd<b.dd) b={i,t,L,dd} });
-        if(!b) return; if(p.wall!==b.i){ p.wall=b.i; if(kind==="room") actW=b.i } setX(b.L,d.sz?b.t-fxW(p)/2:b.t) }
+        if(!b) return; if(p.wall!==b.i){ p.wall=b.i; if(kind==="room") actW=b.i } setX(b.L,d.sz?b.t-fxW(p)/2:b.t); showHud(`Стіна ${p.wall+1}: `+wTxt(b.L),ev) }
       else{ const G=ceilGeo(segs,c), n=Math.max(1,p.n||1), m=ceilDef(p);
-        if(!st){ if(n>1&&m!=="w"&&m!=="l") return; let a, bb;
+        if(!st&&n>1&&(m==="g"||m==="c")) st={m:"sh",gx:p.gx||0,gy:p.gy||0,p0:toSvg({clientX:c0[0],clientY:c0[1]})||pt};
+        if(!st&&n>1&&m==="p"){ const p0=toSvg({clientX:c0[0],clientY:c0[1]})||pt, ds=segs.map((_,i)=>Math.abs(G.dist(i,p0))), a=ds.indexOf(Math.min(...ds)); st={m:"p",a,da:p.da??30,p0,sg:Math.sign(G.dist(a,G.ctr))||1} }
+        if(st?.m==="sh"){ const w=G.W(G.longest()), dx=pt[0]-st.p0[0], dy=pt[1]-st.p0[1]; p.gx=r5(st.gx+dx*w.u[0]+dy*w.u[1]); p.gy=r5(st.gy+dx*w.nn[0]+dy*w.nn[1]); if(!p.gx) delete p.gx; if(!p.gy) delete p.gy; showHud(`Група зсунута: ${fin(Math.abs(p.gx||0))} см уздовж, ${fin(Math.abs(p.gy||0))} см поперек`,ev) }
+        else if(st?.m==="p"){ p.da=Math.max(5,r5(st.da+st.sg*(G.dist(st.a,pt)-G.dist(st.a,st.p0)))); showHud(`По периметру: ${fin(p.da)} см від стін`,ev) }
+        else{
+        if(!st){ let a, bb;
           if(m==="w"||m==="l"){ a=ceilA(G,p); bb=m==="w"?ceilB(G,p,a):null }
           else{ const ds=segs.map((_,i)=>Math.abs(G.dist(i,pt))); a=ds.indexOf(Math.min(...ds)); bb=null; let bd=1e9; ds.forEach((v,i)=>{ if(i!==a&&!G.par(a,i)&&v<bd){ bd=v; bb=i } }) }
           const o=ceilXY(r,p,segs,c)[0], p0=toSvg({clientX:c0[0],clientY:c0[1]})||pt; st={m:m==="l"?"l":"w",a,b:bb,da:m==="l"?(p.da??40):G.dist(a,o),db:bb==null?0:G.dist(bb,o),p0} }
         const da=r5(st.da+G.dist(st.a,pt)-G.dist(st.a,st.p0));
-        if(st.m==="l") p.da=Math.max(5,da); else{ p.cm="w"; p.ca=st.a; p.da=da; if(st.b!=null){ p.cb=st.b; p.db=r5(st.db+G.dist(st.b,pt)-G.dist(st.b,st.p0)) } } } }
+        if(st.m==="l"){ p.da=Math.max(5,da); showHud(`Від стіни ${st.a+1}: ${fin(p.da)} см`,ev) } else{ p.cm="w"; p.ca=st.a; p.da=da; if(st.b!=null){ p.cb=st.b; p.db=r5(st.db+G.dist(st.b,pt)-G.dist(st.b,st.p0)) } showHud(`Від стіни ${st.a+1}: ${fin(Math.abs(p.da))} см${st.b!=null?`\nвід стіни ${st.b+1}: ${fin(Math.abs(p.db))} см`:""}`,ev) } } } }
     if(kind==="plan"){ const sv=$p("#plPlan"); if(sv) sv.outerHTML=planSVG(fl) } else renderSketch() };
   const mv=ev=>{ if(!armed) return; if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return;
-    if(!moved&&p.wall<0&&Math.max(1,p.n||1)>1&&!["w","l"].includes(ceilDef(p))){ moved=true; toast("Сітку й периметр налаштовуйте в редакторі точки"); return }
     moved=true; lastEv=ev; if(!raf) raf=requestAnimationFrame(()=>{ raf=0; apply(lastEv) }) };
-  const up=ev=>{ host.removeEventListener("pointermove",mv); host.removeEventListener("pointerup",up); host.removeEventListener("pointercancel",up); if(raf){ cancelAnimationFrame(raf); raf=0; if(lastEv) apply(lastEv) }
+  const up=ev=>{ host.removeEventListener("pointermove",mv); host.removeEventListener("pointerup",up); host.removeEventListener("pointercancel",up); if(raf){ cancelAnimationFrame(raf); raf=0; if(lastEv) apply(lastEv) } if(hud){ hud.remove(); hud=null }
     if(ev?.type==="pointercancel"&&!moved) return;
     if(moved){ touch(); if(kind==="plan") render(); else updLive(); return }
     if(kind==="plan"){ if(sel!==r.id){ sel=r.id; dockTo=null; render() } return }
@@ -1951,7 +1970,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-skg{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}.pl-skg.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .pl-sketch .pl-mini,.pl-elev{display:block;width:100%;height:clamp(140px,30vh,300px)}
 .pl-skbar{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;min-height:36px}.pl-sm{min-height:34px;padding:0 10px;font-size:13px}.pl-pin{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
-.pl-hit{stroke:transparent;cursor:pointer;pointer-events:stroke}.pl-nop{pointer-events:none}.pl-led{stroke:#e8a900;stroke-linecap:round;fill:none}.pl-ledg{stroke:#ffc933;stroke-opacity:.32;stroke-linecap:round;fill:none}.pl-ledg.on{stroke-opacity:.7}.pl-ledp{fill:#e8a900;stroke:#ffc933;stroke-opacity:.5;stroke-width:3px}.pl-ledp.on{stroke-opacity:.9}.pl-ledf{fill:#fff;stroke:#c98a00}.pl-ledf.on{stroke:#e06d00}.pl-ledb rect{fill:#fff7d6;stroke:#c98a00}.pl-ledb text{fill:#7a5200;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:inherit}.pl-ledb.on rect{stroke:#e06d00}.pl-ledlv{stroke:#c98a00;fill:none;stroke-linecap:round;stroke-linejoin:round}.pl-ledn{fill:#7a5200;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.pl-hit{stroke:transparent;cursor:pointer;pointer-events:stroke}.pl-nop{pointer-events:none}.pl-led{stroke:#e8a900;stroke-linecap:round;fill:none}.pl-ledg{stroke:#ffc933;stroke-opacity:.32;stroke-linecap:round;fill:none}.pl-ledg.on{stroke-opacity:.7}.pl-ledp{fill:#e8a900;stroke:#ffc933;stroke-opacity:.5;stroke-width:3px}.pl-ledp.on{stroke-opacity:.9}.pl-ledf{fill:#fff;stroke:#c98a00}.pl-ledf.on{stroke:#e06d00}.pl-ledb rect{fill:#fff7d6;stroke:#c98a00}.pl-ledb text{fill:#7a5200;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:inherit}.pl-ledb.on rect{stroke:#e06d00}.pl-ledlv{stroke:#c98a00;fill:none;stroke-linecap:round;stroke-linejoin:round}.pl-hud{position:fixed;z-index:1100;pointer-events:none;background:rgba(22,24,29,.88);color:#fff;font-size:14px;font-weight:600;line-height:1.35;padding:7px 11px;border-radius:10px;white-space:pre;box-shadow:0 4px 14px rgba(0,0,0,.25)}.pl-dimt{paint-order:stroke;stroke:#fff;stroke-width:3px}.pl-dim,.pl-tw,.pl-dimt{pointer-events:none}.pl-ledn{fill:#7a5200;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .pl-ledi{display:inline-block;width:16px;height:5px;border-radius:3px;background:#e8a900;box-shadow:0 0 6px 1px #ffc93399;flex:none}.pl-ledi.sk{background:repeating-linear-gradient(90deg,#e8a900 0 4px,transparent 4px 7px)}.pl-acw{stroke:var(--accent);stroke-linecap:round;opacity:.55}.pl-aco{stroke:var(--warn);opacity:.45;stroke-linecap:round}
 .pl-pton circle{stroke:var(--warn)!important;stroke-width:3px!important}
 .pl-ew{fill:var(--card);stroke:var(--text);stroke-width:2px;vector-effect:non-scaling-stroke}
