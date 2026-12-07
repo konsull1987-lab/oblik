@@ -301,7 +301,9 @@ function circLines(fl,r,geoOf,rad,ww){ const G=geoOf(r); if(!G) return ""; const
     s+=`<path d="${d}" fill="none" stroke="${e.c}" stroke-width="${ww*.34}" stroke-dasharray="${ww*1.2} ${ww*.8}" stroke-linejoin="round" opacity=".9" class="pl-nop"/>` } });
   return s }
 // розгортка: траси груп щитка на цій стіні — магістраль 15 см під стелею (або в підлозі) і спуски до точок; світло — жовте, розетки — зелені, окремі лінії — малинові
+function nzElev(r,i,L,H,fs){ const fl=flOf(r), sp=fl?nzWall(fl,place(r).segs[i],L):[]; return sp.map(([a,b])=>`<rect x="${a}" y="0" width="${b-a}" height="${H}" class="pl-nzw"/><text x="${(a+b)/2}" y="${fs*.7}" font-size="${fs*.55}" text-anchor="middle" class="pl-nzt">🚫</text>`).join("") }
 function trunkElev(r,i,L,H,Y,fs){ if(!lay.e||exp==="w") return ""; const fl=flOf(r); if(!fl) return ""; const E=elDesign(fl), pn=E.panel, sg=place(r).segs[i]; if(!pn||!sg) return "";
+  const cut=nzWall(fl,sg,L), hl=(x1,x2,y,cls,w)=>{ let o="", a=x1; cut.filter(([p,q])=>q>x1&&p<x2).forEach(([p,q])=>{ if(p>a) o+=`<line x1="${a}" y1="${y}" x2="${p}" y2="${y}" class="${cls}" stroke-width="${w}"/>`; a=Math.max(a,q) }); if(a<x2) o+=`<line x1="${a}" y1="${y}" x2="${x2}" y2="${y}" class="${cls}" stroke-width="${w}"/>`; return o };
   const [A,B]=sg, end=xy=>Math.hypot(xy[0]-A[0],xy[1]-A[1])<=Math.hypot(xy[0]-B[0],xy[1]-B[1])?0:L, onW=x=>!!x&&x.r===r&&x.wi===i, pw=pn.r===r&&pn.q.wall===i, pnX=pw?Math.min(Math.max(0,pn.q.off==null?L/2:offL(pn.q,L,0)),L):0;
   let s="", lab="", n=0; const sw=fs*.1;
   E.gs.forEach(g=>{ const ord=g.ord||[]; if(!ord.length||!ord.some(onW)&&!pw) return; const ceil=g.mode==="ceil", ty=ceil?Y(H-15)+n*fs*.46:Y(0)-fs*.2-n*fs*.46, k=g.k==="L"?"L":g.k==="D"?(g.items[0]?.t==="wf"?"F":"D"):"S", xs=[]; n++;
@@ -310,7 +312,7 @@ function trunkElev(r,i,L,H,Y,fs){ if(!lay.e||exp==="w") return ""; const fl=flOf
       if(!pv) xs.push(pw?pnX:end(pn.xy)); else if(!onW(pv)) xs.push(end(pv.xy));
       if(nx&&!onW(nx)) xs.push(end(nx.xy)) });
     const x1=Math.min(...xs), x2=Math.max(...xs);
-    s+=`<line x1="${x1}" y1="${ty}" x2="${x2}" y2="${ty}" class="pl-tr pl-tr-${k}" stroke-width="${sw*1.7}"/>`;
+    s+=hl(x1,x2,ty,"pl-tr pl-tr-"+k,sw*1.7);
     if(pw) s+=`<line x1="${pnX}" y1="${ty}" x2="${pnX}" y2="${Y(pn.h)}" class="pl-tr pl-tr-${k}" stroke-width="${sw}"/>`;
     ord.filter(onW).forEach(x=>{ const y=Y(x.h); if(Math.abs(y-ty)>1) s+=`<line x1="${x.wx}" y1="${ty}" x2="${x.wx}" y2="${y}" class="pl-tr pl-tr-${k}" stroke-width="${sw}"/>`;
       if(x.t==="sw"&&x.q) lab+=`<text x="${x.wx+fs*.2}" y="${(ty+y)/2}" font-size="${fs*.4}" class="pl-trt pl-trt-${k}">${cabTxt(swCab(swK(x.q)))}</text>` });
@@ -604,6 +606,43 @@ function flItems(fl){ const it=[], R={}, hr=[], vu=[]; let panel=null;
       const wl=q.wall>=0?lens[q.wall]:0; it.push({r,q,d,t:q.t,h:q.h??d.h??0,n:Math.max(1,q.n||1),xy,H,wet,kit,...(wl?{wi:q.wall,wx:Math.min(Math.max(0,q.off==null?wl/2:offL(q,wl,0)),wl)}:{})}) }) });
   return {it,R,panel,hr,vu} }
 // найближчий сусід: порядок обходу точок від початку траси, seg — відрізок до попередньої
+/* ---------- заборонені зони для трас: fl.nz — клітинки 20×20 см ("i_j"), намальовані маркером на плані поверху ----------
+   кабель і труби їх обходять: шлях A* по клітинках (поворот трохи дорожчий за крок); якщо інакше не пройти — через зону, з попередженням */
+const NZ=20, NZC=new WeakMap();
+function nzInfo(fl){ const a=fl?.nz; if(!a?.length) return null; let c=NZC.get(a); if(c) return c;
+  const S=new Set(a); let i1=1e9,j1=1e9,i2=-1e9,j2=-1e9; a.forEach(k=>{ const [i,j]=k.split("_").map(Number); i1=Math.min(i1,i); i2=Math.max(i2,i); j1=Math.min(j1,j); j2=Math.max(j2,j) });
+  c={S,i1,j1,i2,j2,R:new Map()}; NZC.set(a,c); return c }
+function nzRoute(fl,a,b){ const Z=nzInfo(fl); if(!Z) return {len:man(a,b),pts:[a,b]}; const key=a.join(",")+"|"+b.join(","); if(Z.R.has(key)) return Z.R.get(key);
+  const cf=v=>Math.floor(v/NZ), si=cf(a[0]), sj=cf(a[1]), ti=cf(b[0]), tj=cf(b[1]), S=Z.S, blk=(i,j)=>S.has(i+"_"+j)&&!(i===si&&j===sj)&&!(i===ti&&j===tj);
+  // як малюється без зон — спершу вздовж x, потім уздовж y; якщо там вільно — нічого не змінюємо
+  let free=true; for(let i=Math.min(si,ti);i<=Math.max(si,ti)&&free;i++) if(blk(i,sj)) free=false; for(let j=Math.min(sj,tj);j<=Math.max(sj,tj)&&free;j++) if(blk(ti,j)) free=false;
+  if(free){ const r={len:man(a,b),pts:[a,b]}; Z.R.set(key,r); return r }
+  // поза приміщеннями (крім смуги 25 см біля стін — там самі стіни) теж дорого: траса не йде надворі
+  const QS=fl.rooms.map(r=>place(r)).filter(q=>!q.ph&&q.Q?.length>2).map(q=>q.Q), IN=new Map();
+  const pip=(Q,x,y)=>{ let c=false; for(let k=0,l=Q.length-1;k<Q.length;l=k++){ const [xi,yi]=Q[k],[xj,yj]=Q[l]; if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi) c=!c } return c };
+  const dseg=(x,y,[ax,ay],[bx,by])=>{ const dx=bx-ax, dy=by-ay, t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/((dx*dx+dy*dy)||1))); return Math.hypot(x-ax-t*dx,y-ay-t*dy) };
+  const ins=(i,j)=>{ const k=i*100003+j; if(IN.has(k)) return IN.get(k); const x=(i+.5)*NZ, y=(j+.5)*NZ, v=!QS.length||QS.some(Q=>pip(Q,x,y)||Q.some((q,n)=>dseg(x,y,q,Q[(n+1)%Q.length])<=25)); IN.set(k,v); return v };
+  const M=12, I1=Math.min(si,ti,Z.i1)-M, J1=Math.min(sj,tj,Z.j1)-M, W=Math.max(si,ti,Z.i2)+M-I1+1, Hh=Math.max(sj,tj,Z.j2)+M-J1+1, N=W*Hh*4;
+  const g=new Float64Array(N).fill(Infinity), par=new Int32Array(N).fill(-1), DI=[1,-1,0,0], DJ=[0,0,1,-1], hp=[];
+  const push=(f,v)=>{ hp.push([f,v]); let k=hp.length-1; while(k){ const q=(k-1)>>1; if(hp[q][0]<=hp[k][0]) break; [hp[q],hp[k]]=[hp[k],hp[q]]; k=q } };
+  const pop=()=>{ const t=hp[0], e=hp.pop(); if(hp.length){ hp[0]=e; let k=0; for(;;){ const l=2*k+1, r=l+1; let m=k; if(l<hp.length&&hp[l][0]<hp[m][0]) m=l; if(r<hp.length&&hp[r][0]<hp[m][0]) m=r; if(m===k) break; [hp[m],hp[k]]=[hp[k],hp[m]]; k=m } } return t };
+  const id=(i,j,d)=>((j-J1)*W+(i-I1))*4+d, hh=(i,j)=>Math.abs(i-ti)+Math.abs(j-tj);
+  for(let d=0;d<4;d++){ const v=id(si,sj,d); g[v]=0; push(hh(si,sj),v) }
+  let end=-1;
+  while(hp.length){ const [f,v]=pop(), d=v&3, c=v>>2, i=c%W+I1, j=Math.floor(c/W)+J1; if(f-hh(i,j)>g[v]+1e-9) continue; if(i===ti&&j===tj){ end=v; break }
+    for(let e=0;e<4;e++){ const ni=i+DI[e], nj=j+DJ[e]; if(ni<I1||nj<J1||ni>=I1+W||nj>=J1+Hh) continue; const w=g[v]+1+(e!==d?.6:0)+(blk(ni,nj)?40:ins(ni,nj)?0:6), u=id(ni,nj,e); if(w<g[u]){ g[u]=w; par[u]=v; push(w+hh(ni,nj),u) } } }
+  if(end<0){ const r={len:man(a,b),pts:[a,b],bad:1}; Z.R.set(key,r); return r }
+  const cells=[]; for(let v=end;v>=0;v=par[v]){ const c=v>>2; cells.push([c%W+I1,Math.floor(c/W)+J1,v&3]) } cells.reverse();
+  let bad=0; const pts=[a]; for(let k=1;k<cells.length;k++){ if(blk(cells[k][0],cells[k][1])) bad=1; if(k<cells.length-1&&cells[k+1][2]!==cells[k][2]) pts.push([(cells[k][0]+.5)*NZ,(cells[k][1]+.5)*NZ]) } pts.push(b);
+  let len=0; for(let k=1;k<pts.length;k++) len+=man(pts[k-1],pts[k]); const r={len:Math.round(len),pts,...(bad?{bad}:{})}; Z.R.set(key,r); return r }
+// ланцюжок від початку через упорядковані точки: довжини відрізків (x.seg) і лінія для плану
+function nzChain(fl,o,ord){ const pts=[o]; let bad=0, prev=o; ord.forEach(x=>{ const R=nzRoute(fl,prev,x.xy); x.seg=R.len; if(R.bad) bad=1; pts.push(...R.pts.slice(1)); prev=x.xy }); return {pts,bad} }
+function nzRects(S){ const rows=new Map(); S.forEach(k=>{ const [i,j]=k.split("_").map(Number); if(!rows.has(j)) rows.set(j,[]); rows.get(j).push(i) }); let o="";
+  rows.forEach((l,j)=>{ l.sort((x,y)=>x-y); let a=l[0], p=a; for(let k=1;k<=l.length;k++){ if(k<l.length&&l[k]===p+1){ p=l[k]; continue } o+=`<rect x="${a*NZ}" y="${j*NZ}" width="${(p-a+1)*NZ}" height="${NZ}"/>`; if(k<l.length){ a=p=l[k] } } }); return o }
+// розгортка: де зона торкається стіни (до 30 см від неї) — проміжки вздовж стіни
+function nzWall(fl,sg,L){ const Z=nzInfo(fl); if(!Z||!sg) return []; const [A,B]=sg, u=[(B[0]-A[0])/L,(B[1]-A[1])/L], sp=[];
+  Z.S.forEach(k=>{ const [i,j]=k.split("_").map(Number), cx=(i+.5)*NZ-A[0], cy=(j+.5)*NZ-A[1], t=cx*u[0]+cy*u[1], d=Math.abs(cx*u[1]-cy*u[0]); if(d<=30&&t>-NZ/2&&t<L+NZ/2) sp.push([Math.max(0,t-NZ*.6),Math.min(L,t+NZ*.6)]) });
+  sp.sort((x,y)=>x[0]-y[0]); const out=[]; sp.forEach(q=>{ const l=out[out.length-1]; if(l&&q[0]<=l[1]+1) l[1]=Math.max(l[1],q[1]); else out.push([...q]) }); return out }
 function nnOrder(from,pts){ let cur=from; const left=[...pts], out=[]; while(left.length){ let bi=0,bd=1e12; left.forEach((x,i)=>{ const dd=man(x.xy,cur); if(dd<bd){ bd=dd; bi=i } }); const x=left.splice(bi,1)[0]; x.seg=bd; out.push(x); cur=x.xy } return out }
 
 /* ---------- щиток: групи за правилами ----------
@@ -655,7 +694,7 @@ function elDesign(fl,F){ F=F||flItems(fl); const S=elSet(), ph3=S.ph===3, panel=
   gs.forEach(g=>{ if(!panel){ g.len=null; return } const avg=g.items.reduce((a,x)=>a+x.h,0)/g.items.length;
     g.mode=g.k==="L"||(g.k==="D"&&avg>=120)?"ceil":g.items.some(x=>x.t==="wf")?"floor":S.rt;
     const drop=x=>x.inP?0:g.mode==="ceil"?(x.t==="lamp"||x.t==="spot"||x.t==="motc"?0:Math.max(0,x.H-15-x.h)):x.h, pv=g.mode==="ceil"?Math.max(0,panel.H-15-panel.h):panel.h;
-    const ord=nnOrder(panel.xy,g.items); g.ord=ord; let L=pv;
+    const ord=nnOrder(panel.xy,g.items); g.ord=ord; { const C=nzChain(fl,panel.xy,ord); g.path=C.pts; g.bad=C.bad } let L=pv;
     ord.forEach((x,i)=>{ x.dv=drop(x)*(i<ord.length-1?2:1); x.share=(x.seg+x.dv+pv/ord.length)/100*1.1+.3; x.ls=drop(x)/100+.3; L+=x.seg+x.dv });
     g.len=Math.round((L/100*1.1+.3*ord.length)*10)/10; g.strobe=Math.round((pv+ord.reduce((a,x)=>a+drop(x),0))/10)/10;
     // струм: світло й окремі лінії — за потужністю, розетки — за автоматом (можуть навантажити повністю)
@@ -671,6 +710,7 @@ function elDesign(fl,F){ F=F||flItems(fl); const S=elSet(), ph3=S.ph===3, panel=
   const Pc=Math.round((gs.filter(g=>g.k==="L").reduce((a,g)=>a+g.kw,0)*.9+gs.filter(g=>"SKW".includes(g.k)).length*1.5*.35+(Dk[0]||0)*.65+(Dk[1]||0)*.4+Dk.slice(2).reduce((a,v)=>a+v,0)*.25)*100)/100;
   const Ic=ph3?Pc/.66:Pc/.23, inA=S.kw?[...EL_A].reverse().find(a=>a<=(ph3?S.kw/.66:S.kw/.23)*1.05)||16:pick(EL_A.filter(a=>a>=(ph3?25:32)),Ic);
   const rcA=inA>40?63:40, warn=[];
+  gs.filter(g=>g.bad).forEach(g=>warn.push(`Група ${g.n} «${g.nm}»: трасу не вдалося обійти заборонену зону — вона проходить крізь неї. Зітріть частину зони або перенесіть точку.`));
   gs.filter(g=>g.k==="D"&&g.kw/(g.p3?.66:.23)>g.a*1.02).forEach(g=>warn.push(`Група ${g.n} «${g.nm}»: ${f2(g.kw)} кВт — це ${sTxt(Math.round(g.kw/(g.p3?.66:.23)*10)/10)} А, більше за автомат ${g.a} А. ${!g.p3&&g.kw>14?"Потрібне трифазне живлення.":"Поставте більший автомат — переріз підбереться сам."}`));
   if(S.kw&&Pc>S.kw) warn.push(`Розрахункова потужність ${f2(Pc)} кВт більша за виділену ${f2(S.kw)} кВт: не вмикайте все одночасно або збільште потужність.`);
   // резерв: що живимо від генератора / інвертора
@@ -719,18 +759,18 @@ function elKx(E){ const S=E.S, w=new Map(), m=new Map(), W=(n,k,u)=>{ w.set(n,[n
    каналізація: Ø50 з ухилом 3 см на 1 м, унітаз — Ø110, 2 см на 1 м, окремо прямо до стояка */
 function wtDesign(fl,F){ F=F||flItems(fl); const sch=P.wt==="col"?"col":"tee", R=F.R, warn=[], ch={cold:[],hot:[],sew:[]}, org=t=>t==="cold"?R.cold:t==="hot"?(R.hot||R.boil||R.cold):t==="sew"?(R.sew||(R.cold&&{...R.cold,ap:1})):null;
   ["cold","hot"].forEach(t=>{ const o=org(t); if(!o) return; const pts=F.it.filter(x=>x.t===t&&!(x.self&&t==="hot"));
-    if(sch==="col") pts.forEach(x=>{ x.seg=man(x.xy,o.xy); x.lp=(x.seg+x.h)/100*1.1+.3; ch[t].push([o.xy,x.xy]) }); else{ const ord=nnOrder(o.xy,pts); ord.forEach(x=>{ x.lp=(x.seg+x.h+30)/100*1.1+.3 }); ch[t].push([o.xy,...ord.map(x=>x.xy)]) } });
+    if(sch==="col") pts.forEach(x=>{ const R=nzRoute(fl,o.xy,x.xy); x.seg=R.len; x.lp=(x.seg+x.h)/100*1.1+.3; ch[t].push(R.pts) }); else{ const ord=nnOrder(o.xy,pts), C=nzChain(fl,o.xy,ord); ord.forEach(x=>{ x.lp=(x.seg+x.h+30)/100*1.1+.3 }); ch[t].push(C.pts) } });
   F.it.filter(x=>x.t==="hot"&&x.self).forEach(x=>{ x.lp=(x.h+30)/100*1.1+.3 });
   // опалення: від котла — двотрубна, ланцюжком від радіатора до радіатора; без котла — кожен радіатор до найближчого стояка опалення
   const rads=F.it.filter(x=>x.t==="radf"), hl=x=>(2*x.seg+2*(x.h+30))/100*1.1+.5; ch.heat=[];
-  if(rads.length){ if(R.kot){ const ord=nnOrder(R.kot.xy,rads); ord.forEach(x=>{ x.lph=hl(x) }); ch.heat.push([R.kot.xy,...ord.map(x=>x.xy)]) }
-    else if(F.hr?.length) rads.forEach(x=>{ const o=F.hr.reduce((b,y)=>man(y.xy,x.xy)<man(b.xy,x.xy)?y:b); x.seg=man(o.xy,x.xy); x.lph=hl(x); ch.heat.push([o.xy,x.xy]) });
+  if(rads.length){ if(R.kot){ const ord=nnOrder(R.kot.xy,rads), C=nzChain(fl,R.kot.xy,ord); ord.forEach(x=>{ x.lph=hl(x) }); ch.heat.push(C.pts) }
+    else if(F.hr?.length) rads.forEach(x=>{ const o=F.hr.reduce((b,y)=>man(y.xy,x.xy)<man(b.xy,x.xy)?y:b), Rt=nzRoute(fl,o.xy,x.xy); x.seg=Rt.len; x.lph=hl(x); ch.heat.push(Rt.pts) });
     else warn.push({r:rads[0].r,k:"w",t:"Є радіатори, але немає котла чи стояка опалення — труби до радіаторів не порахувати (у КП буде по 6 м на радіатор). Поставте котел або «Стояк опалення»."}) }
   const so=org("sew"), ti=so?.q?.ti;
   if(so){ const all=F.it.filter(x=>x.t==="sew");
-    all.filter(x=>x.q?.t==="wc").forEach(x=>{ x.dia=110; x.seg=x.run=man(x.xy,so.xy); ch.sew.push([so.xy,x.xy]); x.fall=Math.round(x.run*.02); x.lp=(x.run+x.h)/100*1.1+.3; if(so.ap) x.ap=1;
+    all.filter(x=>x.q?.t==="wc").forEach(x=>{ const Rt=nzRoute(fl,so.xy,x.xy); x.dia=110; x.seg=x.run=Rt.len; ch.sew.push(Rt.pts); x.fall=Math.round(x.run*.02); x.lp=(x.run+x.h)/100*1.1+.3; if(so.ap) x.ap=1;
       if(x.run>100) warn.push({r:x.r,k:"w",t:`Унітаз ${fm(x.run)} м від стояка каналізації: Ø110 має йти прямо до стояка з ухилом 2 см на 1 м (перепад ${x.fall} см). Краще ставити ближче 1 м.`}) });
-    let cum=0; const so5=nnOrder(so.xy,all.filter(x=>x.q?.t!=="wc")); ch.sew.push([so.xy,...so5.map(x=>x.xy)]); so5.forEach(x=>{ cum+=x.seg; x.dia=50; x.run=cum; x.fall=Math.round(cum*.03); x.lp=(x.seg+x.h)/100*1.1+.3; if(so.ap) x.ap=1 });
+    let cum=0; const so5=nnOrder(so.xy,all.filter(x=>x.q?.t!=="wc")); ch.sew.push(nzChain(fl,so.xy,so5).pts); so5.forEach(x=>{ cum+=x.seg; x.dia=50; x.run=cum; x.fall=Math.round(cum*.03); x.lp=(x.seg+x.h)/100*1.1+.3; if(so.ap) x.ap=1 });
     all.forEach(x=>{ const he=x.h>0?x.h:(x.d?.sh??0), nm=x.d?.n||"Злив";
       if(ti!=null&&he<ti+x.fall) warn.push({r:x.r,k:"w",t:`${nm}: злив на ${he} см, а треба не нижче ${ti+x.fall} см (врізка в стояк ${ti} + перепад ${x.fall} см на ${fm(x.run)} м). Підніміть прилад на подіум або ставте ближче до стояка.`});
       else if(ti==null&&he===0) warn.push({r:x.r,k:"w",t:`${nm}: злив у підлозі — під трубу Ø${x.dia} потрібна стяжка або подіум, перепад ${x.fall} см на ${fm(x.run)} м від стояка.`}) }) }
@@ -903,7 +943,7 @@ const wfDefs=s=>`<defs>${["el","water"].map(k=>`<pattern id="plWF${k}${s}" width
 function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
   it.forEach(({p})=>{ x1=Math.min(x1,p.bb.x1); y1=Math.min(y1,p.bb.y1); x2=Math.max(x2,p.bb.x2); y2=Math.max(y2,p.bb.y2) });
   const span=Math.max(x2-x1,y2-y1,300), pad=span*.09+50, fs=Math.max(span/24,16), ww=Math.max(span/120,5), W=x2-x1+2*pad, H=y2-y1+2*pad;
-  let s=`<svg id="plPlan"${sel?` class="pl-drag"`:""} style="aspect-ratio:${Math.round(W)}/${Math.round(H)}" viewBox="${x1-pad} ${y1-pad} ${W} ${H}" role="img" aria-label="План поверху">`+wfDefs("p");
+  let s=`<svg id="plPlan"${sel||nzMode?` class="pl-drag${nzMode?" pl-nzon":""}"`:""} style="aspect-ratio:${Math.round(W)}/${Math.round(H)}" viewBox="${x1-pad} ${y1-pad} ${W} ${H}" role="img" aria-label="План поверху">`+wfDefs("p");
   it.forEach(({r,p})=>{ const on=sel===r.id; s+=`<g class="pl-rm" data-id="${esc(r.id)}">`;
     const [cx,cy]=p.ph?[(p.bb.x1+p.bb.x2)/2,(p.bb.y1+p.bb.y2)/2]:labelPt(p.Q,p.bb);
     if(p.ph) s+=`<rect x="${p.bb.x1}" y="${p.bb.y1}" width="200" height="200" class="pl-ph${on?" pl-fs":""}" stroke-width="${ww*.5}"/><text x="${cx}" y="${cy-fs*.1}" font-size="${fs*.6}" text-anchor="middle" class="pl-tx">${esc(r.name||"?")}</text><text x="${cx}" y="${cy+fs*.75}" font-size="${fs*.5}" text-anchor="middle" class="pl-tm">не заміряно</text>`;
@@ -923,9 +963,10 @@ function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=
     s+="</g>" });
   const rad=fs*.6;
   // траси за правилами: кабель — по групах ланцюжком від щитка, вода — трійникова чи колекторна, каналізація — до стояка
+  if((lay.r||nzMode)&&(fl.nz?.length||nzMode)) s+=`<g id="plNZ" class="pl-nz">${fl.nz?.length?nzRects(new Set(fl.nz)):""}</g>`;
   if(lay.r){ const F=flItems(fl), E=elDesign(fl,F), Wd=wtDesign(fl,F), sw=ww*.35, da=`stroke-dasharray="${ww*1.4} ${ww}"`;
     const poly=(pts,c)=>{ if(pts.length<2) return ""; let d=`M${pts[0][0]} ${pts[0][1]}`; for(let i=1;i<pts.length;i++) d+=`L${pts[i][0]} ${pts[i-1][1]}L${pts[i][0]} ${pts[i][1]}`; return `<path d="${d}" class="${c}" fill="none" stroke-width="${sw}" ${da}/>` };
-    if(lay.e&&exp!=="w"&&E.panel) E.gs.forEach(g=>{ s+=poly([E.panel.xy,...(g.ord||[]).map(x=>x.xy)],"pl-rt-e"+(g.k==="L"?"":g.k==="D"?" pl-rt-ed":" pl-rt-es")) });
+    if(lay.e&&exp!=="w"&&E.panel) E.gs.forEach(g=>{ s+=poly(g.path||[E.panel.xy,...(g.ord||[]).map(x=>x.xy)],"pl-rt-e"+(g.k==="L"?"":g.k==="D"?" pl-rt-ed":" pl-rt-es")) });
     if(lay.e&&exp!=="w"){ const go=q=>{ const pq=place(q); return pq.ph?null:{segs:pq.segs,c:labelPt(pq.Q,pq.bb)} }; fl.rooms.forEach(q=>{ if((q.pts||[]).some(p=>p.t==="sw")) s+=circLines(fl,q,go,fs*.6,ww) }) }
     if(lay.w&&exp!=="e"){ (Wd.ch.cold||[]).forEach(l=>{ s+=poly(l,"pl-rt-w") }); (Wd.ch.hot||[]).forEach(l=>{ s+=poly(l,"pl-rt-h") }); (Wd.ch.sew||[]).forEach(l=>{ s+=poly(l,"pl-rt-s") }); (Wd.ch.heat||[]).forEach(l=>{ s+=poly(l,"pl-rt-t") }) }
     if(lay.v&&!exp) vDesign(fl,F).lines.forEach(([c,l])=>{ s+=poly(l,c) }) }
@@ -963,7 +1004,7 @@ function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; co
   (r.ops||[]).filter(o=>o.wall===i&&o.w>0&&o.h>0).forEach(o=>{ const b=o.type==="win"?(o.sill??85):0, x=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
     g+=`<rect x="${x}" y="${Y(b+o.h)}" width="${o.w}" height="${o.h}" class="pl-eo pl-eo-${o.type}${openEd===o.id?" on":""}"/>`;
     if(o.type==="door"){ const hx=o.hg==="r"?x+o.w:x, fx=o.hg==="r"?x:x+o.w; g+=`<path d="M${fx} ${Y(o.h)}L${hx} ${Y(o.h/2)}L${fx} ${Y(0)}" class="pl-dsw" fill="none"${o.sw==="out"?` stroke-dasharray="6 5"`:""}/>` } });
-  g+=trunkElev(r,i,L,H,Y,fs);
+  g+=nzElev(r,i,L,H,fs)+trunkElev(r,i,L,H,Y,fs);
   let tags=""; const tag=(x,y,key,below)=>{ const n=expNum.get(key); if(!exp||n==null) return; const rr=fs*.36, cx=x+rr*1.15, cy=below?y-rr*1.2:y-rr*1.45;
     tags+=`<circle cx="${cx}" cy="${cy}" r="${rr}" fill="#16181d" stroke="#fff" stroke-width="${rr*.15}"/><text x="${cx}" y="${cy+rr*.4}" font-size="${rr*(String(n).length>1?1:1.15)}" fill="#fff" font-weight="700" text-anchor="middle">${n}</text>` };
   (r.pts||[]).filter(p=>p.wall===i).forEach(p=>{ const d=PT[p.t]; if(!d) return; if(exp&&!expShow(p)) return; const on=openPt===p.id, rad=fs*.4, dot=(st,xx,h,rr)=>{ const dd=PT[st]; return `<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${xx}" cy="${Y(h)}" r="${rr}"/><text x="${xx}" y="${Y(h)+rr*.38}" font-size="${rr*1.1}" text-anchor="middle">${dd.s}</text></g>` };
@@ -1003,7 +1044,7 @@ function renderSketch(){ const r=RM(), e=$p("#plSketch"); if(!r||!e) return; e.c
   requestAnimationFrame(()=>{ if(root&&e.isConnected) root.style.setProperty("--plSk",(pin?e.offsetHeight:0)+"px") }) }
 
 /* ---------- стан ---------- */
-let dockTo=null, dockAl="s", nudge=10, expMenu=false, expBusy=false, lastFr=0, lay={e:1,w:1,r:0,h:1,m:1,l:1,v:1}, openPt=null, openLed=null, ledPick=0, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
+let nzMode=0, nzBr=3, dockTo=null, dockAl="s", nudge=10, expMenu=false, expBusy=false, lastFr=0, lay={e:1,w:1,r:0,h:1,m:1,l:1,v:1}, openPt=null, openLed=null, ledPick=0, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
 let P=null, ctx=null, root=null, view="plan", fid=null, rid=null, sel=null, openEd=null, addFl=false, tmr=null, dirty=false, roomBk=null, undoFn=null, undoT=null;
 const PH={};
 const FL=()=>P&&(P.floors.find(f=>f.id===fid)||P.floors[0]);
@@ -1021,9 +1062,12 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
   return `<div class="pl-floors">${P.floors.map(f=>`<button class="pl-chip${f.id===fl.id?" on":""}" data-a="floor" data-id="${esc(f.id)}">${esc(f.name)}</button>`).join("")}<button class="pl-chip" data-a="addFl">＋ поверх</button></div>
   ${addFl?`<div class="pl-card pl-row" style="margin-top:10px"><span class="pl-mut">Новий поверх:</span><button class="pl-b" data-a="addFloor">Порожній</button><button class="pl-b" data-a="addFloor" data-copy="1">Копія контуру «${esc(fl.name)}»</button><button class="pl-b pl-gh" data-a="addFl">Скасувати</button></div>`:""}
   <div class="pl-grid"><div class="${sel&&fl.rooms.length>1?"pl-stkc":""}">
-   ${fl.rooms.length?`<div class="pl-row pl-lays" style="margin-bottom:8px">${[["e","⚡ Електрика"],["w","🚿 Сантехніка"],["v","🌀 Вентиляція"],["h","🔥 Тепла підлога"],["l","💡 Підсвітка"],["r","〰 Траси"]].map(([k,l])=>`<button class="pl-chip${lay[k]?" on":""}" data-a="lay" data-v="${k}">${l}</button>`).join("")}</div>`:""}
+   ${fl.rooms.length?`<div class="pl-row pl-lays" style="margin-bottom:8px">${[["e","⚡ Електрика"],["w","🚿 Сантехніка"],["v","🌀 Вентиляція"],["h","🔥 Тепла підлога"],["l","💡 Підсвітка"],["r","〰 Траси"]].map(([k,l])=>`<button class="pl-chip${lay[k]?" on":""}" data-a="lay" data-v="${k}">${l}</button>`).join("")}${ctx.canWrite?`<button class="pl-chip${nzMode?" on":""}" data-a="nzMode">🖍 Заборона трас${fl.nz?.length?" ·":""}</button>`:""}</div>`:""}
    <div class="pl-box">${fl.rooms.length?planSVG(fl):`<div class="pl-empty" style="height:clamp(220px,38vh,380px)"><div><p>На цьому поверсі ще немає приміщень</p><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button>${ctx.canWrite&&P.floors.length===1?` <button class="pl-b" data-a="planIn">📥 План з файлу</button>`:""}</div></div>`}</div>
-   ${fl.rooms.length?`<p class="pl-hint">${sel?"Тягніть вибране приміщення пальцем — стіни прилипають до сусідів. Або нижче: «Пристикувати до» і стрілки. Торкніться порожнього місця, щоб зняти вибір і гортати.":"Торкніться приміщення, щоб вибрати, — потім тягніть його пальцем або стикуйте кнопками нижче."}</p>`:""}
+   ${nzMode?`<div class="pl-card" style="margin-top:8px"><div class="pl-row" style="margin-bottom:8px"><button class="pl-chip${nzMode==="paint"?" on":""}" data-a="nzTool" data-v="paint">🖍 Малювати</button><button class="pl-chip${nzMode==="erase"?" on":""}" data-a="nzTool" data-v="erase">🧽 Стерти</button><span class="pl-mut">Пензель:</span><button class="pl-chip${nzBr===1?" on":""}" data-a="nzBr" data-v="1">20 см</button><button class="pl-chip${nzBr===3?" on":""}" data-a="nzBr" data-v="3">60 см</button></div>
+    <div class="pl-row" style="margin-bottom:6px">${fl.nz?.length?`<button class="pl-b pl-dang" data-a="nzClr">Очистити зони</button>`:""}<button class="pl-b pl-pri" data-a="nzMode">Готово</button></div>
+    <p class="pl-hint" style="margin:0">Проведіть пальцем (мишею) по плану там, де кабель і труби вести не можна: несуча стіна, готова плитка, балка, шахта. Траси (〰) обійдуть ці місця — через сусіднє приміщення чи іншу стіну, а довжини кабелю й труб у КП перерахуються. На розгортках такі ділянки стін — червоні 🚫.</p></div>`:""}
+   ${fl.rooms.length&&!nzMode?`<p class="pl-hint">${sel?"Тягніть вибране приміщення пальцем — стіни прилипають до сусідів. Або нижче: «Пристикувати до» і стрілки. Торкніться порожнього місця, щоб зняти вибір і гортати.":"Торкніться приміщення, щоб вибрати, — потім тягніть його пальцем або стикуйте кнопками нижче."}</p>`:""}
   </div><div class="pl-side">
    ${r?`<div class="pl-card"><div class="pl-row" style="justify-content:space-between"><b style="font-size:17px">${esc(r.name||"Без назви")}</b>${badge(r)}</div>
     <div class="pl-mut" style="margin:6px 0 10px">${st?`${f2(st.floor)} м² · стіни чисто ${f2(st.net)} м²`:"Розміри ще не внесені"}${(()=>{ const nb=neighbours(fl,r); return nb.length?`<br>Межує з: ${nb.map(([n,l])=>`${esc(n)} (${fm(l)} м)`).join(", ")}`:"" })()}</div>
@@ -1644,6 +1688,10 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "addOp":{ const op={id:uid(),wall:+b.dataset.i,type:"win",w:null,h:null,off:null,sill:null,dep:lastDep("win",r)}; op.fr=lastFr; r.ops.push(op); openEd=op.id; actW=op.wall; touch(); updLive(); setTimeout(()=>$p("#pl-o-w")?.focus(),60); break }
   case "editOp":{ openEd=openEd===b.dataset.id?null:b.dataset.id; openPt=null; pickW=null; const o=(r.ops||[]).find(x=>x.id===openEd); if(o) actW=o.wall; updLive(); break }
   case "lay": lay[b.dataset.v]=lay[b.dataset.v]?0:1; render(); break;
+  case "nzMode": nzMode=nzMode?0:"paint"; if(nzMode){ lay.r=1; lay.e=1; sel=null; dockTo=null } render(); break;
+  case "nzTool": nzMode=b.dataset.v==="erase"?"erase":"paint"; render(); break;
+  case "nzBr": nzBr=+b.dataset.v===1?1:3; render(); break;
+  case "nzClr":{ const old=fl.nz; if(!old) break; delete fl.nz; touch(); render(); undoToast("Зони очищено",()=>{ fl.nz=old; touch(); render() }); break }
   case "opC": case "ptC": case "ledC":{ const it=a==="opC"?(r.ops||[]).find(x=>x.id===openEd):a==="ptC"?(r.pts||[]).find(x=>x.id===openPt):(r.led||[]).find(x=>x.id===openLed); if(!it) return;
     if(it.c) delete it.c; else{ it.c=1; if(a==="opC"&&!(it.w>0)) toast("Впишіть ширину — проєм стане по центру",3000) } touch(); updLive(); break }
   case "finSet": case "finPl": case "finCus": case "finCj": case "finReset": case "zAdd": case "zEdit": case "zW": case "zFin": case "zFr": case "zC": case "zDone": case "zDel":{
@@ -1776,7 +1824,19 @@ function dock(r,o,side,al){ const a=place(r).bb, b=place(o).bb; let dx=0, dy=0;
   else dx=al==="s"?b.x1-a.x1:al==="e"?b.x2-a.x2:((b.x1+b.x2)-(a.x1+a.x2))/2;
   r.x=Math.round((r.x||0)+dx); r.y=Math.round((r.y||0)+dy) }
 // перетягування приміщень на плані з прилипанням до стін сусідів
-function onDown(e){ const g=e.target.closest?.("#plPlan .pl-rm");
+// маркер заборонених зон: малює / стирає клітинки 20 см під пальцем, пензель 20 або 60 см
+function nzPaint(e,svg){ const fl=FL(); if(!fl) return; e.preventDefault(); try{ svg.setPointerCapture(e.pointerId) }catch(_){}
+  const m=svg.getScreenCTM().inverse(), pt=ev=>{ const p=svg.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; const q=p.matrixTransform(m); return [q.x,q.y] };
+  const S=new Set(fl.nz||[]), er=nzMode==="erase", rr=nzBr===1?0:1; let g=svg.querySelector("#plNZ"), last=null;
+  if(!g){ g=document.createElementNS("http://www.w3.org/2000/svg","g"); g.id="plNZ"; g.setAttribute("class","pl-nz"); const rs=svg.querySelectorAll(".pl-rm"), f=rs[rs.length-1]; svg.insertBefore(g,f?f.nextSibling:null) }
+  const dab=([x,y])=>{ const ci=Math.floor(x/NZ), cj=Math.floor(y/NZ); for(let i=ci-rr;i<=ci+rr;i++) for(let j=cj-rr;j<=cj+rr;j++){ const k=i+"_"+j; if(er) S.delete(k); else S.add(k) } };
+  const go=p=>{ if(last){ const n=Math.ceil(Math.hypot(p[0]-last[0],p[1]-last[1])/(NZ/2)); for(let k=1;k<=n;k++) dab([last[0]+(p[0]-last[0])*k/n,last[1]+(p[1]-last[1])*k/n]) } else dab(p); last=p; g.innerHTML=nzRects(S) };
+  go(pt(e));
+  const mv=ev=>go(pt(ev)), up=()=>{ svg.removeEventListener("pointermove",mv); svg.removeEventListener("pointerup",up); svg.removeEventListener("pointercancel",up);
+    if(S.size) fl.nz=[...S]; else delete fl.nz; touch(); render() };
+  svg.addEventListener("pointermove",mv); svg.addEventListener("pointerup",up); svg.addEventListener("pointercancel",up) }
+function onDown(e){ if(nzMode&&ctx.canWrite){ const sv=e.target.closest?.("#plPlan"); if(sv&&root?.contains(sv)){ nzPaint(e,sv); return } }
+  const g=e.target.closest?.("#plPlan .pl-rm");
   if(!g){ const sv=e.target.closest?.("#plPlan"); if(sv&&sel&&root?.contains(sv)){ const c=[e.clientX,e.clientY], u=ev=>{ sv.removeEventListener("pointerup",u); if(Math.hypot(ev.clientX-c[0],ev.clientY-c[1])<8){ sel=null; dockTo=null; render() } }; sv.addEventListener("pointerup",u) } return }
   if(!root?.contains(g)) return; const svg=$p("#plPlan"), fl=FL(), r=fl.rooms.find(x=>x.id===g.dataset.id); if(!r) return;
   // палець: спершу торкнутися (вибрати), потім тягнути; поки нічого не вибрано — план гортається разом зі сторінкою
@@ -1822,7 +1882,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-box{border:1px solid var(--line);border-radius:14px;background-color:var(--bg);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
 #plPlan{display:block;width:100%;height:auto;min-height:240px;max-height:66vh}.pl-mini{display:block;width:100%;height:clamp(200px,34vh,360px)}
 .pl-empty{display:grid;place-items:center;text-align:center;color:var(--muted);padding:16px}
-.pl-rm{cursor:grab}.pl-wt{fill:color-mix(in srgb,var(--text) 22%,transparent);stroke:none}.pl-cut{fill:var(--card);stroke:none}#plPlan.pl-drag{touch-action:none}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
+.pl-rm{cursor:grab}.pl-wt{fill:color-mix(in srgb,var(--text) 22%,transparent);stroke:none}.pl-cut{fill:var(--card);stroke:none}#plPlan.pl-drag{touch-action:none}#plPlan.pl-nzon{cursor:crosshair}.pl-nz rect{fill:rgba(220,38,38,.3);stroke:none}.pl-nzw{fill:rgba(220,38,38,.12);stroke:rgba(220,38,38,.55);stroke-width:1.5px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}.pl-nzt{opacity:.8}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
 .pl-w{stroke:var(--text);stroke-linecap:square;fill:none}.pl-gp{stroke:var(--bg)}.pl-wn{stroke:#2f7fe0}.pl-dr{stroke:#cf5530}.pl-dsw{stroke:#cf5530;stroke-width:1.2px;vector-effect:non-scaling-stroke;opacity:.8}.pl-ar{stroke:var(--muted)}.pl-bad{fill:var(--bad)}
 .pl-fl{fill:var(--card)}.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}.pl-ph{fill:var(--card);stroke:var(--muted);stroke-dasharray:12 8}.pl-ph.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}
 .pl-tx{fill:var(--text);font-weight:600}.pl-tm{fill:var(--muted)}.pl-tw{fill:var(--warn);font-weight:700}
