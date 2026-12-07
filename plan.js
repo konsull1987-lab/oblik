@@ -38,11 +38,18 @@ function roomStat(r){ const g=geo(r); if(!g) return null; const h=r.H||0; let op
   return {g,floor:g.area,perim:g.perim,gross,open,net:Math.max(0,gross-open),rev,revA,sill,win,door,arch,wallNet:g.lens.map((l,i)=>Math.max(0,l*h/1e4-wo[i]))} }
 function sumRooms(rooms){ const t={floor:0,perim:0,gross:0,open:0,net:0,rev:0,revA:0,sill:0,win:0,door:0,arch:0,draft:0,none:[],n:0};
   rooms.forEach(r=>{ const s=roomStat(r); if(!s){ t.none.push(r.name||"без назви"); return } t.n++; if(r.status!=="ok") t.draft++; for(const k of ["floor","perim","gross","open","net","rev","revA","sill","win","door","arch"]) t[k]+=s[k] }); return t }
-function overlap(a,b,c,d){ const T=3;
+// товщина стіни: ширина укосу проєму на ній + 7 см коробки вікна чи дверей (найбільша з проємів стіни); немає укосів — невідома
+const BOX=7;
+const wallTh=(r,i)=>{ let t=0; (r.ops||[]).forEach(o=>{ if(o.wall===i&&o.dep>0) t=Math.max(t,o.dep+BOX) }); return t||null };
+// бік кімнати на плані (l, r, t, b — за напрямком назовні) і товщина стін з цього боку
+function sideTh(r,side){ const p=place(r); if(p.ph) return 0; let t=0; p.segs.forEach(([a,b],i)=>{ const dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy)||1, ox=dy/L, oy=-dx/L; // назовні = −(внутрішня нормаль)
+    const sd=Math.abs(ox)>.9?(ox>0?"r":"l"):Math.abs(oy)>.9?(oy>0?"b":"t"):""; if(sd===side) t=Math.max(t,wallTh(r,i)||0) }); return t }
+const gapLR=(a,b)=>Math.max(sideTh(a,"l"),sideTh(b,"r")), gapTB=(a,b)=>Math.max(sideTh(a,"t"),sideTh(b,"b"));
+function overlap(a,b,c,d,T){ T=T||3;
   if(Math.abs(a[1]-b[1])<T&&Math.abs(c[1]-d[1])<T&&Math.abs(a[1]-c[1])<T) return Math.max(0,Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))-Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0])));
   if(Math.abs(a[0]-b[0])<T&&Math.abs(c[0]-d[0])<T&&Math.abs(a[0]-c[0])<T) return Math.max(0,Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]))-Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1])));
   return 0 }
-function neighbours(fl,r){ const A=place(r); if(A.ph) return []; const out=[]; fl.rooms.forEach(o=>{ if(o===r) return; const B=place(o); if(B.ph) return; let t=0; A.segs.forEach(([a,b])=>B.segs.forEach(([c,d])=>t+=overlap(a,b,c,d))); if(t>5) out.push([o.name||"без назви",t]) }); return out }
+function neighbours(fl,r){ const A=place(r); if(A.ph) return []; const out=[]; fl.rooms.forEach(o=>{ if(o===r) return; const B=place(o); if(B.ph) return; let t=0; A.segs.forEach(([a,b])=>B.segs.forEach(([c,d])=>t+=overlap(a,b,c,d,62))); if(t>5) out.push([o.name||"без назви",t]) }); return out }
 function inside(P,x,y){ let c=false; for(let i=0,j=P.length-1;i<P.length;j=i++){ const [a,b]=P[i],[d,e]=P[j]; if((b>y)!==(e>y)&&x<(d-a)*(y-b)/(e-b)+a) c=!c } return c }
 function segDist(x,y,[a,b],[c,d]){ const dx=c-a,dy=d-b,l=dx*dx+dy*dy||1; let k=((x-a)*dx+(y-b)*dy)/l; k=Math.max(0,Math.min(1,k)); return Math.hypot(x-a-k*dx,y-b-k*dy) }
 function labelPt(Q,bb){ let best=[(bb.x1+bb.x2)/2,(bb.y1+bb.y2)/2],bd=-1; const N=14, cx=best[0], cy=best[1];
@@ -52,11 +59,13 @@ function labelPt(Q,bb){ let best=[(bb.x1+bb.x2)/2,(bb.y1+bb.y2)/2],bd=-1; const 
 /* ---------- малювання ---------- */
 // відступ від лівого кута; якщо міряли від правого (fr), рахуємо від протилежного кінця стіни з урахуванням ширини
 const offL=(o,L,w)=>o.fr?L-(o.off||0)-(w||0):(o.off||0);
-function opsSVG(r,segs,ww){ let s="";
+function opsSVG(r,segs,ww,plan){ let s="";
   (r.ops||[]).forEach(o=>{ const sg=segs[o.wall]; if(!sg||!(o.w>0)) return; const [a,b]=sg, L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, u=[(b[0]-a[0])/L,(b[1]-a[1])/L], n=[-u[1],u[0]], off=Math.min(Math.max(0,offL(o,L,o.w)),Math.max(0,L-o.w));
     const p1=[a[0]+u[0]*off,a[1]+u[1]*off], p2=[a[0]+u[0]*(off+o.w),a[1]+u[1]*(off+o.w)];
     const ln=(c,w,x)=>`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="${c}" stroke-width="${w}" ${x||""}/>`;
+    const th=plan?(wallTh(r,o.wall)||(o.dep>0?o.dep+BOX:0)):0; if(th) s+=`<polygon points="${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p2[0]-n[0]*th},${p2[1]-n[1]*th} ${p1[0]-n[0]*th},${p1[1]-n[1]*th}" class="pl-cut"/>`;
     s+=ln("pl-gp",ww*1.2);
+    if(plan&&o.lk&&o.type==="door") return; // спільні двері на плані малює кімната-джерело
     if(o.type==="win") s+=ln("pl-wn",ww*.5);
     else if(o.type==="door"){ const H=o.hg==="r"?p2:p1, E=o.hg==="r"?p1:p2, k=o.sw==="out"?-1:1, q=[H[0]+n[0]*o.w*k,H[1]+n[1]*o.w*k], sw=(q[0]-H[0])*(E[1]-H[1])-(q[1]-H[1])*(E[0]-H[0])>0?1:0;
       s+=`<line x1="${H[0]}" y1="${H[1]}" x2="${q[0]}" y2="${q[1]}" class="pl-dr" stroke-width="${ww*.4}"/><path d="M${q[0]} ${q[1]}A${o.w} ${o.w} 0 0 ${sw} ${E[0]} ${E[1]}" class="pl-dr" fill="none" stroke-width="${ww*.2}" stroke-dasharray="${ww} ${ww}"/>` }
@@ -743,7 +752,9 @@ function planSVG(fl){ const it=fl.rooms.map(r=>({r,p:place(r)})); let x1=1e9,y1=
     const [cx,cy]=p.ph?[(p.bb.x1+p.bb.x2)/2,(p.bb.y1+p.bb.y2)/2]:labelPt(p.Q,p.bb);
     if(p.ph) s+=`<rect x="${p.bb.x1}" y="${p.bb.y1}" width="200" height="200" class="pl-ph${on?" pl-fs":""}" stroke-width="${ww*.5}"/><text x="${cx}" y="${cy-fs*.1}" font-size="${fs*.6}" text-anchor="middle" class="pl-tx">${esc(r.name||"?")}</text><text x="${cx}" y="${cy+fs*.75}" font-size="${fs*.5}" text-anchor="middle" class="pl-tm">не заміряно</text>`;
     else{ const pts=p.Q.map(q=>q.join(",")).join(" ");
-      s+=`<polygon points="${pts}" class="${on?"pl-fs":"pl-fl"}"/>${r.wf&&lay.h&&(!exp||(r.wf==="el")===(exp==="e"))?`<polygon points="${pts}" fill="url(#plWF${r.wf}p)" class="pl-wfa"/>`:""}<polygon points="${pts}" class="pl-w" stroke-width="${ww}"/>`+opsSVG(r,p.segs,ww);
+      p.segs.forEach(([a,b],i)=>{ const t=wallTh(r,i); if(!t) return; const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1, ox=(b[1]-a[1])/L*t, oy=-(b[0]-a[0])/L*t;
+        s+=`<polygon points="${a[0]},${a[1]} ${b[0]},${b[1]} ${b[0]+ox},${b[1]+oy} ${a[0]+ox},${a[1]+oy}" class="pl-wt"/>` });
+      s+=`<polygon points="${pts}" class="${on?"pl-fs":"pl-fl"}"/>${r.wf&&lay.h&&(!exp||(r.wf==="el")===(exp==="e"))?`<polygon points="${pts}" fill="url(#plWF${r.wf}p)" class="pl-wfa"/>`:""}<polygon points="${pts}" class="pl-w" stroke-width="${ww}"/>`+opsSVG(r,p.segs,ww,1);
       // назва кімнати — туди, де немає значків стелі (нижче, вище, вбік); у тісній кімнаті — дрібніше
       const lc=[cx,cy], ic=(r.pts||[]).filter(q=>q.wall<0&&PT[q.t]&&(exp?expShow(q):lay[ptLay(q.t)])).flatMap(q=>ceilXY(r,q,p.segs,lc)), ir=fs*.6;
       let L=null; for(const k of [1,.75,.6]){ const f=fs*k, hw=Math.max(2.2,String(r.name||"").length*.34)*f;
@@ -952,7 +963,7 @@ function liveHTML(r){ const s=roomStat(r); let m="";
 function wallsHTML(r){ const s=roomStat(r), pts=i=>(r.pts||[]).filter(p=>p.wall===i);
   if(!s) return `<div class="pl-sec">Стіни і проєми</div><p class="pl-mut" style="margin:0">Внесіть розміри, і тут з'являться стіни. На них додасте вікна, двері й фото.</p>`;
   return `<div class="pl-sec">Стіни і проєми</div>`+s.g.lens.map((len,i)=>{ const ops=(r.ops||[]).filter(o=>o.wall===i), phs=(r.ph||[]).filter(p=>p.w===i);
-   return `<div class="pl-wall${actW===i?" pl-wact":""}" id="pl-wall-${i}" data-w="${i}"><div class="pl-wh" data-a="actW" data-i="${i}"><b>Стіна ${i+1}</b><span>${fm(len)} м</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
+   return `<div class="pl-wall${actW===i?" pl-wact":""}" id="pl-wall-${i}" data-w="${i}"><div class="pl-wh" data-a="actW" data-i="${i}"><b>Стіна ${i+1}</b><span>${fm(len)} м${wallTh(r,i)?` · товщ. ${fin(wallTh(r,i))} см`:""}</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
    ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]}${o.lk?" 🔗":""} <span class="pl-num">${opDim(o)}</span></button>`).join("")}</div>`:""}
    ${ops.map(o=>openEd===o.id?opEditor(o,len):"").join("")}
    ${pts(i).length?`<div class="pl-row" style="margin-bottom:8px">${pts(i).map(ptChip).join("")}</div>`:""}
@@ -991,6 +1002,7 @@ const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec
 function leafTxt(o){ if(!(o.w>0&&o.h>0)) return "Вкажіть ширину й висоту проєму — підберу полотно дверей."; const w=Math.round(o.w)-9, h=Math.round(o.h)-5, lw=[90,80,70,60,50,40].find(x=>x<=w), lh=[210,200,190].find(x=>x<=h);
   if(!lw||!lh) return `Проєм ${fin(o.w)} × ${fin(o.h)}: стандартне полотно не стане (потрібно хоча б 49 × 195 см).`;
   const rw=w-lw, rh=h-lh; return `Двері: полотно ${lw} × ${lh} см (проєм ${fin(o.w)} − 9 см на коробку й піну, ${fin(o.h)} − 5 см).${rw>=4?` Лишається ${rw} см по ширині — звужувати проєм або ширша лиштва.`:""}${rh>=4?` По висоті зайві ${rh} см.`:""} У КП — комплект ${lw}×${lh}.` }
+const thkTxt=o=>o.dep>0?`Товщина стіни ≈ ${fin(o.dep+BOX)} см: укіс ${fin(o.dep)} + ${BOX} см коробки${o.type==="door"?" (у КП — добори на ширину укосу)":""}. На плані стіна малюється такої товщини, сусідні кімнати стають через неї.`:"Ширина укосу + 7 см коробки = товщина стіни — вкажіть укіс, і план врахує товщину.";
 function opEditor(o,len){ if(o.lk){ const A=lkRoom(o);
     return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px"><i class="pl-sw pl-sw-${o.type}"></i><b>${TYPES[o.type]} 🔗 спільні з «${esc(A?.name||"сусіднім приміщенням")}»</b></div>
     <p class="pl-hint" style="margin:0 0 8px">${fin(o.w)} × ${fin(o.h)} см, від лівого кута ${fin(o.off)} см. Додано автоматично: проєм стоїть на спільній стіні. Розмір, місце${o.type==="door"?" й сторону відчинення":o.type==="win"?" й висоту від підлоги":""} змінюйте в «${esc(A?.name||"приміщенні")}» — тут оновиться саме. Площа стін тут менша на цей проєм; ${o.type==="door"?"встановлення дверей":o.type==="win"?"укоси й підвіконня":"укоси"} в КП — один раз, у «${esc(A?.name||"приміщенні")}».</p>
@@ -1003,6 +1015,7 @@ function opEditor(o,len){ if(o.lk){ const A=lkRoom(o);
   ${o.type==="door"?(()=>{ const sh=doorKeys(FL()).get(o.id); return `${sh?`<p class="pl-hint" style="margin:0 0 6px">Спільні з «${esc(sh.r.name||"сусідньою кімнатою")}» — у КП встановлення дверей порахується один раз.</p>`:""}<div class="pl-row" style="margin-bottom:10px"><button class="pl-chip${o.nk?" on":""}" data-a="opNk">Не рахувати встановлення дверей у цій кімнаті</button></div>` })():""}
   <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld(o.fr?"Від правого кута":"Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
   ${o.type==="door"?`<p class="pl-hint" id="plLeaf" style="font-weight:600;color:var(--text)">${leafTxt(o)}</p>`:""}
+  <p class="pl-hint" id="plThk">${thkTxt(o)}</p>
   <p class="pl-hint">Лівий і правий кут — стоячи в кімнаті обличчям до стіни.${o.fr?" Відстань до найближчого краю проєму.":""}${o.type==="door"?" Вносьте розмір проєму в стіні, не дверей.":""}</p>
   <div id="plOpErr">${bad?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:""}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closeOp">Готово</button><button class="pl-b pl-dang" data-a="delOp">Видалити проєм</button></div></div>` }
@@ -1199,8 +1212,9 @@ function save(){ clearTimeout(tmr); if(!dirty||!ctx.canWrite||!S.db) return; dir
 // план → обміри об'єкта (метри): площа й периметр готові, а pw — точні стіни з вікнами й дверима для калькулятора КП
 // двері між кімнатами: однаковий ключ у двох кімнатах → у КП встановлення рахується один раз
 function doorKeys(f){ const m=new Map(), ds=[]; f.rooms.forEach(r=>{ const p=place(r), s=roomStat(r); if(p.ph||!s) return;
-    (r.ops||[]).filter(o=>o.type==="door"&&o.w>0&&p.segs[o.wall]&&s.g.lens[o.wall]).forEach(o=>{ const L=s.g.lens[o.wall]; ds.push({r,o,xy:wallXY(p.segs[o.wall],clampX(offL(o,L,o.w),L,o.w)+o.w/2)}) }) });
-  ds.forEach((a,i)=>ds.slice(i+1).forEach(b=>{ if(a.r!==b.r&&Math.hypot(a.xy[0]-b.xy[0],a.xy[1]-b.xy[1])<40&&Math.abs(a.o.w-b.o.w)<20){ const k="dk_"+[a.o.id,b.o.id].sort()[0]; if(!m.has(a.o.id)) m.set(a.o.id,{k,r:b.r}); if(!m.has(b.o.id)) m.set(b.o.id,{k,r:a.r}) } }));
+    (r.ops||[]).filter(o=>o.type==="door"&&o.w>0&&p.segs[o.wall]&&s.g.lens[o.wall]).forEach(o=>{ const L=s.g.lens[o.wall], [sa,sb]=p.segs[o.wall]; ds.push({r,o,u:[(sb[0]-sa[0])/L,(sb[1]-sa[1])/L],xy:wallXY(p.segs[o.wall],clampX(offL(o,L,o.w),L,o.w)+o.w/2)}) }) });
+  ds.forEach((a,i)=>ds.slice(i+1).forEach(b=>{ const dx=b.xy[0]-a.xy[0], dy=b.xy[1]-a.xy[1], ax=Math.abs(a.u?dx*a.u[0]+dy*a.u[1]:Math.hypot(dx,dy)), cr=Math.abs(a.u?-dx*a.u[1]+dy*a.u[0]:0);
+    if(a.r!==b.r&&ax<40&&cr<62&&Math.abs(a.o.w-b.o.w)<20){ const k="dk_"+[a.o.id,b.o.id].sort()[0]; if(!m.has(a.o.id)) m.set(a.o.id,{k,r:b.r}); if(!m.has(b.o.id)) m.set(b.o.id,{k,r:a.r}) } }));
   return m }
 // спільні двері, арки й вікна (між кімнатами, на балкон): проєм на стіні, яку приміщення ділить із сусіднім, з'являється і в сусіда (lk — id приміщення-джерела, src — id проєму),
 // якщо там свого проєму немає: площа стін сусіда зменшується, на його плані й розгортці він видний, у КП встановлення — один раз
@@ -1208,12 +1222,13 @@ function syncShared(fl){ const add=[]; let ch=0; const rooms=fl.rooms.filter(r=>
   const ctr=(r,o,seg,L)=>{ const x0=clampX(offL(o,L,o.w),L,o.w); return {x0,p1:wallXY(seg,x0),p2:wallXY(seg,x0+o.w),m:wallXY(seg,x0+o.w/2)} };
   rooms.forEach(A=>{ const pa=place(A), la=roomStat(A).g.lens;
     (A.ops||[]).filter(o=>!o.lk&&o.w>0&&o.h>0&&pa.segs[o.wall]&&la[o.wall]).forEach(o=>{ const c=ctr(A,o,pa.segs[o.wall],la[o.wall]);
+      const T=(wallTh(A,o.wall)||0)+5;
       rooms.forEach(B=>{ if(B===A) return; const pb=place(B), lb=roomStat(B).g.lens;
-        pb.segs.forEach(([a,b],j)=>{ if(!lb[j]||overlap(c.p1,c.p2,a,b)<o.w*.8) return;
-          if((B.ops||[]).some(q=>!q.lk&&q.wall===j&&q.w>0&&Math.hypot(...[0,1].map(k=>ctr(B,q,pb.segs[j],lb[j]).m[k]-c.m[k]))<(o.w+q.w)/2+20)) return; // у сусіда вже є свій проєм тут (навіть заміряний трохи інакше)
-          const t=Math.hypot(c.m[0]-a[0],c.m[1]-a[1]), hp=o.hg==="r"?c.p2:c.p1, op=o.hg==="r"?c.p1:c.p2;
-          const v={id:"lk_"+o.id,lk:A.id,src:o.id,type:o.type,wall:j,off:Math.max(0,Math.round(t-o.w/2)),fr:0,w:o.w,h:o.h,sill:o.type==="win"?(o.sill??85):null,
-            ...(o.type==="door"?{hg:Math.hypot(hp[0]-a[0],hp[1]-a[1])<=Math.hypot(op[0]-a[0],op[1]-a[1])?"l":"r",sw:o.sw==="out"?"in":"out"}:{})};
+        pb.segs.forEach(([a,b],j)=>{ if(!lb[j]||overlap(c.p1,c.p2,a,b,T)<o.w*.8) return;
+          if((B.ops||[]).some(q=>!q.lk&&q.wall===j&&q.w>0&&Math.hypot(...[0,1].map(k=>ctr(B,q,pb.segs[j],lb[j]).m[k]-c.m[k]))<(o.w+q.w)/2+20+T)) return; // у сусіда вже є свій проєм тут (навіть заміряний трохи інакше)
+          const ub=[(b[0]-a[0])/lb[j],(b[1]-a[1])/lb[j]], t=(c.m[0]-a[0])*ub[0]+(c.m[1]-a[1])*ub[1], hp=o.hg==="r"?c.p2:c.p1, op=o.hg==="r"?c.p1:c.p2;
+          const v={id:"lk_"+o.id,lk:A.id,src:o.id,type:o.type,wall:j,off:Math.max(0,Math.round(t-o.w/2)),fr:0,w:o.w,h:o.h,sill:o.type==="win"?(o.sill??85):null,...(o.dep>0?{dep:o.dep}:{}),
+            ...(o.type==="door"?{hg:(hp[0]-a[0])*ub[0]+(hp[1]-a[1])*ub[1]<=(op[0]-a[0])*ub[0]+(op[1]-a[1])*ub[1]?"l":"r",sw:o.sw==="out"?"in":"out"}:{})};
           if(!want.has(B.id)) want.set(B.id,[]); want.get(B.id).push(v) }) }) }) });
   fl.rooms.forEach(B=>{ const w=want.get(B.id)||[], cur=(B.ops||[]).filter(q=>q.lk), js=x=>JSON.stringify(x);
     if(js(cur)===js(w)) return; const had=new Set(cur.map(q=>q.id)); w.forEach(v=>{ if(!had.has(v.id)) add.push([fl.rooms.find(r=>r.id===v.lk),B]) });
@@ -1536,7 +1551,7 @@ function onInput(e){ const t=e.target;
     touch(); updLive(true); if(l.c) syncOff("#pl-l-off","#pl-eql-off",l.off); return }
   if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; if(t.dataset.of==="h") delete op.hA; if(t.dataset.of==="off"&&op.c){ delete op.c; $p('[data-a="opC"]')?.classList.remove("on") } op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true); if(op.c) syncOff("#pl-o-off","#pl-eqo-off",op.off);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
-    root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)); const lf=$p("#plLeaf"); if(lf&&op.type==="door") lf.textContent=leafTxt(op) } }
+    root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)); const lf=$p("#plLeaf"); if(lf&&op.type==="door") lf.textContent=leafTxt(op); const tk=$p("#plThk"); if(tk) tk.textContent=thkTxt(op) } }
 async function onChange(e){ const t=e.target;
   if(t.dataset.el||t.dataset.cx&&!t.dataset.cx.endsWith(":n")){ if(view==="panel") render(); return }
   if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const k=t.dataset.of||t.dataset.pf, v=parseLen(t.value,!t.dataset.of&&!t.dataset.pf,k==="off"||k==="sill"||k==="ti"); if(v!=null) t.value=fin(v) }
@@ -1556,7 +1571,7 @@ function dockHTML(fl,r){ const os=fl.rooms.filter(x=>x!==r&&!place(x).ph), to=os
    <p class="pl-hint" style="margin:4px 0 0">«${esc(r.name||"Це приміщення")}» стане впритул до «${esc(to.name||"сусіда")}» з вибраного боку. Спільні двері, арки й вікна з'являться самі.</p>`:`<p class="pl-hint" style="margin:4px 0 0">Виберіть сусіда, потім бік. Або тягніть приміщення на плані пальцем — стіни прилипають до сусідів. Торкніться порожнього місця на плані, щоб зняти вибір.</p>`}`:`<p class="pl-mut" style="margin:0">Додайте ще приміщення.</p>`}
    <div class="pl-sec" style="margin:14px 0 6px">Зсунути на ${nudge} см</div><div class="pl-row">${[["l","←"],["t","↑"],["b","↓"],["r","→"]].map(([k,l])=>`<button class="pl-b pl-nud" data-a="nudge" data-v="${k}" aria-label="Зсунути">${l}</button>`).join("")}<span style="width:8px"></span>${[1,10,50].map(v=>`<button class="pl-chip${nudge===v?" on":""}" data-a="nudgeS" data-v="${v}">${v} см</button>`).join("")}</div>` }
 function dock(r,o,side,al){ const a=place(r).bb, b=place(o).bb; let dx=0, dy=0;
-  if(side==="r") dx=b.x2-a.x1; else if(side==="l") dx=b.x1-a.x2; else if(side==="b") dy=b.y2-a.y1; else dy=b.y1-a.y2;
+  if(side==="r") dx=b.x2-a.x1+gapLR(r,o); else if(side==="l") dx=b.x1-a.x2-gapLR(o,r); else if(side==="b") dy=b.y2-a.y1+gapTB(r,o); else dy=b.y1-a.y2-gapTB(o,r);
   if(side==="l"||side==="r") dy=al==="s"?b.y1-a.y1:al==="e"?b.y2-a.y2:((b.y1+b.y2)-(a.y1+a.y2))/2;
   else dx=al==="s"?b.x1-a.x1:al==="e"?b.x2-a.x2:((b.x1+b.x2)-(a.x1+a.x2))/2;
   r.x=Math.round((r.x||0)+dx); r.y=Math.round((r.y||0)+dy) }
@@ -1568,10 +1583,10 @@ function onDown(e){ const g=e.target.closest?.("#plPlan .pl-rm");
   const can=e.pointerType!=="touch"||sel===r.id;
   if(can){ e.preventDefault(); try{ g.setPointerCapture(e.pointerId) }catch(_){} }
   const m=svg.getScreenCTM().inverse(), pt=ev=>{ const p=svg.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; return p.matrixTransform(m) };
-  const p0=pt(e), c0=[e.clientX,e.clientY], x0=r.x||0, y0=r.y||0, bb=place(r).bb, others=fl.rooms.filter(x=>x!==r).map(x=>place(x).bb), thr=14/(svg.getScreenCTM().a||1); let moved=false;
+  const p0=pt(e), c0=[e.clientX,e.clientY], x0=r.x||0, y0=r.y||0, bb=place(r).bb, others=fl.rooms.filter(x=>x!==r).map(x=>({...place(x).bb,gl:gapLR(r,x),gr:gapLR(x,r),gt:gapTB(r,x),gb:gapTB(x,r)})), thr=14/(svg.getScreenCTM().a||1); let moved=false;
   const best=(d,cs)=>{ let b=d,bd=thr; cs.forEach(c=>{ if(Math.abs(c-d)<bd){ bd=Math.abs(c-d); b=c } }); return b };
   const mv=ev=>{ if(!can) return; if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return; moved=true; const p=pt(ev); let dx=p.x-p0.x, dy=p.y-p0.y;
-    dx=best(dx,others.flatMap(q=>[q.x2-bb.x1,q.x1-bb.x2,q.x1-bb.x1,q.x2-bb.x2])); dy=best(dy,others.flatMap(q=>[q.y2-bb.y1,q.y1-bb.y2,q.y1-bb.y1,q.y2-bb.y2]));
+    dx=best(dx,others.flatMap(q=>[q.x2+q.gl-bb.x1,q.x1-q.gr-bb.x2,q.x1-bb.x1,q.x2-bb.x2])); dy=best(dy,others.flatMap(q=>[q.y2+q.gt-bb.y1,q.y1-q.gb-bb.y2,q.y1-bb.y1,q.y2-bb.y2]));
     r.x=Math.round(x0+dx); r.y=Math.round(y0+dy); const tr=`translate(${r.x-x0} ${r.y-y0})`; g.setAttribute("transform",tr); svg.querySelectorAll(`[data-for="${r.id}"]`).forEach(x=>x.setAttribute("transform",tr)) };
   const up=ev=>{ g.removeEventListener("pointermove",mv); g.removeEventListener("pointerup",up); g.removeEventListener("pointercancel",up);
     if(ev?.type==="pointercancel"&&!moved) return; // сторінку гортали — не вибираємо
@@ -1607,7 +1622,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-box{border:1px solid var(--line);border-radius:14px;background-color:var(--bg);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
 #plPlan{display:block;width:100%;height:auto;min-height:240px;max-height:66vh}.pl-mini{display:block;width:100%;height:clamp(200px,34vh,360px)}
 .pl-empty{display:grid;place-items:center;text-align:center;color:var(--muted);padding:16px}
-.pl-rm{cursor:grab}#plPlan.pl-drag{touch-action:none}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
+.pl-rm{cursor:grab}.pl-wt{fill:color-mix(in srgb,var(--text) 22%,transparent);stroke:none}.pl-cut{fill:var(--card);stroke:none}#plPlan.pl-drag{touch-action:none}@media(max-width:899px){.pl-stkc{position:sticky;top:var(--plTop,60px);z-index:2;background:var(--bg);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.35)}.pl-stkc #plPlan{min-height:150px;max-height:38vh}.pl-stkc .pl-lays,.pl-stkc .pl-hint{display:none}}.pl-nud{min-width:48px;font-size:20px;padding:6px 0}
 .pl-w{stroke:var(--text);stroke-linecap:square;fill:none}.pl-gp{stroke:var(--bg)}.pl-wn{stroke:#2f7fe0}.pl-dr{stroke:#cf5530}.pl-dsw{stroke:#cf5530;stroke-width:1.2px;vector-effect:non-scaling-stroke;opacity:.8}.pl-ar{stroke:var(--muted)}.pl-bad{fill:var(--bad)}
 .pl-fl{fill:var(--card)}.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}.pl-ph{fill:var(--card);stroke:var(--muted);stroke-dasharray:12 8}.pl-ph.pl-fs{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}
 .pl-tx{fill:var(--text);font-weight:600}.pl-tm{fill:var(--muted)}.pl-tw{fill:var(--warn);font-weight:700}

@@ -4537,7 +4537,8 @@ function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A
     for(const j of rm.tj||[]) run(kOf(j),aNum(j.n),{},rm.id,j,"точки");
     if(rm.slope) for(const o of g.win) run(kBy(rm.slope),kR(2*aNum(o.h)+aNum(o.w),2),{w:aNum(o.d)||0.3},rm.id,rm.slopeJob||{t:rm.slope},"укоси");
     if(rm.sill) for(const o of g.win) run(kBy("Підвіконня"),aNum(o.w),{},rm.id,null,"підвіконня");
-    if(rm.doors) for(const o of g.dor){ if(o.nk||(o.dk&&seenD.has(o.dk))) continue; if(o.dk) seenD.add(o.dk); const lf=doorLeaf(o.w,o.h); run(kBy("Міжкімнатні двері"),1,{},rm.id,lf?{t:"Міжкімнатні двері",mr:{[DM]:`Двері міжкімнатні ${lf.w}×${lf.h} з коробкою і лиштвою (комплект)`}}:null,"двері") } }
+    if(rm.doors) for(const o of g.dor){ if(o.nk||(o.dk&&seenD.has(o.dk))) continue; if(o.dk) seenD.add(o.dk); const lf=doorLeaf(o.w,o.h), dob=aNum(o.d)>=0.02; // укіс дверей ≥ 2 см — стіна товща за коробку: добори (2 стійки + верх)
+      run(kBy("Міжкімнатні двері"),1,{},rm.id,lf||dob?{t:"Міжкімнатні двері",...(lf?{mr:{[DM]:`Двері міжкімнатні ${lf.w}×${lf.h} з коробкою і лиштвою (комплект)`}}:{}),...(dob?{p:{db:3},on:["Монтаж добору","Добірна дошка"]}:{})}:null,"двері") } }
   for(const j of A.other||[]) run(kOf(j),aNum(j.q),{},"",j,"об'єкт");
   const items=priceList(), pIdx=new Map(items.map((it,i)=>[normName(it.name),i])), CEIL=["шт","мішок","точка","контур","стояк","комплекс","лист","рейс","врізка"];
   const rows=[...W.values()].map(x=>{ const i=pIdx.get(normName(x.name)), it=i!=null?items[i]:null, u=it?it.unit:x.unit;
@@ -6065,7 +6066,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v325"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v326"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
