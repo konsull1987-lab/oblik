@@ -4491,7 +4491,7 @@ const APT_ALT=[
 function aptGeo(rm){ const H=aNum(rm.h)||2.7;
   const walls=(rm.walls||[]).map((w,i)=>{ const h=aNum(w.H)||H, L=aNum(w.L), op=(w.ops||[]).reduce((a,o)=>a+aNum(o.w)*aNum(o.h),0); return {...w,i,L,H:h,S:Math.max(0,kR(L*h-op,3))} });
   const P=kR(walls.reduce((a,w)=>a+w.L,0),2), S=aNum(rm.S)||(walls.length===4&&Math.abs(walls[0].L-walls[2].L)<0.05?kR(walls[0].L*walls[1].L,2):0);
-  const win=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="w")), dor=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="d"));
+  const win=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="w"&&!o.lk)), dor=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="d"));
   const dW=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="d"||o.t==="a")).reduce((a,o)=>a+aNum(o.w),0);
   return {H,walls,P,S,SW:kR(walls.reduce((a,w)=>a+w.S,0),2),kP:S?kR(Math.max(0,P-dW)/S,2):1,win,dor,slopes:kR(win.reduce((a,o)=>a+2*aNum(o.h)+aNum(o.w),0),2)} }
 const aptPack=(name)=>{ const m=String(name).match(/(\d+(?:[.,]\d+)?)\s*(кг|л|м)(?![²\wа-яіїє])/); return m?[aNum(m[1]),m[2]==="кг"?"міш.":m[2]==="м"?"рул.":"шт"]:null };
@@ -4556,7 +4556,7 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
 const aptKxAdd=(k,o)=>{ ["w","m"].forEach(f=>(o[f]||[]).forEach(([n,q,u])=>{ const x=(k[f]=k[f]||[]).find(e=>e[0]===n&&e[2]===u); if(x) x[1]=Math.round((x[1]+(+q||0))*100)/100; else k[f].push([n,+q||0,u]) })) };
 const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const had=m.has(o.t), v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{}),...(o.kx?{kx:JSON.parse(JSON.stringify(o.kx))}:{}),...(r.plan?{pl:1}:{})}; if(o.kx){ if(had&&v.kx) aptKxAdd(v.kx,o.kx); v.q=1 } else v.q+=+o.q||0; m.set(o.t,v) } return [...m.values()] };
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
-  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>({...(o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})}),...(o.dk?{dk:o.dk}:{}),...(o.nk?{nk:1}:{})}))})); a.S=+r.area||0 }
+  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>({...(o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})}),...(o.dk?{dk:o.dk}:{}),...(o.nk?{nk:1}:{}),...(o.lk?{lk:1}:{})}))})); a.S=+r.area||0 }
   else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
     a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area;
   // оздоблення з плану: набори робіт і ділянки (заміна на своїй площі)
@@ -6061,7 +6061,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v319"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v320"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
