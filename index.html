@@ -1864,7 +1864,7 @@ ${names.map((n,i)=>`${i}. ${n}`).join("\n")}
 // ---------- 🧱 Довідник матеріалів + 🛒 список на закупівлю ----------
 // MATCAT_SEED → seeds.js
 const MAT_CATS=[...new Set(MATCAT_SEED.map(m=>m.cat))];
-const MATCAT_VER=8, MAT_BASE_DATE="12.2026"; // 8 = + двері міжкімнатні комплектом за розміром полотна (40–90 × 190–210); 7 = + вентиляція: установки 150–800 м³/год, повітропроводи, фасонні, дифузори; 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
+const MATCAT_VER=9, MAT_BASE_DATE="12.2026"; // 9 = + блоки живлення LED 12/24 В 36–400 Вт, шнур для стрічки 220 В; 8 = + двері міжкімнатні комплектом за розміром полотна (40–90 × 190–210); 7 = + вентиляція: установки 150–800 м³/год, повітропроводи, фасонні, дифузори; 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
 function matCat(){ const sv=S.matcat?.items; if(!sv) return MATCAT_SEED; if((S.matcat.seedVer||1)>=MATCAT_VER) return sv;
   if(!S.matcatMerged){ const l=sv.map(x=>({...x})), by=new Map(l.map(x=>[normName(x.name),x]));
     for(const it of MATCAT_SEED){ const o=by.get(normName(it.name)); if(!o){ const n={...it}; delete n.p0; l.push(n) } else { if(!(+o.price>0)&&+it.price>0) o.price=it.price; else if(it.p0!=null&&+o.price===+it.p0) o.price=it.price; if(!o.alt&&it.alt) o.alt=it.alt } }
@@ -4562,7 +4562,7 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
 // прилади й щиток з плану (oth) → роботи по об'єкту калькулятора КП
 // однакові рядки з різних приміщень складаються; у синтетичних (kx) — по кожній роботі й матеріалу
 const aptKxAdd=(k,o)=>{ ["w","m"].forEach(f=>(o[f]||[]).forEach(([n,q,u])=>{ const x=(k[f]=k[f]||[]).find(e=>e[0]===n&&e[2]===u); if(x) x[1]=Math.round((x[1]+(+q||0))*100)/100; else k[f].push([n,+q||0,u]) })) };
-const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const had=m.has(o.t), v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{}),...(o.kx?{kx:JSON.parse(JSON.stringify(o.kx))}:{}),...(r.plan?{pl:1}:{})}; if(o.kx){ if(had&&v.kx) aptKxAdd(v.kx,o.kx); v.q=1 } else v.q+=+o.q||0; m.set(o.t,v) } return [...m.values()] };
+const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const had=m.has(o.t), v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{}),...(o.kx?{kx:JSON.parse(JSON.stringify(o.kx))}:{}),...(o.off?{off:[...o.off]}:{}),...(r.plan?{pl:1}:{})}; if(o.kx){ if(had&&v.kx) aptKxAdd(v.kx,o.kx); v.q=1 } else v.q+=+o.q||0; m.set(o.t,v) } return [...m.values()] };
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
   if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>({...(o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})}),...(o.dk?{dk:o.dk}:{}),...(o.nk?{nk:1}:{}),...(o.lk?{lk:1}:{})}))})); a.S=+r.area||0 }
   else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
@@ -6069,7 +6069,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v329"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v330"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
