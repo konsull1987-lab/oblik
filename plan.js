@@ -961,6 +961,10 @@ function ptEditor(p,len){ const d=ptDef(p), kp=[...(d.o?[d.o]:[]),...(d.ow||[]).
   <div id="plPtErr">${ptErr(p,len)}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closePt">Готово</button><button class="pl-b pl-dang" data-a="delPt">Видалити</button></div></div>` }
 const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec" style="margin:4px 0 6px">${g}</div><div class="pl-row" style="margin-bottom:6px">${l.map(t=>`<button class="pl-chip" data-a="newPt" data-v="${t}">${ptDot(t)} ${PT[t].n}</button>`).join("")}</div>`).join("")}<div class="pl-row" style="margin-top:6px"><button class="pl-b pl-gh" data-a="pickPt" data-i="${i}">Скасувати</button></div></div>`;
+// полотно з проєму (як у КП): мінус 9 см по ширині — коробка й піна з двох боків, мінус 5 см по висоті; стандартні 40–90 × 190–210
+function leafTxt(o){ if(!(o.w>0&&o.h>0)) return "Вкажіть ширину й висоту проєму — підберу полотно дверей."; const w=Math.round(o.w)-9, h=Math.round(o.h)-5, lw=[90,80,70,60,50,40].find(x=>x<=w), lh=[210,200,190].find(x=>x<=h);
+  if(!lw||!lh) return `Проєм ${fin(o.w)} × ${fin(o.h)}: стандартне полотно не стане (потрібно хоча б 49 × 195 см).`;
+  const rw=w-lw, rh=h-lh; return `Двері: полотно ${lw} × ${lh} см (проєм ${fin(o.w)} − 9 см на коробку й піну, ${fin(o.h)} − 5 см).${rw>=4?` Лишається ${rw} см по ширині — звужувати проєм або ширша лиштва.`:""}${rh>=4?` По висоті зайві ${rh} см.`:""} У КП — комплект ${lw}×${lh}.` }
 function opEditor(o,len){ if(o.lk){ const A=lkRoom(o);
     return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px"><i class="pl-sw pl-sw-${o.type}"></i><b>${TYPES[o.type]} 🔗 спільні з «${esc(A?.name||"сусіднім приміщенням")}»</b></div>
     <p class="pl-hint" style="margin:0 0 8px">${fin(o.w)} × ${fin(o.h)} см, від лівого кута ${fin(o.off)} см. Додано автоматично: проєм стоїть на спільній стіні. Розмір, місце${o.type==="door"?" й сторону відчинення":o.type==="win"?" й висоту від підлоги":""} змінюйте в «${esc(A?.name||"приміщенні")}» — тут оновиться саме. Площа стін тут менша на цей проєм; ${o.type==="door"?"встановлення дверей":o.type==="win"?"укоси й підвіконня":"укоси"} в КП — один раз, у «${esc(A?.name||"приміщенні")}».</p>
@@ -972,7 +976,8 @@ function opEditor(o,len){ if(o.lk){ const A=lkRoom(o);
   <div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відчиняються:</span><button class="pl-chip${o.sw!=="out"?" on":""}" data-a="opSw" data-v="in">у кімнату</button><button class="pl-chip${o.sw==="out"?" on":""}" data-a="opSw" data-v="out">з кімнати</button></div>`:""}
   ${o.type==="door"?(()=>{ const sh=doorKeys(FL()).get(o.id); return `${sh?`<p class="pl-hint" style="margin:0 0 6px">Спільні з «${esc(sh.r.name||"сусідньою кімнатою")}» — у КП встановлення дверей порахується один раз.</p>`:""}<div class="pl-row" style="margin-bottom:10px"><button class="pl-chip${o.nk?" on":""}" data-a="opNk">Не рахувати встановлення дверей у цій кімнаті</button></div>` })():""}
   <div class="pl-g2">${ofld("Ширина","w",o.w)}${ofld("Висота","h",o.h)}${ofld(o.fr?"Від правого кута":"Від лівого кута","off",o.off)}${o.type==="win"?ofld("Від підлоги","sill",o.sill):""}${ofld("Ширина укосу","dep",o.dep)}</div>
-  <p class="pl-hint">Лівий і правий кут — стоячи в кімнаті обличчям до стіни.${o.fr?" Відстань до найближчого краю проєму.":""}</p>
+  ${o.type==="door"?`<p class="pl-hint" id="plLeaf" style="font-weight:600;color:var(--text)">${leafTxt(o)}</p>`:""}
+  <p class="pl-hint">Лівий і правий кут — стоячи в кімнаті обличчям до стіни.${o.fr?" Відстань до найближчого краю проєму.":""}${o.type==="door"?" Вносьте розмір проєму в стіні, не дверей.":""}</p>
   <div id="plOpErr">${bad?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:""}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closeOp">Готово</button><button class="pl-b pl-dang" data-a="delOp">Видалити проєм</button></div></div>` }
 
@@ -1503,7 +1508,7 @@ function onInput(e){ const t=e.target;
     touch(); updLive(true); if(l.c) syncOff("#pl-l-off","#pl-eql-off",l.off); return }
   if(t.dataset.of){ const op=r.ops.find(x=>x.id===openEd); if(!op) return; if(t.dataset.of==="h") delete op.hA; if(t.dataset.of==="off"&&op.c){ delete op.c; $p('[data-a="opC"]')?.classList.remove("on") } op[t.dataset.of]=parseLen(t.value,false,t.dataset.of==="off"||t.dataset.of==="sill"); const q=$p("#pl-eqo-"+t.dataset.of); if(q) q.textContent=eqTxt(op[t.dataset.of]); touch(); updLive(true); if(op.c) syncOff("#pl-o-off","#pl-eqo-off",op.off);
     const s=roomStat(r), len=s?s.g.lens[op.wall]:0, er=$p("#plOpErr"); if(er) er.innerHTML=op.w>0&&(op.off||0)+op.w>len+0.5?`<div class="pl-msg pl-wr">Не вміщується: стіна ${fm(len)} м</div>`:"";
-    root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)) } }
+    root.querySelectorAll(`[data-a="editOp"][data-id="${op.id}"] .pl-num`).forEach(n=>n.textContent=opDim(op)); const lf=$p("#plLeaf"); if(lf&&op.type==="door") lf.textContent=leafTxt(op) } }
 async function onChange(e){ const t=e.target;
   if(t.dataset.el||t.dataset.cx&&!t.dataset.cx.endsWith(":n")){ if(view==="panel") render(); return }
   if((t.dataset.f&&!["name","note"].includes(t.dataset.f))||t.dataset.wl!=null||t.dataset.of||(t.dataset.pf&&t.dataset.pf!=="n")){ const k=t.dataset.of||t.dataset.pf, v=parseLen(t.value,!t.dataset.of&&!t.dataset.pf,k==="off"||k==="sill"||k==="ti"); if(v!=null) t.value=fin(v) }

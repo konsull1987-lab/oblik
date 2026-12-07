@@ -1862,7 +1862,7 @@ ${names.map((n,i)=>`${i}. ${n}`).join("\n")}
 // ---------- 🧱 Довідник матеріалів + 🛒 список на закупівлю ----------
 // MATCAT_SEED → seeds.js
 const MAT_CATS=[...new Set(MATCAT_SEED.map(m=>m.cat))];
-const MATCAT_VER=7, MAT_BASE_DATE="12.2026"; // 7 = + вентиляція: установки 150–800 м³/год, повітропроводи, фасонні, дифузори; 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
+const MATCAT_VER=8, MAT_BASE_DATE="12.2026"; // 8 = + двері міжкімнатні комплектом за розміром полотна (40–90 × 190–210); 7 = + вентиляція: установки 150–800 м³/год, повітропроводи, фасонні, дифузори; 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
 function matCat(){ const sv=S.matcat?.items; if(!sv) return MATCAT_SEED; if((S.matcat.seedVer||1)>=MATCAT_VER) return sv;
   if(!S.matcatMerged){ const l=sv.map(x=>({...x})), by=new Map(l.map(x=>[normName(x.name),x]));
     for(const it of MATCAT_SEED){ const o=by.get(normName(it.name)); if(!o){ const n={...it}; delete n.p0; l.push(n) } else { if(!(+o.price>0)&&+it.price>0) o.price=it.price; else if(it.p0!=null&&+o.price===+it.p0) o.price=it.price; if(!o.alt&&it.alt) o.alt=it.alt } }
@@ -4509,17 +4509,21 @@ function aptPackFb(n,u){ const U=normUnit(u), s=String(n), N=x=>aNum(x); let m;
   else if(U==="шт"){ if(m=s.match(/\((\d+)\s*шт\)/)) return [+m[1]] }
   const t=APT_PKD.find(([re])=>re.test(s)); return t?[t[1]]:null }
 const aptPackU=l=>{ const s=String(l||"").toLowerCase(); return /^міш/.test(s)?"мішок":/^каніс/.test(s)?"каністра":/^відр/.test(s)?"відро":/^рул/.test(s)?"рулон":/^лист/.test(s)?"лист":/^уп/.test(s)?"упак":/^компл/.test(s)?"компл":"шт" };
+// полотно дверей з проєму: мінус 9 см по ширині (коробка й піна з двох боків) і 5 см по висоті, до стандартного розміру
+const DOOR_GW=9, DOOR_GH=5;
+function doorLeaf(wm,hm){ const w=Math.round(aNum(wm)*100)-DOOR_GW, h=Math.round(aNum(hm)*100)-DOOR_GH, lw=[90,80,70,60,50,40].find(x=>x<=w), lh=[210,200,190].find(x=>x<=h); return lw&&lh?{w:lw,h:lh,rw:w-lw,rh:h-lh}:null }
 function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A.sw||{};
   const run=(c,Q,geo,room,job,lbl)=>{ if(!c||!(Q>0)) return; const pr={}; c.pr.forEach(p=>pr[p.c]=p.d); Object.assign(pr,job?.p||{},geo||{});
     const on=new Set(job?.on||[]), off=new Set(job?.off||[]);
     for(const w of c.w){ if(w.o?!on.has(w.n):off.has(w.n)) continue; const q=Q*kEv(w.k,pr); if(!(q>0)) continue;
       const k=room+"|"+w.n, x=W.get(k)||{room,name:w.n,unit:w.u,qty:0}; x.qty+=q; W.set(k,x) }
     const wOn=n=>{ const w=c.w.find(x=>x.n===n); return !!w&&(w.o?on.has(n):!off.has(n)) };
-    for(const m of c.m){ if(m.lk?!wOn(m.lk):m.o?!on.has(m.n):off.has(m.n)) continue; let q=Q*kEv(m.v,pr); if(!(q>0)) continue; let name=m.n, pk=m.pk||null;
+    for(const m of c.m){ if(m.lk?!wOn(m.lk):m.o?!on.has(m.n):off.has(m.n)) continue; let q=Q*kEv(m.v,pr); if(!(q>0)) continue; let name=job?.mr?.[m.n]||m.n, pk=m.pk||null;
       const s=sw[m.n]; if(s?.n){ name=s.n; q*=+s.f||1; pk=aptPack(s.n)||(s.n===m.n?pk:null) }
       const x=M.get(name)||{name,unit:m.u,qty:0,pk}; x.qty+=q; M.set(name,x) }
     const r=rep.find(x=>x.room===room&&x.t===c.t&&x.lbl===lbl); if(r) r.Q+=Q; else rep.push({room,t:c.t,Q,u:c.u,lbl}) };
   const seenD=new Set(); // двері між двома кімнатами — встановлення один раз
+  const DM="Двері міжкімнатні з коробкою і лиштвою (комплект)";
   for(const rm of A.rooms||[]){ const g=aptGeo(rm), ex=rm.ex||[];
     const exA=e=>aNum(e.S)||(aNum(e.a)*aNum(e.b))||(e.at==="floor"||e.at==="ceil"?g.S:(g.walls.find(w=>w.id===e.at)?.S||0));
     const minus=(at,t)=>ex.filter(e=>(typeof at==="function"?at(e.at):e.at===at)&&(e.r||[]).some(r=>r.f===t)).reduce((a,e)=>a+exA(e),0);
@@ -4533,7 +4537,7 @@ function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A
     for(const j of rm.tj||[]) run(kOf(j),aNum(j.n),{},rm.id,j,"точки");
     if(rm.slope) for(const o of g.win) run(kBy(rm.slope),kR(2*aNum(o.h)+aNum(o.w),2),{w:aNum(o.d)||0.3},rm.id,rm.slopeJob||{t:rm.slope},"укоси");
     if(rm.sill) for(const o of g.win) run(kBy("Підвіконня"),aNum(o.w),{},rm.id,null,"підвіконня");
-    if(rm.doors) for(const o of g.dor){ if(o.nk||(o.dk&&seenD.has(o.dk))) continue; if(o.dk) seenD.add(o.dk); run(kBy("Міжкімнатні двері"),1,{},rm.id,null,"двері") } }
+    if(rm.doors) for(const o of g.dor){ if(o.nk||(o.dk&&seenD.has(o.dk))) continue; if(o.dk) seenD.add(o.dk); const lf=doorLeaf(o.w,o.h); run(kBy("Міжкімнатні двері"),1,{},rm.id,lf?{t:"Міжкімнатні двері",mr:{[DM]:`Двері міжкімнатні ${lf.w}×${lf.h} з коробкою і лиштвою (комплект)`}}:null,"двері") } }
   for(const j of A.other||[]) run(kOf(j),aNum(j.q),{},"",j,"об'єкт");
   const items=priceList(), pIdx=new Map(items.map((it,i)=>[normName(it.name),i])), CEIL=["шт","мішок","точка","контур","стояк","комплекс","лист","рейс","врізка"];
   const rows=[...W.values()].map(x=>{ const i=pIdx.get(normName(x.name)), it=i!=null?items[i]:null, u=it?it.unit:x.unit;
@@ -6061,7 +6065,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v322"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v323"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
