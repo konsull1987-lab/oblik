@@ -1644,27 +1644,28 @@ function normUnit(u){ const x=String(u||"").toLowerCase().replace(/\.$/,"").trim
   if(/^(меш\S*|міш\S*)$/.test(x)) return "мішок"; if(/^(шт|штук\S*|pcs|од)$/.test(x)) return "шт"; if(/^(лист\S*)$/.test(x)) return "лист";
   if(/^(м2|м²|кв\.?\s?м|кв)$/.test(x)) return "м²"; if(/^(м3|м³|куб\S*)$/.test(x)) return "м³"; if(/^(м\.?п|пог\.?\s?м|мп|м\.пог|метр\S*|м)$/.test(x)) return "м.п.";
   if(/^(відр\S*|ведр\S*)$/.test(x)) return "відро"; if(/^(рулон\S*|рул)$/.test(x)) return "рулон"; if(/^(упак\S*|пач\S*|уп)$/.test(x)) return "упак.";
-  if(/^(балон\S*|баллон\S*)$/.test(x)) return "балон"; if(/^(туб\S*)$/.test(x)) return "туба"; if(/^(каніст\S*|каніс\S*|канист\S*)$/.test(x)) return "каністра";
+  if(/^(балон\S*|баллон\S*)$/.test(x)) return "балон"; if(/^(палет\S*|піддон\S*|поддон\S*)$/.test(x)) return "палета"; if(/^(туб\S*)$/.test(x)) return "туба"; if(/^(каніст\S*|каніс\S*|канист\S*)$/.test(x)) return "каністра";
   return String(u||"").trim()||"шт" }
 async function aiNeeds(text,imgs,existing){ imgs=imgs||[]; existing=existing||[];
   const uniq=new Map(); for(const t of S.tools.values()){ const k=normName(t.name); if(!uniq.has(k)) uniq.set(k,t.name) }
   const base=[...uniq.entries()].slice(0,700);
   const prompt=`Це список того, що потрібно привезти на будівельний об'єкт (написано як завгодно: російською, суржиком, з помилками, кілька речей в одному рядку).
-Розбий його на окремі позиції. Для кожної: name — правильна назва з нашого довідника (точно як там), якщо така річ там є; інакше коротка зрозуміла назва українською (виправ помилки); qty — кількість числом (якщо не вказано — 1; «шпателя 10, 50» — це два шпателі: 10 і 50, окремими позиціями); kind — "tool" (інструмент/обладнання, що повертається після робіт) або "material" (те, що витрачається: клей, суміші, полістирол, піна, саморізи, мило, плівка, сітка тощо); unit — для матеріалу одиниця. ГОЛОВНЕ: якщо одиниця написана в списку («10 л», «5 кг», «3 мішки», «20 м²») — бери САМЕ її, не замінюй на іншу (10 л ґрунтовки — це 10 л, а не 10 каністр). Лише якщо одиниці не вказано — бери типову: клей, суміші, шпаклівки, штукатурки, цемент — мішок; ґрунтовки, фарби, лаки, розчинники, антисептики — л; затирки, гіпс, мастики — кг; утеплювач, гіпсокартон, OSB, фанера — лист; профіль, арматура, кабель, труби — шт або м.п. як у довіднику; піна — балон; герметики — туба. Одиниці: шт, мішок, лист, відро, кг, л, м², м³, м.п., т, рулон, упак., балон, туба (напр. «полистерол 2ка-4листа» → name «Пінополістирол 20 мм», qty 4, unit «лист»; «клей 5 мішків» → qty 5, unit «мішок»); для інструменту unit "шт". Якщо в одному рядку кілька різних речей («клей для плитки і арміровочний») — розбий на окремі позиції.
+Розбий його на окремі позиції. Для кожної: name — назва ТАК, ЯК НАПИСАВ МАЙСТЕР: лише виправ помилки й переклади загальні слова українською. НІКОЛИ не викидай і не узагальнюй уточнення: бренд (Mapei, Ceresit, Stanley, HPX…), серію чи модель (CM 117, Smooth Silicone), колір і номер кольору (№132, біла, синя), розмір, вагу чи фасовку, тип (сегментні, гумовий, целюлозні). Приклад: «Фуга цементна mapei №132 8кг» → name «Фуга цементна Mapei №132», а НЕ «Затирка для швів цементна». Позиції, що відрізняються кольором, номером, брендом чи розміром, — РІЗНІ позиції, не зливай їх в одну. c — назва з наших довідників (інструменту чи матеріалів) точно як там, якщо позиція їй відповідає; інакше порожньо. Рядок, що лише називає магазин чи постачальника (Медіон, Епіцентр, «з Нової лінії»), привітання, підпис чи заголовок — НЕ позиція: магазин поверни в shop. Не вигадуй позицій, яких немає в списку чи на фото. qty — кількість числом (якщо не вказано — 1; «шпателя 10, 50» — це два шпателі: 10 і 50, окремими позиціями); kind — "tool" (інструмент/обладнання, що повертається після робіт) або "material" (те, що витрачається: клей, суміші, полістирол, піна, саморізи, мило, плівка, сітка, мішки для сміття, малярна стрічка, леза, губки, рукавички тощо); unit — для матеріалу одиниця. ГОЛОВНЕ: якщо одиниця написана в списку («10 л», «5 кг», «3 мішки», «20 м²») — бери САМЕ її, не замінюй на іншу (10 л ґрунтовки — це 10 л, а не 10 каністр; 1 палета клею — це 1 палета, а не 1 мішок). Лише якщо одиниці не вказано — бери типову: клей, суміші, шпаклівки, штукатурки, цемент — мішок; ґрунтовки, фарби, лаки, розчинники, антисептики — л; затирки, гіпс, мастики — кг; утеплювач, гіпсокартон, OSB, фанера — лист; профіль, арматура, кабель, труби — шт або м.п. як у довіднику; піна — балон; герметики — туба. Одиниці: шт, мішок, палета, лист, відро, кг, л, м², м³, м.п., т, рулон, упак., балон, туба (напр. «полистерол 2ка-4листа» → name «Пінополістирол 20 мм», qty 4, unit «лист»; «клей 5 мішків» → qty 5, unit «мішок»); для інструменту unit "шт". Якщо в одному рядку кілька різних речей («клей для плитки і арміровочний») — розбий на окремі позиції.
 Потім для кожної позиції знайди в переліку назв нашого інструменту ВСІ назви, що означають ту саму річ (інша назва, мова, розмір чи модель — теж підходить: пилосос = будівельний пилосос = порохотяг; лесничка = драбина = стрем'янка; переноска = подовжувач = кабель-подовжувач; уровень = рівень; лазерний уровень = лазерний нівелір = лазер; гребенка = зубчастий шпатель; утюжок = терка; правило = правило алюмінієве; зарядне = зарядний пристрій = зарядка). m — масив номерів з переліку (порожній, якщо такого немає).
 Довідник правильних назв ІНСТРУМЕНТУ (у дужках — як ще пишуть):
 ${toolCatList()}
-Довідник МАТЕРІАЛІВ (назва | одиниця; у дужках — як ще пишуть). Для матеріалу name і unit бери звідси, якщо є:
+Довідник МАТЕРІАЛІВ (назва | одиниця; у дужках — як ще пишуть). Для матеріалу звідси бери c (довідникову назву) і unit, якщо в списку одиниці не вказано; name — як написав майстер:
 ${matCatList(text)}
 Перелік назв нашого інструменту (номер. назва):
 ${base.map(([k,n],i)=>`${i}. ${n}`).join("\n")}
-${existing.length?`\nНа цей об'єкт УЖЕ замовлено (номер. назва — кількість):\n${existing.map((n,i)=>`${i}. ${n.name} — ${+n.qty||1} ${n.unit||"шт"}`).join("\n")}\nЯкщо нова позиція — ТА САМА річ, що вже замовлена (інша назва, мова, уточнення — не важливо: «клей» і «клей для плитки 10 мішків» — одне й те саме), вкажи e — її номер; інакше e = -1.`:""}
+${existing.length?`\nНа цей об'єкт УЖЕ замовлено (номер. назва — кількість):\n${existing.map((n,i)=>`${i}. ${n.name} — ${+n.qty||1} ${n.unit||"шт"}`).join("\n")}\nЯкщо нова позиція — ТА САМА річ, що вже замовлена (інша мова чи написання: «клей» і «клей для плитки 10 мішків» — одне й те саме), вкажи e — її номер; але інший колір, номер кольору, бренд чи розмір — це ІНША річ, e = -1.`:""}
 q — true, якщо кількість у списку ЯВНО вказана, false — якщо ти поставив 1 за замовчуванням.
 ${imgs.length?"Частина списку — на фото/скріншотах: прочитай їх усі (рукописні списки, переписки, накладні) і об'єднай з текстом. Однакові позиції з різних фото чи тексту не дублюй — об'єднай в одну.":""}
-Відповідь — лише JSON {"items":[{"name":"","qty":1,"q":false,"unit":"шт","kind":"tool","m":[],"e":-1}]}.`;
+Відповідь — лише JSON {"shop":"","items":[{"name":"","c":"","qty":1,"q":false,"unit":"шт","kind":"tool","m":[],"e":-1}]}.`;
   const txt=await window.__fbAI([...(text?[{text:"Список:\n"+text}]:[]),...imgs],prompt);
   const j=JSON.parse(String(txt).replace(/^```(json)?|```$/g,"").trim());
-  return (j.items||[]).filter(x=>x&&x.name).map(x=>({name:String(x.name).trim(),qty:+x.qty>0?+x.qty:1,qtySet:x.q===true||x.q==="true",e:Number.isInteger(+x.e)&&+x.e>=0&&+x.e<existing.length?+x.e:-1,kind:x.kind==="material"?"material":"tool",unit:x.kind==="material"?normUnit(x.unit):"шт",
+  const shop=String(j.shop||"").trim().slice(0,60);
+  return (j.items||[]).filter(x=>x&&x.name).map(x=>({name:String(x.name).trim(),...(String(x.c||"").trim()?{cat:String(x.c).trim()}:{}),...(shop?{shop}:{}),qty:+x.qty>0?+x.qty:1,qtySet:x.q===true||x.q==="true",e:Number.isInteger(+x.e)&&+x.e>=0&&+x.e<existing.length?+x.e:-1,kind:x.kind==="material"?"material":"tool",unit:x.kind==="material"?normUnit(x.unit):"шт",
     match:[...new Set((Array.isArray(x.m)?x.m:[]).map(i=>base[+i]?.[0]).filter(Boolean))]})) }
 function pickTool(list,n,cb){
   const ov=document.createElement("div"); ov.className="overlay"; ov.style.zIndex="1100";
@@ -1685,7 +1686,7 @@ function needsHTML(s){
   const row=(n,i)=>{ const have=haveOnSite(n,s.id), ok=have>=(+n.qty||1), here=n._here||[], mat=isMat(n);
     return `<div class="card" style="display:block;cursor:default;margin-bottom:6px;${ok?"opacity:.6":""}">
       <div style="display:flex;gap:6px;align-items:center"><button type="button" data-ntog="${i}" style="background:none;border:0;padding:0 2px 0 0;font-size:22px;line-height:1;cursor:pointer" title="${ok?"Привезено":"Позначити як привезене"}">${ok?"✅":"⬜"}</button>
-        <span style="flex:1;min-width:0">${esc(n.name)}${(n.req||1)>1?` <span class="tag" title="Скільки разів просили">×${n.req} запити</span>`:""}</span>
+        <span style="flex:1;min-width:0">${esc(n.name)}${n.shop?` <span class="tag" title="Де купити">🏪 ${esc(n.shop)}</span>`:""}${(n.req||1)>1?` <span class="tag" title="Скільки разів просили">×${n.req} запити</span>`:""}</span>
         ${S.canWrite?`<input data-nq="${i}" inputmode="decimal" value="${+n.qty||1}" style="width:58px;text-align:center;padding:6px 4px">`:`<b>×${+n.qty||1}</b>`}
         ${mat?(S.canWrite?`<input data-nu="${i}" value="${esc(n.unit||"шт")}" list="nUnits" style="width:62px;text-align:center;padding:6px 4px">`:esc(n.unit||"шт")):`<span class="m" style="font-size:12px">шт</span>`}</div>
       <div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">
@@ -1694,7 +1695,7 @@ function needsHTML(s){
         <span class="m" style="font-size:12px;flex:1">${mat?(()=>{const p=matPriceOf(n);return p?`<span style="color:var(--muted)">≈ ${money(p.price)}/${esc(n.unit||"шт")} · ${money(Math.round(p.price*(+n.qty||1)))}${p.src==="орієнтовно"?" (орієнт.)":p.avg?(p.mode==="max"?" (макс.)":" (середня)"):""}</span>${p.title?`<div style="font-size:11px;color:var(--muted)">${esc(p.title)}</div>`:""} `:""})()+(n.done||have>=(+n.qty||1)?"привезено все":`${S.canWrite?`привезено <input data-ngot="${i}" inputmode="decimal" value="${+n.got||0}" style="width:52px;text-align:center;padding:4px">`:`привезено ${+n.got||0}`} · <b>бракує ${Math.round(((+n.qty||1)-have)*100)/100} ${esc(n.unit||"шт")}</b>${n.ordered?" · 🛒":""}`):(have?`є тут: ${have}`:n.ordered?"🛒 замовлено":"тут немає")}</span>
         ${S.canWrite?`${mat?(ok?"":`<button class="btn ghost sm" data-nbuy="${i}" title="Купив → витрата">🧾</button>`):`<button class="btn ghost sm" data-nlink="${i}" title="Вибрати з наявного тут">🔗</button>`}<button class="btn ghost sm" data-ndel="${i}" title="Прибрати">✕</button>`:""}</div>
       ${ok?(n.who&&person(n.who)?`<div class="m" style="font-size:12px;color:var(--muted)">🙋 віз: ${esc(person(n.who).name)}</div>`:""):`<div style="margin-top:4px">${n.who&&person(n.who)?`<button type="button" class="btn ${n.who===meId()?"":"ghost "}sm" data-nwho="${i}" title="Хто везе — змінити">🙋 Везе: ${esc(person(n.who).name)}</button>`:(S.canWrite?`<button type="button" class="btn ghost sm" data-nme="${i}" title="Я беру це на себе">✋ Я привезу</button> <button type="button" class="btn ghost sm" data-nwho="${i}" title="Призначити іншого">👤…</button>`:`<span class="m" style="font-size:12px;color:var(--muted)">ніхто не взявся</span>`)}</div>`}
-      ${mat&&!ok&&S.canWrite&&!n.pkDone?(()=>{ const pk=matPackOf(n.name).filter(c=>!l.some(x=>matSame(x.name,c))); return pk.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px"><span class="m" style="font-size:12px">➕ Разом з цим:</span>${pk.slice(0,8).map((c,j)=>`<button type="button" class="chip" data-npk="${i}:${j}" style="font:inherit;font-size:12px;padding:3px 8px">${esc(c.n)}${c.k!=null?` · ${packQty(n.qty,c.k,c.u)} ${esc(c.u)}`:""}</button>`).join("")}<button type="button" class="chip" data-npkx="${i}" style="font:inherit;font-size:12px;padding:3px 8px" title="Сховати">✕</button></div>`:"" })():""}
+      ${mat&&!ok&&S.canWrite&&!n.pkDone?(()=>{ const pk=matPackOf(n.cat||n.name).filter(c=>!l.some(x=>matSame(x.name,c))); return pk.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px"><span class="m" style="font-size:12px">➕ Разом з цим:</span>${pk.slice(0,8).map((c,j)=>`<button type="button" class="chip" data-npk="${i}:${j}" style="font:inherit;font-size:12px;padding:3px 8px">${esc(c.n)}${c.k!=null?` · ${packQty(n.qty,c.k,c.u)} ${esc(c.u)}`:""}</button>`).join("")}<button type="button" class="chip" data-npkx="${i}" style="font:inherit;font-size:12px;padding:3px 8px" title="Сховати">✕</button></div>`:"" })():""}
       ${here.length&&!mat?`<div class="m" style="font-size:12px;color:var(--muted)">тут: ${esc(here.slice(0,3).join(", "))}</div>`:""}
       ${ok||mat?"":`<details style="margin-top:4px" open><summary class="m" style="font-size:12.5px;cursor:pointer">📍 Де взяти</summary>${whereHTML(whereIs({...n,need:1},s.id),s.id)}</details>`}</div>` };
   const me=meId(), wf=S.needWho||"all", wOk=n=>wf==="all"||(wf==="me"?n.who===me:wf==="none"?!n.who:n.who===wf);
@@ -1775,6 +1776,7 @@ function bindNeeds(s){ loadToolCat(); loadMatCat(); loadMatPrices(()=>{ if(!S._m
         if(a.qtySet){ x.qty=x.qtySet?Math.max(+x.qty||1,+a.qty):a.qty; x.qtySet=true; if(a.kind==="material"&&a.unit&&(!x.unit||x.unit==="шт")) x.unit=a.unit }
         if(x.kind!=="material"&&a.kind==="material"){ x.kind="material"; x.unit=a.unit||x.unit }
         if(a.match?.length) x.match=[...new Set([...(x.match||[]),...a.match])];
+        if(a.cat&&!x.cat) x.cat=a.cat; if(a.shop&&!x.shop) x.shop=a.shop;
         if(x.done&&a.qtySet&&+a.qty>(+x.qty||1)) x.done=false }
       if(merged) toast(`Об'єднано з уже замовленим: ${merged} поз.`);
       save(l) };
@@ -2042,7 +2044,7 @@ const ibLine=(x,i)=>`${i+1}. ${ibItem(x)}`;
 async function inboxParse(m){ if(!m||m.kind!=="need"||m.items||ibParsing.has(m.id)||!S.canWrite||!window.__fbAI||!(String(m.text||"").trim()||m.photos?.length)) return false;
   ibParsing.add(m.id);
   try{ const l=await aiNeeds(String(m.text||""),(m.photos||[]).map(imgFromData),[]); if(!l?.length){ ibFailed.add(m.id); return false }
-    const items=l.map(x=>({name:x.name,qty:+x.qty||1,unit:x.unit||"шт",kind:x.kind,...(x.qtySet?{q:true}:{})}));
+    const items=l.map(x=>({name:x.name,qty:+x.qty||1,unit:x.unit||"шт",kind:x.kind,...(x.qtySet?{q:true}:{}),...(x.cat?{cat:x.cat}:{}),...(x.shop?{shop:x.shop}:{})}));
     await S.db.doc("inbox/"+m.id).update({items}); m.items=items; const c=(S.inbox||[]).find(y=>y.id===m.id); if(c) c.items=items; return true }
   catch(_){ ibFailed.add(m.id); return false } finally{ ibParsing.delete(m.id) } }
 let ibAutoBusy=false; document.addEventListener("visibilitychange",()=>{ if(!document.hidden) setTimeout(()=>inboxAutoParse(),1200) });
@@ -2126,7 +2128,7 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
   const st=site(m.site), who=inboxPerson(m);
   openSheet(`<h2>📨 ${esc(m.from||"")}</h2><div class="m" style="margin-bottom:4px">${esc(INBOX_KIND[m.kind]||"")} · ${esc(st?.name||m.siteName||"без об'єкта")} · ${new Date(m.at).toLocaleString("uk-UA")}</div>
     <div class="m" style="margin-bottom:8px">${m.phone?`📞 <a href="${telHref(m.phone)}">${esc(m.phone)}</a>`:""}${m.trade?" · "+esc(m.trade):""}${Array.isArray(m.skills)&&m.skills.length?`<div style="margin-top:4px">🛠 ${m.skills.filter(k=>SKILL[k]).map(k=>esc(SKILL[k])).join(" · ")}</div>`:""}${m.exp?" · досвід "+esc(m.exp):""}${m.city?" · "+esc(m.city):""}${m.crew?" · "+esc(m.crew):""}${who?` · ✅ у «Людях»: <b>${esc(who.name)}</b>`:S.canWrite&&m.from?` · <a href="#" id="ibAddP" onclick="return false">👤 Додати в «Люди»</a>`:""}</div>
-    ${m.kind==="need"&&m.items?.length?`<div class="card" style="display:block;cursor:default;margin-bottom:8px"><div class="m" style="margin:0 0 4px">🤖 Розібрано на пункти (${m.items.length}):</div>${m.items.map((x,i)=>`<div style="padding:4px 0;${i?"border-top:1px solid var(--line)":""}">${x.kind==="material"?"🧱":"🧰"} ${esc(ibLine(x,i))}</div>`).join("")}</div>${m.text?`<details style="margin-bottom:8px"><summary class="m" style="cursor:pointer">Як написав${m.from?" "+esc(m.from):""}</summary><div class="card" style="display:block;cursor:default;white-space:pre-line;margin-top:6px">${esc(m.text)}</div></details>`:""}`
+    ${m.kind==="need"&&m.items?.length?`<div class="card" style="display:block;cursor:default;margin-bottom:8px"><div class="m" style="margin:0 0 4px">🤖 Розібрано на пункти (${m.items.length})${m.items[0].shop?" · 🏪 "+esc(m.items[0].shop):""}:${S.canWrite&&window.__fbAI?` <a href="#" id="ibRe" onclick="return false" style="white-space:nowrap">↻ розібрати заново</a>`:""}</div>${m.items.map((x,i)=>`<div style="padding:4px 0;${i?"border-top:1px solid var(--line)":""}">${x.kind==="material"?"🧱":"🧰"} ${esc(ibLine(x,i))}</div>`).join("")}</div>${m.text?`<details style="margin-bottom:8px"><summary class="m" style="cursor:pointer">Як написав${m.from?" "+esc(m.from):""}</summary><div class="card" style="display:block;cursor:default;white-space:pre-line;margin-top:6px">${esc(m.text)}</div></details>`:""}`
       :m.text?`<div class="card" style="display:block;cursor:default;white-space:pre-line;margin-bottom:8px">${esc(m.text)}</div>`:""}
     ${m.kind==="need"&&!m.items&&S.canWrite&&window.__fbAI&&!ibFailed.has(m.id)?`<div class="m" id="ibPars" style="margin-bottom:8px">⏳ ШІ ділить на пункти…</div>`:""}
     ${m.photos?.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${m.photos.map((p,i)=>`<img src="${p}" data-ph="${i}" style="width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:pointer">`).join("")}</div>`:""}
@@ -2139,6 +2141,7 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
     ${S.canWrite?`<div class="actions"><button class="btn danger sm" id="ibDel">🗑 Видалити</button><button class="btn ghost sm" id="ibDone">${m.status==="new"?"✓ Опрацьовано":"↩️ Нове"}</button></div>`:""}
     <div class="actions"><button class="btn ghost" id="ibBack">Назад</button></div>`);
   $("#ibBack").onclick=inboxSheet;
+  $("#ibRe")?.addEventListener("click",()=>{ delete m.items; ibFailed.delete(m.id); inboxMsg(id) });
   if($("#ibPars")) inboxParse(m).then(ok=>{ if(!$("#ibPars")) return; if(ok) inboxMsg(id); else $("#ibPars").remove() });
   $("#ibBuy")?.addEventListener("click",async()=>{ const sn=st?.name||site($("#ibSite")?.value)?.name||m.siteName;
     if(!sn){ toast("Виберіть об'єкт — він піде в повідомлення"); $("#ibSite")?.focus(); return }
@@ -2157,7 +2160,7 @@ function inboxMsg(id){ const m=(S.inbox||[]).find(x=>x.id===id); if(!m) return;
   $("#modal").querySelectorAll("[data-ia]").forEach(b=>b.onclick=async()=>{ const sid=st?.id||$("#ibSite")?.value||""; const a=b.dataset.ia, imgs=(m.photos||[]).map(imgFromData);
     if(a!=="tools"&&!sid){ toast("Виберіть об'єкт"); return }
     await mark("done");
-    if(a==="need"){ S.needsPrefill=m.items?.length?{text:m.items.map(x=>`${x.name} ${+x.qty||1} ${x.kind==="material"?(x.unit||"шт"):"шт"}`).join("\n"),imgs:[]}:{text:m.text||"",imgs}; S.siteTab="needs"; siteForm(S.sites.get(sid)); setTimeout(()=>$("#nAdd")?.click(),60) }
+    if(a==="need"){ S.needsPrefill=m.items?.length?{text:(m.items[0].shop?m.items[0].shop+"\n":"")+m.items.map(x=>`${x.name} ${+x.qty||1} ${x.kind==="material"?(x.unit||"шт"):"шт"}`).join("\n"),imgs:[]}:{text:m.text||"",imgs}; S.siteTab="needs"; siteForm(S.sites.get(sid)); setTimeout(()=>$("#nAdd")?.click(),60) }
     else if(a==="tools") photoFlow({mode:"add",to:sid,imgs,listText:imgs.length?"":m.text||""});
     else workReport(who&&who.role!=="owner"?who.id:null,{site:sid,text:m.text||"",imgs,auto:!!(imgs.length||m.text)}) }) }
 
@@ -2221,9 +2224,9 @@ function loadMatPrices(cb){ if(S.mpLoaded){ cb&&cb(); return } const fin=m=>{ S.
     else fin(d.map||{}) }).catch(()=>fin({})) }
 function matPriceOf(n){ if(+n.price>0) return {price:+n.price,src:n.priceSrc||"вручну"}; const p=(S.matprices||{})[normName(n.name)];
   if(p&&+p.price>0&&(!p.unit||!n.unit||normUnit(p.unit)===normUnit(n.unit))) return p;
-  const b=matBase(n.name); if(b&&+b.price>0&&(!n.unit||normUnit(b.unit)===normUnit(n.unit))) return {price:+b.price,unit:b.unit,src:"прайс (орієнтовно, макс. ринку "+MAT_BASE_DATE+")",base:true}; return null }
+  const b=matBase(n.name)||(n.cat?matBase(n.cat):null); if(b&&+b.price>0&&(!n.unit||normUnit(b.unit)===normUnit(n.unit))) return {price:+b.price,unit:b.unit,src:"прайс (орієнтовно, макс. ринку "+MAT_BASE_DATE+")",base:true}; return null }
 const MAT_NOTE=["Вартість матеріалів у пропозицію не входить.","Вартість матеріалів входить у загальну суму пропозиції."];
-const UNITS=["шт","м²","м³","м.п.","м","кг","т","л","мішок","лист","рулон","балон","відро","каністра","упак","компл","пог.м","год","послуга","точка","отвір","рейс","км"];
+const UNITS=["шт","м²","м³","м.п.","м","кг","т","л","мішок","палета","лист","рулон","балон","відро","каністра","упак","компл","пог.м","год","послуга","точка","отвір","рейс","км"];
 function unitSel(attrs,val,style){ val=String(val||""); const l=UNITS.includes(val)||!val?UNITS:[val,...UNITS];
   return `<select class="unitSel" ${attrs} style="${style||""}">${l.map(u=>`<option ${u===val?"selected":""}>${esc(u)}</option>`).join("")}<option value="__o">✏️ інша…</option></select>` }
 document.addEventListener("input",e=>{ if(e.target.matches?.("select.unitSel")&&e.target.value==="__o") e.stopPropagation() },true);
@@ -6066,7 +6069,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v326"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v327"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
