@@ -225,7 +225,10 @@ function ceilGeo(segs,c){ const P=segs.map(q=>q[0]), xs=P.map(q=>q[0]), ys=P.map
 const ceilA=(G,p)=>p.ca!=null&&p.ca<G.N?p.ca:G.longest();
 const ceilB=(G,p,a)=>{ if(p.cb!=null&&p.cb<G.N&&!G.par(a,p.cb)) return p.cb; for(let k=1;k<G.N;k++){ const j=(a+k)%G.N; if(!G.par(a,j)) return j } return null };
 // усі точки світильника на стелі (для n>1 — кожен окремо); k — котрий це предмет «по центру» в кімнаті (щоб не накладались)
-function ceilXY(r,p,segs,c){ const n=Math.max(1,p.n||1), m=ceilDef(p); if(!segs?.length) return Array.from({length:n},()=>c);
+// окремі зсуви світильників групи: io[k] = [уздовж, поперек найдовшої стіни], см — група лишається, кожен може стояти по-своєму
+function ceilXY(r,p,segs,c){ const o=ceilXY0(r,p,segs,c); if(!p.io?.some(Boolean)||!segs?.length) return o; const w=ceilGeo(segs,c), W=w.W(w.longest());
+  return o.map((q,k)=>{ const d=p.io[k]; return d?[q[0]+W.u[0]*d[0]+W.nn[0]*d[1],q[1]+W.u[1]*d[0]+W.nn[1]*d[1]]:q }) }
+function ceilXY0(r,p,segs,c){ const n=Math.max(1,p.n||1), m=ceilDef(p); if(!segs?.length) return Array.from({length:n},()=>c);
   const G=ceilGeo(segs,c), out=[], sh=l=>{ if(!(p.gx||p.gy)) return l; const w=G.W(G.longest()); return l.map(q=>[q[0]+w.u[0]*(p.gx||0)+w.nn[0]*(p.gy||0),q[1]+w.u[1]*(p.gx||0)+w.nn[1]*(p.gy||0)]) };
   if(m==="w"){ const a=ceilA(G,p), b=ceilB(G,p,a), da=p.da??Math.round(G.dist(a,G.ctr)), db=b==null?0:p.db??Math.round(G.dist(b,G.ctr)), sp=p.sp||100;
     const o=b==null?G.ctr:G.X(G.off(a,da),G.off(b,db))||G.ctr, u=G.W(a).u; for(let k=0;k<n;k++) out.push([o[0]+u[0]*sp*k*(G.dist(b??a,[o[0]+u[0],o[1]+u[1]])>=G.dist(b??a,o)?1:-1),o[1]+u[1]*sp*k*(G.dist(b??a,[o[0]+u[0],o[1]+u[1]])>=G.dist(b??a,o)?1:-1)]); return out }
@@ -238,7 +241,10 @@ function ceilXY(r,p,segs,c){ const n=Math.max(1,p.n||1), m=ceilDef(p); if(!segs?
   // по центру: кілька — у ряд уздовж довшої стіни; інші предмети «по центру» в цій кімнаті трохи зсуваються
   const cs=(r.pts||[]).filter(q=>q.wall<0&&ceilDef(q)==="c"), k0=Math.max(0,cs.indexOf(p)), sh0=(k0?(k0%2?1:-1)*Math.ceil(k0/2)*55:0), {x1,x2,y1,y2}=G.bb, hor=x2-x1>=y2-y1;
   for(let k=0;k<n;k++){ const t=(n>1?((k+.5)/n-.5)*(hor?x2-x1:y2-y1):0)+sh0; out.push(hor?[G.ctr[0]+t,G.ctr[1]]:[G.ctr[0],G.ctr[1]+t]) } return sh(out) }
-function ceilDesc(r,p){ const d0=ceilDesc0(r,p); return d0&&(p.gx||p.gy)&&["g","c"].includes(ceilDef(p))?d0+`, зсунуто на ${fin(Math.abs(p.gx||0))} / ${fin(Math.abs(p.gy||0))} см`:d0 }
+function ceilDesc(r,p){ let d0=ceilDesc0(r,p); if(d0&&(p.gx||p.gy)&&["g","c"].includes(ceilDef(p))) d0+=`, зсунуто на ${fin(Math.abs(p.gx||0))} / ${fin(Math.abs(p.gy||0))} см`;
+  const n=Math.max(1,p.n||1), mv=(p.io||[]).slice(0,n).map((d,k)=>d?k:-1).filter(k=>k>=0), s=roomStat(r); if(!d0||!mv.length||!s) return d0;
+  const P=s.g.P, xs=P.map(q=>q[0]), ys=P.map(q=>q[1]), segs=P.map((q,i)=>[q,P[(i+1)%P.length]]), cc=labelPt(P,{x1:Math.min(...xs),y1:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}), G=ceilGeo(segs,cc), a=ceilA(G,p), b=ceilB(G,p,a), xy=ceilXY(r,p,segs,cc);
+  return d0+"; окремо: "+mv.map(k=>`№${k+1} — ${fin(Math.abs(G.dist(a,xy[k])))} см від ст.${a+1}${b!=null?`, ${fin(Math.abs(G.dist(b,xy[k])))} см від ст.${b+1}`:""}`).join("; ") }
 function ceilDesc0(r,p){ const m=ceilDef(p), n=Math.max(1,p.n||1), s=roomStat(r), segs=s?s.g.P.map((q,i,P)=>[q,P[(i+1)%P.length]]):[]; if(!segs.length) return "";
   const G=ceilGeo(segs,[0,0]), a=ceilA(G,p);
   if(m==="w"){ const b=ceilB(G,p,a); return `від ст.${a+1} — ${fin(p.da??Math.round(G.dist(a,G.ctr)))} см, від ст.${b==null?"?":b+1} — ${b==null?"":fin(p.db??Math.round(G.dist(b,G.ctr)))+" см"}${n>1?`, крок ${fin(p.sp||100)} см`:""}` }
@@ -330,7 +336,8 @@ function ceilEd(r,p){ const s=roomStat(r); if(!s) return ""; const m=ceilDef(p),
   else if(m==="g") b2=`<div class="pl-g2">${f("Рядів","rows",p.rows,"авто")}${f("Від стін, см","mg",p.mg,"50")}</div>`;
   else if(m==="p") b2=`<div class="pl-g2">${f("Від стін, см","da",p.da,"30")}</div>`;
   return `<div style="margin-bottom:10px"><div class="pl-sec" style="margin:0 0 6px">Де на стелі</div><div class="pl-row" style="margin-bottom:8px">${Object.entries(CEIL_M).filter(([k])=>n>1||!["g","l","p"].includes(k)||k==="l").map(([k,l])=>ch("ceilM",k,m===k,l)).join("")}</div>${b2}
-   <p class="pl-hint" style="margin:6px 0 0"><span id="plCeilD">${esc(ceilDesc(r,p))}</span>. Номери стін — як на схемі вгорі.${n===1&&p.t==="spot"?" Кількість більше 1 — з'являться «Сіткою» і «По периметру».":""}</p></div>` }
+   ${n>1?`<div class="pl-row" style="margin-top:8px"><span class="pl-mut">Пальцем тягну:</span>${ch("grpAll",0,!grpAll,"Один світильник")}${ch("grpAll",1,grpAll,"Усю групу")}${(p.io||[]).slice(0,n).some(Boolean)?`<button class="pl-b pl-sm" data-a="ioClr">↺ Вирівняти окремі (${(p.io||[]).slice(0,n).filter(Boolean).length})</button>`:""}</div>`:""}
+   <p class="pl-hint" style="margin:6px 0 0"><span id="plCeilD">${esc(ceilDesc(r,p))}</span>. Номери стін — як на схемі вгорі${n>1?"; номери світильників — біля кожного, коли точку відкрито":""}.${n===1&&p.t==="spot"?" Кількість більше 1 — з'являться «Сіткою» і «По периметру».":""}</p></div>` }
 // точки: електрика, сантехніка, прилади ---------- (маркер для вставки нижче)
 // примітиви для значків і приладів
 const sR=(x,y,w,h,rx,c)=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" rx="${rx||0}" class="${c||"pl-fo"}"/>`;
@@ -456,7 +463,7 @@ function ptsSVG(r,segs,c,fs,ww,big){ const rad=fs*(big?.6:.42), cl=(r.pts||[]).f
       if(e2?.c&&e2!==e) o+=`<circle cx="${x}" cy="${y}" r="${rad*1.62}" fill="none" stroke="${e2.c}" stroke-width="${rad*.26}" class="pl-nop"/>`;
       if(e?.c) o+=`<circle cx="${x}" cy="${y}" r="${rad*1.28}" fill="none" stroke="${e.c}" stroke-width="${rad*.3}" class="pl-nop"/>`; return o };
     const keys=([x,y])=>{ if(!CC||p.t!=="sw") return ""; const K=swK(p), d=rad*.7; let o=""; for(let j=0;j<K;j++){ const e=CC.C.get(p.id+":"+j); if(e) o+=`<circle cx="${x-(K-1)*d/2+j*d}" cy="${y-rad*1.5}" r="${rad*.32}" fill="${e.c}" stroke="#fff" stroke-width="${rad*.08}" class="pl-nop"/>` } return o };
-    if(p.wall<0){ ceilXY(r,p,segs,c).forEach(q=>{ s+=hit(q)+ring(q)+one(q)+msb(q) }); s1+=`<g${dg}>${s}</g>`; return }
+    if(p.wall<0){ const cx=ceilXY(r,p,segs,c), nn=cx.length; cx.forEach((q,k)=>{ s+=`<g data-k="${k}">${hit(q)+ring(q)+one(q)+msb(q)}${on&&nn>1?`<text x="${q[0]+rad*1.05}" y="${q[1]-rad*.95}" font-size="${rad*.95}" class="pl-tw pl-dimt">${k+1}</text>`:""}</g>` }); s1+=`<g${dg}>${s}</g>`; return }
     const [x,y]=ptXY(p,segs,c,rad,ww,ci,cl); s+=hit([x,y])+ring([x,y])+one([x,y])+msb([x,y])+keys([x,y]);
     if(p.n>1) s+=`<text x="${x+rad*1.1}" y="${y-rad*.8}" font-size="${rad*.85}" class="pl-tx">×${p.n}</text>`; s1+=`<g${dg}>${s}</g>` });
   return s0+s1 }
@@ -1063,7 +1070,7 @@ function renderSketch(){ const r=RM(), e=$p("#plSketch"); if(!r||!e) return; e.c
   requestAnimationFrame(()=>{ if(root&&e.isConnected) root.style.setProperty("--plSk",(pin?e.offsetHeight:0)+"px") }) }
 
 /* ---------- стан ---------- */
-let nzMode=0, nzBr=3, dockTo=null, dockAl="s", nudge=10, expMenu=false, expBusy=false, lastFr=0, lay={e:1,w:1,r:0,h:1,m:1,l:1,v:1}, openPt=null, openLed=null, ledPick=0, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
+let grpAll=0, ioK=null, nzMode=0, nzBr=3, dockTo=null, dockAl="s", nudge=10, expMenu=false, expBusy=false, lastFr=0, lay={e:1,w:1,r:0,h:1,m:1,l:1,v:1}, openPt=null, openLed=null, ledPick=0, pickW=null, actW=null, pin=(()=>{ try{ return localStorage.getItem("pl.pin")!=="0" }catch(_){ return true } })();
 let P=null, ctx=null, root=null, view="plan", fid=null, rid=null, sel=null, openEd=null, addFl=false, tmr=null, dirty=false, roomBk=null, undoFn=null, undoT=null;
 const PH={};
 const FL=()=>P&&(P.floors.find(f=>f.id===fid)||P.floors[0]);
@@ -1685,7 +1692,9 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "ltG2":{ const o=(r.pts||[]).find(x=>x.id===openPt); if(!o) break; if(o.g2){ delete o.g2; delete o.sw2 } else o.g2=1; touch(); updLive(); break }
   case "ptMs":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; if(p.ms) delete p.ms; else p.ms=1; touch(); updLive(); break }
   case "motCtl":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; const all=(r.pts||[]).filter(q=>["lamp","spot","sconce"].includes(q.t)&&!q.ms).map(q=>q.id), cur=new Set(p.ctl||all), id=b.dataset.id; if(cur.has(id)) cur.delete(id); else cur.add(id); const l=all.filter(x=>cur.has(x)); if(l.length===all.length) delete p.ctl; else p.ctl=l; touch(); updLive(); break }
-  case "ceilM":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.cm=b.dataset.v; delete p.gx; delete p.gy; touch(); updLive(); break }
+  case "grpAll": grpAll=+b.dataset.v?1:0; updLive(); break;
+  case "ioClr":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; const old=p.io; delete p.io; touch(); updLive(); undoToast("Світильники вирівняно",()=>{ p.io=old; touch(); updLive() }); break }
+  case "ceilM":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.cm=b.dataset.v; delete p.gx; delete p.gy; delete p.io; touch(); updLive(); break }
   case "ceilWa":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.ca=+b.dataset.v; delete p.da; if(p.cb===p.ca) delete p.cb; touch(); updLive(); break }
   case "ceilWb":{ const p=(r.pts||[]).find(x=>x.id===openPt); if(!p) break; p.cb=+b.dataset.v; delete p.db; touch(); updLive(); break }
   case "dkTo": dockTo=dockTo===b.dataset.id?null:b.dataset.id; render(); break;
@@ -1851,7 +1860,8 @@ function ptDimTop(r,segs,c,fs,ww){ const p=(r.pts||[]).find(q=>q.id===openPt), d
     if(x>1) s+=ln(P(0,off),P(x,off))+tx(P(x/2,off+fs*.55),x);
     if(L-x-W>1) s+=ln(P(x+W,off),P(L,off))+tx(P((x+W+L)/2,off+fs*.55),L-x-W);
     return s }
-  if(p.wall<0&&(Math.max(1,p.n||1)===1||ceilDef(p)==="w")){ const G=ceilGeo(segs,c), a=ceilA(G,p), b=ceilB(G,p,a), o=ceilXY(r,p,segs,c)[0];
+  const nk=Math.max(1,p.n||1), kk=nk===1?0:ioK!=null&&ioK<nk?ioK:ceilDef(p)==="w"?0:null;
+  if(p.wall<0&&kk!=null){ const G=ceilGeo(segs,c), a=ceilA(G,p), b=ceilB(G,p,a), o=ceilXY(r,p,segs,c)[kk];
     [a,b].forEach(i=>{ if(i==null) return; const w=G.W(i), dd=G.dist(i,o), F=[o[0]-w.nn[0]*dd,o[1]-w.nn[1]*dd]; s+=ln(o,F)+tx([(o[0]+F[0])/2+w.u[0]*fs*.5,(o[1]+F[1])/2+w.u[1]*fs*.5],Math.abs(dd)) }) }
   return s }
 /* перетягування точки пальцем чи мишею: на схемі кімнати (по стінах і стелі), на розгортці (вздовж стіни і по висоті), на плані поверху.
@@ -1860,7 +1870,7 @@ const r5=v=>Math.round(v/5)*5;
 function ptDrag(e,hit){ const kind=hit.closest("#plPlan")?"plan":hit.closest(".pl-elev")?"elev":"room", fl=FL(), r=fl?.rooms.find(x=>x.id===hit.dataset.rid); if(!r) return;
   const p=(r.pts||[]).find(q=>q.id===hit.dataset.pt), d=p&&ptDef(p); if(!d) return;
   const armed=e.pointerType!=="touch"||(kind==="plan"?sel===r.id:openPt===p.id), host=kind==="plan"?$p("#plPlan")?.parentElement:$p("#plSketch"); if(!host) return;
-  const c0=[e.clientX,e.clientY]; let moved=false, raf=0, lastEv=null, st=null, hud=null;
+  const c0=[e.clientX,e.clientY], ki=e.target.closest?.("[data-k]")?.dataset.k; if(kind!=="plan") ioK=ki!=null?+ki:null; let moved=false, raf=0, lastEv=null, st=null, hud=null;
   const showHud=(t,ev)=>{ if(!hud){ hud=document.createElement("div"); hud.className="pl-hud"; root.appendChild(hud) } hud.textContent=t; hud.style.left=Math.max(8,Math.min(innerWidth-8-hud.offsetWidth,ev.clientX-hud.offsetWidth/2))+"px"; hud.style.top=Math.max(8,ev.clientY-74)+"px" };
   if(armed){ e.preventDefault(); try{ host.setPointerCapture(e.pointerId) }catch(_){} }
   const svgNow=()=>kind==="plan"?$p("#plPlan"):$p(kind==="elev"?"#plSketch .pl-elev":"#plSketch .pl-mini");
@@ -1874,6 +1884,11 @@ function ptDrag(e,hit){ const kind=hit.closest("#plPlan")?"plan":hit.closest(".p
       if(p.wall>=0){ let b=null; segs.forEach(([a,q],i)=>{ const L=Math.hypot(q[0]-a[0],q[1]-a[1])||1, u=[(q[0]-a[0])/L,(q[1]-a[1])/L], t=Math.max(0,Math.min(L,(pt[0]-a[0])*u[0]+(pt[1]-a[1])*u[1])), dd=Math.hypot(pt[0]-a[0]-u[0]*t,pt[1]-a[1]-u[1]*t); if(!b||dd<b.dd) b={i,t,L,dd} });
         if(!b) return; if(p.wall!==b.i){ p.wall=b.i; if(kind==="room") actW=b.i } setX(b.L,d.sz?b.t-fxW(p)/2:b.t); showHud(`Стіна ${p.wall+1}: `+wTxt(b.L),ev) }
       else{ const G=ceilGeo(segs,c), n=Math.max(1,p.n||1), m=ceilDef(p);
+        if(!st&&n>1&&!grpAll&&ki!=null){ const k=+ki; st={m:"one",k,o:[...((p.io||[])[k]||[0,0])],p0:toSvg({clientX:c0[0],clientY:c0[1]})||pt} }
+        if(st?.m==="one"){ const w=G.W(G.longest()), dx=pt[0]-st.p0[0], dy=pt[1]-st.p0[1], ox=r5(st.o[0]+dx*w.u[0]+dy*w.u[1]), oy=r5(st.o[1]+dx*w.nn[0]+dy*w.nn[1]);
+          p.io=Array.from({length:n},(_,j)=>(p.io||[])[j]||null); p.io[st.k]=ox||oy?[ox,oy]:null; if(!p.io.some(Boolean)) delete p.io;
+          const a=ceilA(G,p), bb=ceilB(G,p,a), q=ceilXY(r,p,segs,c)[st.k]; showHud(`Світильник №${st.k+1}: від стіни ${a+1} — ${fin(Math.abs(G.dist(a,q)))} см${bb!=null?`\nвід стіни ${bb+1} — ${fin(Math.abs(G.dist(bb,q)))} см`:""}`,ev) }
+        else{
         if(!st&&n>1&&(m==="g"||m==="c")) st={m:"sh",gx:p.gx||0,gy:p.gy||0,p0:toSvg({clientX:c0[0],clientY:c0[1]})||pt};
         if(!st&&n>1&&m==="p"){ const p0=toSvg({clientX:c0[0],clientY:c0[1]})||pt, ds=segs.map((_,i)=>Math.abs(G.dist(i,p0))), a=ds.indexOf(Math.min(...ds)); st={m:"p",a,da:p.da??30,p0,sg:Math.sign(G.dist(a,G.ctr))||1} }
         if(st?.m==="sh"){ const w=G.W(G.longest()), dx=pt[0]-st.p0[0], dy=pt[1]-st.p0[1]; p.gx=r5(st.gx+dx*w.u[0]+dy*w.u[1]); p.gy=r5(st.gy+dx*w.nn[0]+dy*w.nn[1]); if(!p.gx) delete p.gx; if(!p.gy) delete p.gy; showHud(`Група зсунута: ${fin(Math.abs(p.gx||0))} см уздовж, ${fin(Math.abs(p.gy||0))} см поперек`,ev) }
@@ -1884,7 +1899,7 @@ function ptDrag(e,hit){ const kind=hit.closest("#plPlan")?"plan":hit.closest(".p
           else{ const ds=segs.map((_,i)=>Math.abs(G.dist(i,pt))); a=ds.indexOf(Math.min(...ds)); bb=null; let bd=1e9; ds.forEach((v,i)=>{ if(i!==a&&!G.par(a,i)&&v<bd){ bd=v; bb=i } }) }
           const o=ceilXY(r,p,segs,c)[0], p0=toSvg({clientX:c0[0],clientY:c0[1]})||pt; st={m:m==="l"?"l":"w",a,b:bb,da:m==="l"?(p.da??40):G.dist(a,o),db:bb==null?0:G.dist(bb,o),p0} }
         const da=r5(st.da+G.dist(st.a,pt)-G.dist(st.a,st.p0));
-        if(st.m==="l"){ p.da=Math.max(5,da); showHud(`Від стіни ${st.a+1}: ${fin(p.da)} см`,ev) } else{ p.cm="w"; p.ca=st.a; p.da=da; if(st.b!=null){ p.cb=st.b; p.db=r5(st.db+G.dist(st.b,pt)-G.dist(st.b,st.p0)) } showHud(`Від стіни ${st.a+1}: ${fin(Math.abs(p.da))} см${st.b!=null?`\nвід стіни ${st.b+1}: ${fin(Math.abs(p.db))} см`:""}`,ev) } } } }
+        if(st.m==="l"){ p.da=Math.max(5,da); showHud(`Від стіни ${st.a+1}: ${fin(p.da)} см`,ev) } else{ p.cm="w"; p.ca=st.a; p.da=da; if(st.b!=null){ p.cb=st.b; p.db=r5(st.db+G.dist(st.b,pt)-G.dist(st.b,st.p0)) } showHud(`Від стіни ${st.a+1}: ${fin(Math.abs(p.da))} см${st.b!=null?`\nвід стіни ${st.b+1}: ${fin(Math.abs(p.db))} см`:""}`,ev) } } } } }
     if(kind==="plan"){ const sv=$p("#plPlan"); if(sv) sv.outerHTML=planSVG(fl) } else renderSketch() };
   const mv=ev=>{ if(!armed) return; if(!moved&&Math.hypot(ev.clientX-c0[0],ev.clientY-c0[1])<6) return;
     moved=true; lastEv=ev; if(!raf) raf=requestAnimationFrame(()=>{ raf=0; apply(lastEv) }) };
