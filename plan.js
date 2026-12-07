@@ -506,41 +506,59 @@ function ledFeed(r,l){ const s=roomStat(r); if(!s) return null; const lens=s.g.l
 function ledPsuAt(r,l,f){ const m=l.ps||"fp"; if(m==="panel") return {panel:1};
   if(m==="wall"){ const lens=roomStat(r)?.g.lens||[], w=l.pw!=null&&l.pw<lens.length?l.pw:f?.w; if(w==null) return null; const L=lens[w]; return {w,x:Math.min(Math.max(0,l.po??(f&&f.w===w?f.x:L/2)),L),h:l.ph??(r.H||270)-30} }
   return f?{...f,fp:1}:null }
-// потужність, блок живлення (запас 25 %), провід від блока до стрічки — переріз за струмом і втратою напруги до 3 %
-function ledPow(r,l,panel){ const m=ledLen(r,l)/100, vt=ledVt(l), W=Math.round(m*ledWm(l)), f=ledFeed(r,l), o={m,vt,W,f,run:LED_RUN[vt]};
-  o.feeds=Math.max(1,Math.ceil(m/o.run-.001)); if(vt==="220"||!(m>0)) return o;
-  const need=W*1.25, n=Math.max(1,Math.ceil(need/LED_PS[LED_PS.length-1])); o.n=n; o.ps=LED_PS.find(x=>x>=need/n)||LED_PS[LED_PS.length-1]; o.mode=l.ps||"fp"; o.at=ledPsuAt(r,l,f);
-  let d=null; if(o.mode==="fp") d=0;
-  else if(f&&o.at){ const sg=place(r).segs, fxy=sg[f.w]&&wallXY(sg[f.w],f.x), pxy=o.at.panel?panel?.xy:sg[o.at.w]&&wallXY(sg[o.at.w],o.at.x), ph=o.at.panel?panel?.h:o.at.h;
-    if(fxy&&pxy) d=Math.hypot(pxy[0]-fxy[0],pxy[1]-fxy[1])*1.15+Math.abs((ph??0)-f.h) }
-  o.lvL=d==null?null:Math.round((d/100+.5)*10)/10; o.I=Math.round(W/+vt/n*10)/10;
-  if(o.lvL!=null){ let i=LV_I.findIndex(a=>a>=o.I); if(i<0) i=LV_S.length-1; const vd=s=>2*o.lvL*o.I*.0175/s/+vt*100;
-    while(i<LV_S.length-1&&vd(LV_S[i])>LV_VD) i++; o.sec=LV_S[i]; o.vd=Math.round(vd(o.sec)*10)/10 }
+// шлях стрічки від першої точки підключення: відрізки на стінах [{w,x1,x2,h,rev}] — по ньому ставимо наступні точки
+function ledPath(r,l,f){ const s=roomStat(r); if(!s||!f) return []; const lens=s.g.lens, n=lens.length;
+  if(l.k==="ceil"||l.k==="skirt"){ const ws=ledWs(l,n), iv=i=>l.k==="ceil"?[[0,lens[i]]]:ledFree(r,i,lens[i]), k0=Math.max(0,ws.indexOf(f.w)), ord=[...ws.slice(k0),...ws.slice(0,k0)], out=[];
+    ord.forEach((i,j)=>iv(i).forEach(([a,b])=>{ if(j===0&&i===f.w){ if(b>f.x) out.push({w:i,x1:Math.max(a,f.x),x2:b,h:f.h}) } else out.push({w:i,x1:a,x2:b,h:f.h}) }));
+    if(ws.includes(f.w)) iv(f.w).forEach(([a,b])=>{ if(a<f.x) out.push({w:f.w,x1:a,x2:Math.min(b,f.x),h:f.h}) });
+    return out.filter(q=>q.x2-q.x1>=1) }
+  if(l.k==="fx"){ const p=ledFxPt(r,l), L=p&&lens[p.wall]; if(!L) return []; const x=fxX(p,L); return [{w:p.wall,x1:x,x2:x+fxW(p),h:f.h,rev:!!l.fe}] }
+  if(l.k==="wall"&&l.o!=="v"&&l.len>0&&l.wall<n){ const L=lens[l.wall], x=clampX(l.off==null?(L-l.len)/2:offL(l,L,l.len),L,l.len); return [{w:l.wall,x1:x,x2:Math.min(L,x+l.len),h:f.h,rev:!!l.fe}] }
+  return [] }
+const ledAt=(path,t)=>{ for(const q of path){ const L=q.x2-q.x1; if(t<=L+1e-6) return {w:q.w,x:q.rev?q.x2-t:q.x1+t,h:q.h}; t-=L } const q=path[path.length-1]; return q?{w:q.w,x:q.rev?q.x1:q.x2,h:q.h}:null };
+/* потужність і живлення: довга стрічка ділиться на рівні ділянки (12 В — до 5 м, 24 В — до 10 м, 220 В — до 50 м), у кожної своя точка підключення по шляху стрічки;
+   блок «біля точки» — на кожну ділянку свій (запас 25 %); «на стіні» чи «у щитку» — блоки в одному місці і провід до кожної точки; провід ПВС — за струмом і втратою до 3 % */
+function ledPow(r,l,panel){ const m=ledLen(r,l)/100, vt=ledVt(l), W=Math.round(m*ledWm(l)), f=ledFeed(r,l), o={m,vt,W,f,run:LED_RUN[vt],N:0,units:[]};
+  const k=Math.max(1,Math.ceil(m/o.run-.001)); o.feeds=k; o.rw=Math.round(W/k);
+  const path=ledPath(r,l,f), PL=path.reduce((a,q)=>a+q.x2-q.x1,0); o.fs=f?[f]:[]; if(f&&k>1&&PL>0) for(let j=1;j<k;j++){ const q=ledAt(path,PL*j/k); if(q) o.fs.push(q) }
+  if(!(m>0)||vt==="220") return o;
+  o.mode=l.ps||"fp"; o.at=ledPsuAt(r,l,f); const sg=place(r).segs, xyOf=q=>sg[q.w]&&wallXY(sg[q.w],q.x), rI=o.rw/+vt;
+  const size=need=>{ const n=Math.max(1,Math.ceil(need/LED_PS[LED_PS.length-1])); return {n,ps:LED_PS.find(x=>x>=need/n)||LED_PS[LED_PS.length-1]} };
+  const lvFor=(L,I)=>{ I=Math.round(I*10)/10; if(L==null) return {L:null,I}; let i=LV_I.findIndex(a=>a>=I); if(i<0) i=LV_S.length-1; const vd=s=>2*L*I*.0175/s/+vt*100; while(i<LV_S.length-1&&vd(LV_S[i])>LV_VD) i++; return {L,I,sec:LV_S[i],vd:Math.round(vd(LV_S[i])*10)/10} };
+  if(o.mode==="fp") for(let j=0;j<k;j++){ const z=size(o.rw*1.25); o.units.push({at:o.fs[j]||null,j,...z,lvs:[lvFor(.5,rI/z.n)]}) }
+  else{ const z=size(W*1.25), pxy=o.at?.panel?panel?.xy:o.at&&xyOf(o.at), ph=o.at?.panel?panel?.h:o.at?.h;
+    o.units.push({at:o.at,...z,lvs:Array.from({length:k},(_,j)=>{ const q=o.fs[j], fxy=q&&xyOf(q); return lvFor(pxy&&fxy?Math.round(((Math.hypot(pxy[0]-fxy[0],pxy[1]-fxy[1])*1.15+Math.abs((ph??0)-q.h))/100+.5)*10)/10:null,rI) })}) }
+  o.units.forEach(u=>{ o.N+=u.n }); o.ps=Math.max(...o.units.map(u=>u.ps)); o.n=o.N; const lv=o.units.flatMap(u=>u.lvs); o.vd=Math.max(0,...lv.map(x=>x.vd||0)); o.lvT=Math.round(lv.reduce((a,x)=>a+(x.L||0),0)*10)/10; o.noL=lv.some(x=>x.L==null);
   return o }
 const lvTxt=v=>String(v).replace(".",",");
+const nTochok=n=>n+" "+(n%10===1&&n%100!==11?"точка":[2,3,4].includes(n%10)&&!(n%100>=12&&n%100<=14)?"точки":"точок");
 function ledPwTxt(r,l,P){ P=P||ledPow(r,l,flItems(FL()).panel); if(!(P.m>0)) return "Внесіть довжину — порахую потужність і блок живлення.";
   let t=`≈ <b>${P.W} Вт</b> (${lvTxt(ledWm(l))} Вт/м × ${f2(P.m)} м). `;
-  if(P.vt==="220") t+="220 В — без блока живлення: кабель від групи світла доходить до точки підключення, там шнур із випрямлячем.";
-  else{ t+=`Блок живлення <b>${P.vt} В ${P.ps} Вт${P.n>1?" × "+P.n:""}</b> (запас 25 %). `;
-    if(P.lvL!=null) t+=`Від блока до стрічки — ПВС 2×${lvTxt(P.sec)}, ≈ ${lvTxt(P.lvL)} м${P.mode==="fp"?" (блок поруч)":""}, струм ${lvTxt(P.I)} А, втрата ${lvTxt(P.vd)} %. `;
-    else if(P.mode==="panel") t+="Щиток не поставлено — довжину дроту не порахувати. ";
-    t+="Кабель 220 В від групи світла — до блока." }
-  if(P.vd>LV_VD) t+=`<br><b>⚠ Блок надто далеко: навіть ПВС 2×10 дає втрату ${lvTxt(P.vd)} % — перенесіть ближче.</b>`;
-  if(P.feeds>1) t+=`<br><b>⚠ ${P.vt} В стрічку живлять з одного кінця не довше ${P.run} м, а тут ${f2(P.m)} м — потрібно ${P.feeds} ${P.feeds<5?"точки":"точок"} підключення (з обох кінців або відводом).</b>`;
+  const part=P.feeds>1?`Стрічку поділено на ${P.feeds} ділянки по ≈ ${f2(P.m/P.feeds)} м (${P.vt} В — не довше ${P.run} м від однієї точки), у кожної своя точка підключення (○ ${P.fs.map((_,j)=>j+1).join(", ")} на кресленні). `:"";
+  if(P.vt==="220") t+=part+(P.feeds>1?"Без блоків живлення: до кожної точки — кабель від групи світла і шнур із випрямлячем.":"220 В — без блока живлення: кабель від групи світла доходить до точки підключення, там шнур із випрямлячем.");
+  else{ const u=P.units, lv=u.flatMap(x=>x.lvs), u0=u[0];
+    if(P.mode==="fp") t+=part+(P.feeds>1?`Біля кожної точки — свій блок <b>${P.vt} В ${u0.ps} Вт</b>${u0.n>1?" × "+u0.n:""} (запас 25 %), разом <b>${P.N} шт</b> — «БЖ» на кресленні. Провід ПВС 2×${lvTxt(lv[0].sec)} ≈ 0,5 м до кожної.`:`Блок живлення <b>${P.vt} В ${u0.ps} Вт${u0.n>1?" × "+u0.n:""}</b> (запас 25 %) біля точки підключення, провід ПВС 2×${lvTxt(lv[0].sec)} ≈ 0,5 м.`);
+    else{ t+=part+`Блок${P.N>1?"и":""} живлення <b>${P.vt} В ${u0.ps} Вт${u0.n>1?" × "+u0.n:""}</b> (запас 25 %) ${P.mode==="panel"?"у щитку":"на стіні"}. `;
+      if(P.noL) t+=P.mode==="panel"&&!flItems(FL()).panel?"Щиток не поставлено — довжину дроту не порахувати. ":"";
+      else t+=`Провід ПВС до ${P.feeds>1?"кожної точки":"стрічки"}: ${lv.map(x=>`2×${lvTxt(x.sec)} ≈ ${lvTxt(x.L)} м`).join(", ")} (струм ${lvTxt(lv[0].I)} А, втрата до ${lvTxt(P.vd)} %). ` }
+    t+=` Кабель 220 В від групи світла — до ${P.mode==="fp"&&P.N>1?"кожного блока":"блока"}.` }
+  if(P.vd>LV_VD) t+=`<br><b>⚠ Блок надто далеко: навіть ПВС 2×10 дає втрату ${lvTxt(P.vd)} % — перенесіть ближче або виберіть «Біля точки підключення».</b>`;
+  if(P.feeds>P.fs.length) t+=`<br><b>⚠ Потрібно ${nTochok(P.feeds)} підключення — для цієї ділянки місця на кресленні не визначити, позначте їх майстру.</b>`;
   return t }
-// позначки: точка підключення — кружечок на стрічці, блок живлення — «БЖ», пунктир — провід між ними
-function ledPwTop(r,l,U,nS,ww,on){ if(!(ledLen(r,l)>0)) return ""; const f=ledFeed(r,l); if(!f||f.w>=nS) return ""; let s="";
-  const P=(i,x,d)=>{ const {a,u,n}=U(i); return [a[0]+u[0]*x+n[0]*d,a[1]+u[1]*x+n[1]*d] }, F=P(f.w,f.x,ww*1.4);
-  if(ledVt(l)!=="220"){ const at=ledPsuAt(r,l,f); let B=null;
-    if(at?.fp) B=P(f.w,f.x,ww*5.5); else if(at&&!at.panel&&at.w<nS){ B=P(at.w,at.x,ww*3.6); s+=`<line x1="${B[0]}" y1="${B[1]}" x2="${F[0]}" y2="${F[1]}" class="pl-ledlv" stroke-width="${ww*.35}" stroke-dasharray="${ww*.9} ${ww*.6}"/>` }
-    if(B){ const w=ww*6.6, h=ww*4.2; s+=`<g class="pl-ledb${on}"><rect x="${B[0]-w/2}" y="${B[1]-h/2}" width="${w}" height="${h}" rx="${ww*.8}" stroke-width="${ww*.4}"/><text x="${B[0]}" y="${B[1]}" font-size="${ww*2.8}">БЖ</text></g>` } }
-  return s+`<circle cx="${F[0]}" cy="${F[1]}" r="${ww*1.15}" class="pl-ledf${on}" stroke-width="${ww*.5}"/>` }
-function ledPwElev(r,l,i,L,H,Y,fs,on){ if(!(ledLen(r,l)>0)) return ""; const f=ledFeed(r,l); if(!f) return ""; let s="";
-  const fy=Y(f.h), box=(x,y)=>{ const w=fs*2.1, h=fs*1.25; return `<g class="pl-ledb${on}"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${fs*.25}" stroke-width="${fs*.12}"/><text x="${x}" y="${y}" font-size="${fs*.8}">БЖ</text></g>` };
-  if(ledVt(l)!=="220"){ const at=ledPsuAt(r,l,f);
-    if(at?.fp&&f.w===i) s+=box(Math.min(Math.max(fs*1.1,f.x),L-fs*1.1),f.h>H-40?fy+fs*1.3:fy-fs*1.3);
-    else if(at&&!at.panel&&at.w===i){ const ay=Y(at.h); if(f.w===i) s+=`<polyline points="${at.x},${ay} ${at.x},${fy} ${f.x},${fy}" class="pl-ledlv" stroke-width="${fs*.12}" stroke-dasharray="${fs*.4} ${fs*.25}"/>`; s+=box(at.x,ay) } }
-  if(f.w===i) s+=`<circle cx="${f.x}" cy="${fy}" r="${fs*.32}" class="pl-ledf${on}" stroke-width="${fs*.14}"/>`;
+// позначки: точки підключення — кружечки на стрічці, блоки живлення — «БЖ», пунктир — провід від блока, що стоїть окремо
+function ledPwTop(r,l,U,nS,ww,on){ if(!(ledLen(r,l)>0)) return ""; const P0=ledPow(r,l,null); if(!P0.fs.length) return ""; let s="";
+  const P=(i,x,d)=>{ const {a,u,n}=U(i); return [a[0]+u[0]*x+n[0]*d,a[1]+u[1]*x+n[1]*d] }, box=B=>{ const w=ww*6.6, h=ww*4.2; return `<g class="pl-ledb${on}"><rect x="${B[0]-w/2}" y="${B[1]-h/2}" width="${w}" height="${h}" rx="${ww*.8}" stroke-width="${ww*.4}"/><text x="${B[0]}" y="${B[1]}" font-size="${ww*2.8}">БЖ</text></g>` };
+  const F=P0.fs.filter(q=>q.w<nS).map(q=>P(q.w,q.x,ww*1.4));
+  if(P0.vt!=="220"){ if(P0.mode==="fp") P0.fs.forEach(q=>{ if(q.w<nS) s+=box(P(q.w,q.x,ww*5.5)) });
+    else{ const at=P0.at; if(at&&!at.panel&&at.w<nS){ const B=P(at.w,at.x,ww*3.6); F.forEach(Fq=>{ s+=`<line x1="${B[0]}" y1="${B[1]}" x2="${Fq[0]}" y2="${Fq[1]}" class="pl-ledlv" stroke-width="${ww*.35}" stroke-dasharray="${ww*.9} ${ww*.6}"/>` }); s+=box(B) } } }
+  F.forEach(Fq=>{ s+=`<circle cx="${Fq[0]}" cy="${Fq[1]}" r="${ww*1.15}" class="pl-ledf${on}" stroke-width="${ww*.5}"/>` });
+  return s }
+function ledPwElev(r,l,i,L,H,Y,fs,on){ if(!(ledLen(r,l)>0)) return ""; const P0=ledPow(r,l,null); if(!P0.fs.length) return ""; let s="";
+  const box=(x,y)=>{ const w=fs*2.1, h=fs*1.25; return `<g class="pl-ledb${on}"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${fs*.25}" stroke-width="${fs*.12}"/><text x="${x}" y="${y}" font-size="${fs*.8}">БЖ</text></g>` };
+  const here=P0.fs.map((q,j)=>({...q,j})).filter(q=>q.w===i);
+  if(P0.vt!=="220"){ if(P0.mode==="fp") here.forEach(q=>{ s+=box(Math.min(Math.max(fs*1.1,q.x),L-fs*1.1),q.h>H-40?Y(q.h)+fs*1.3:Y(q.h)-fs*1.3) });
+    else{ const at=P0.at; if(at&&!at.panel&&at.w===i){ const ay=Y(at.h); here.forEach(q=>{ s+=`<polyline points="${at.x},${ay} ${at.x},${Y(q.h)} ${q.x},${Y(q.h)}" class="pl-ledlv" stroke-width="${fs*.12}" stroke-dasharray="${fs*.4} ${fs*.25}"/>` }); s+=box(at.x,ay) } } }
+  here.forEach(q=>{ s+=`<circle cx="${q.x}" cy="${Y(q.h)}" r="${fs*.32}" class="pl-ledf${on}" stroke-width="${fs*.14}"/>`+(P0.fs.length>1?`<text x="${q.x}" y="${q.h>H-40?Y(q.h)+fs*.75:Y(q.h)-fs*.5}" font-size="${fs*.5}" text-anchor="middle" class="pl-ledn">${q.j+1}</text>`:"") });
   return s }
 // вигляд зверху: стеля — суцільна лінія трохи всередині, плінтус — пунктир біля стіни, прилад — обвідка, відрізок — лінія чи крапка
 function ledTop(r,segs,ww,top){ if(!lay.l||!(r.led||[]).length) return ""; let s=""; const nS=segs.length;
@@ -669,12 +687,10 @@ function elDesign(fl,F){ F=F||flItems(fl); const S=elSet(), ph3=S.ph===3, panel=
     if(t==="sockp"){ x.kw=+x.q.kw>0?+x.q.kw:2; x.cnt=1; x.el={ln:"ded",sock:1}; x.nm="Силова розетка"; Dd.push(x); return }
     if(t==="sock"){ x.cnt=x.n; x.kw=.3*x.n; So.push(x) } });
   fl.rooms.forEach(r=>{ const pl=place(r); if(pl.ph) return; const c=labelPt(pl.Q,pl.bb), H=r.H||270, m=ledTot(r)/100;
-    if(m>0) (r.led||[]).forEach(l=>{ const P=ledPow(r,l,panel); if(!(P.m>0)) return; let xy=c, h=H, inP=0;
-      let wi=null, wx=null;
-      if(P.vt==="220"){ if(P.f&&pl.segs[P.f.w]){ xy=wallXY(pl.segs[P.f.w],P.f.x); h=P.f.h; wi=P.f.w; wx=P.f.x } }
-      else if(P.at?.panel){ if(panel){ xy=panel.xy; h=panel.h; inP=1 } }
-      else if(P.at&&pl.segs[P.at.w]){ xy=wallXY(pl.segs[P.at.w],P.at.x); h=P.at.h; wi=P.at.w; wx=P.at.x }
-      Lt.push({r,t:"led",l,P,h,H,xy,n:1,cnt:P.n||1,kw:P.W/1000,inP,wet:isWet(r),...(wi!=null?{wi,wx}:{})}) });
+    if(m>0) (r.led||[]).forEach(l=>{ const P=ledPow(r,l,panel); if(!(P.m>0)) return; const at=q=>q&&pl.segs[q.w]?{xy:wallXY(pl.segs[q.w],q.x),h:q.h,wi:q.w,wx:q.x}:{xy:c,h:H};
+      // 220 В і блоки біля точок — кабель групи світла до кожної точки; блоки в одному місці — до них
+      if(P.vt==="220"||P.mode==="fp") for(let j=0;j<P.feeds;j++){ const u=P.units[j]; Lt.push({r,t:"led",l,P,j,u,H,n:1,cnt:u?.n||1,kw:P.rw/1000,wet:isWet(r),...at(P.fs[j])}) }
+      else{ const u=P.units[0]; Lt.push({r,t:"led",l,P,j:0,u,H,n:1,cnt:u.n,kw:P.W/1000,wet:isWet(r),...(P.at?.panel?(panel?{xy:panel.xy,h:panel.h,inP:1}:{xy:c,h:H}):at(P.at))}) } });
     if(r.wf==="el"){ const a=wfArea(r).S; if(a>0) Dd.push({r,t:"wf",h:30,H,xy:c,n:1,cnt:1,kw:Math.round(a*.15*100)/100,el:{ln:"ded",w:1,wf:1},nm:"Тепла підлога",wet:true}) } });
   const byRoom=a=>{ const m=new Map(); a.forEach(x=>{ if(!m.has(x.r.id)) m.set(x.r.id,[]); m.get(x.r.id).push(x) }); return [...m.entries()].sort((a,b)=>ri.get(a[0])-ri.get(b[0])).map(e=>e[1]) };
   const newG=(k,o)=>{ const g={k,items:[],rooms:[],kw:0,cnt:0,...o}; gs.push(g); return g }, addTo=(g,x)=>{ g.items.push(x); if(!g.rooms.includes(x.r)) g.rooms.push(x.r); g.cnt+=x.cnt||0; g.kw+=x.kw||0; x.g=g; if(x.wet) g.wet=1 };
@@ -861,7 +877,7 @@ function ruleWarn(fl,F,Wd){ F=F||flItems(fl); Wd=Wd||wtDesign(fl,F); const out=[
       if(nm.length) out.push({r,k:"c",t:has("mot")||has("motc")||pts.some(q=>q.ms)||has("sw")?`Без вимикача й датчика руху: ${nm.join(", ")}.`:"Є світло, але немає вимикача (або датчика руху).",fix:{a:"fixSw"}}) }
     roomSws(r).forEach(p=>{ for(let j=0;j<swK(p);j++){ const e=CC.C.get(p.id+":"+j); if(e&&!e.L.length) out.push({r,k:"c",t:`Вимикач ${keyLab(r,p,j)} нічого не вмикає — прив'яжіть до нього світло або зменшіть кількість клавіш.`,fix:{a:"editPt",id:p.id}}) } });
     (r.led||[]).forEach(l=>{ if(!(ledLen(r,l)>0)) return; const P=ledPow(r,l,F.panel), nm=ledName(r,l), fx={a:"editLed",id:l.id};
-      if(P.feeds>1) out.push({r,k:"e",t:`LED «${nm}»: ${P.vt} В стрічку живлять з одного кінця не довше ${P.run} м, а тут ${f2(P.m)} м — потрібно ${P.feeds} ${P.feeds<5?"точки":"точок"} підключення.`,fix:fx});
+      if(P.feeds>P.fs.length) out.push({r,k:"e",t:`LED «${nm}»: потрібно ${nTochok(P.feeds)} підключення (${P.vt} В — до ${P.run} м від однієї), а місце на кресленні не визначити — позначте майстру.`,fix:fx});
       if(P.mode==="panel"&&!F.panel) out.push({r,k:"e",t:`LED «${nm}»: блок живлення в щитку, а щиток не поставлено.`,fix:fx});
       if(P.vd>LV_VD) out.push({r,k:"e",t:`LED «${nm}»: блок живлення надто далеко від стрічки — втрата ${lvTxt(P.vd)} % навіть на ПВС 2×10. Перенесіть ближче.`,fix:fx}) });
     if(pts.some(q=>q.t==="mot"||q.t==="motc")&&!pts.some(q=>["lamp","spot","sconce"].includes(q.t))&&!(r.led||[]).length) out.push({r,k:"c",t:"Датчик руху є, а світла немає."});
@@ -911,12 +927,12 @@ function ptCalc(fl){ const res=new Map(), F=flItems(fl), E=elDesign(fl,F), Wd=wt
   fl.rooms.forEach(r=>{ const o=res.get(r.id); if(!o||place(r).ph||!(r.led||[]).length) return; const w=[], m=[], r2=v=>Math.round(v*100)/100;
     const W=(n,k,u)=>{ if(!(k>0)) return; const e=w.find(x=>x[0]===n); if(e) e[1]=r2(e[1]+k); else w.push([n,r2(k),u||"шт"]) }, M=(n,k,u)=>{ if(!(k>0)) return; const e=m.find(x=>x[0]===n); if(e) e[1]=r2(e[1]+k); else m.push([n,r2(k),u||"шт"]) };
     let N=0, Wt=0;
-    E.gs.forEach(g=>g.items.forEach(x=>{ if(x.t!=="led"||x.r!==r) return; const P=x.P; Wt+=P.W;
+    E.gs.forEach(g=>g.items.forEach(x=>{ if(x.t!=="led"||x.r!==r) return; const P=x.P; if(!x.j) Wt+=P.W;
       const sh=x.share!=null&&(g.sec===1.5||g.sec===2.5)&&g.sec===g.sec0?Math.round(x.share*10)/10:0;
       if(sh){ W("Прокладка кабелю (в гофрі)",sh,"м.п."); M(`Кабель ВВГнг 3×${sTxt(g.sec)}`,sh*1.05,"м.п.") }
-      if(P.vt==="220"){ M("Шнур живлення для LED-стрічки 220 В",P.feeds); return }
-      N+=P.n; W("Установка та підключення трансформатора",P.n); M(`Блок живлення LED ${P.vt} В ${P.ps} Вт`,P.n);
-      if(P.lvL){ const L=P.lvL*P.n; W("Прокладка кабелю (в гофрі)",L,"м.п."); M(`Провід ПВС 2×${sTxt(P.sec)}`,L*1.05,"м.п.") } }));
+      if(P.vt==="220"){ M("Шнур живлення для LED-стрічки 220 В",1); return }
+      const u=x.u; if(!u) return; N+=u.n; W("Установка та підключення трансформатора",u.n); M(`Блок живлення LED ${P.vt} В ${u.ps} Вт`,u.n);
+      u.lvs.forEach(v=>{ if(v.L){ W("Прокладка кабелю (в гофрі)",v.L,"м.п."); M(`Провід ПВС 2×${sTxt(v.sec)}`,v.L*1.05,"м.п.") } }) }));
     o.ledN=N; o.ledW=Wt; if(w.length||m.length){ const t=LED_PWR+fsuf; o.oth.set(t,{t,q:1,kx:{w,m}}) } });
   // труби опалення від котла / стояка до радіаторів — окремим рядком у приміщенні з радіаторами
   res.forEach((o,id)=>{ if(!(o.hp>0)) return; const L=Math.round(o.hp*10)/10, t="Труби опалення до радіаторів"+fsuf;
@@ -1130,7 +1146,7 @@ function wfHTML(r){ const a=wfArea(r), s=roomStat(r);
 const ledChip=(r,l)=>`<button class="pl-b pl-opc" data-a="editLed" data-id="${esc(l.id)}"><i class="pl-ledi${l.k==="skirt"?" sk":""}"></i>${esc(ledName(r,l))} <span class="pl-num">${f2(ledLen(r,l)/100)} м</span></button>`;
 function ledSum(r){ const t=ledTot(r), box=(r.led||[]).some(l=>l.k==="ceil"&&l.v==="box"&&ledLen(r,l)>0);
   if(!(r.led||[]).length) return `<p class="pl-hint" style="margin-top:0">Стрічка в кут стелі чи в ГКЛ-короб, у плінтус, навколо ванни чи тумби, у ніші — довжина рахується сама й іде в КП.</p>`;
-  const ps=(r.led||[]).map(l=>ledLen(r,l)>0?ledPow(r,l):null).filter(Boolean), nb=ps.reduce((a,P)=>a+(P.n||0),0), W=ps.reduce((a,P)=>a+P.W,0), n2=ps.filter(P=>P.vt==="220").length;
+  const ps=(r.led||[]).map(l=>ledLen(r,l)>0?ledPow(r,l):null).filter(Boolean), nb=ps.reduce((a,P)=>a+(P.N||0),0), W=ps.reduce((a,P)=>a+P.W,0), n2=ps.filter(P=>P.vt==="220").length;
   return `<p class="pl-mut" style="margin:10px 0 0">Разом ≈ <b>${f2(t/100)} м</b> стрічки, ≈ ${W} Вт · блоків живлення ${nb}${n2?` · на 220 В: ${n2}`:""}. У КП: «${LED_JOB}», «${LED_PWR}»${box?` і «Короб по периметру стелі»`:""}.</p>
   <p class="pl-hint">У кожної ділянки — напруга, точка підключення (○ на кресленні) і де стоїть блок живлення («БЖ»). Кабель 220 В іде від групи світла до блока. Вимикач — «⚡ точка» → Вимикач.</p>` }
 function lfld(label,f,val,ph){ return `<div><label class="pl-lb" for="pl-l-${f}">${label}</label><div class="pl-inp"><input id="pl-l-${f}" inputmode="decimal" autocomplete="off" data-lf="${f}" value="${fin(val)}" placeholder="${ph||"см"}"><span class="pl-eq" id="pl-eql-${f}">${eqTxt(val)}</span></div></div>` }
@@ -1513,10 +1529,10 @@ function expRows(r,T,M,E){ const s=roomStat(r); if(!s) return []; const lens=s.g
   const gOf=t=>E?.gs.find(g=>g.items.some(x=>x.t===t&&x.r===r));
   if(T==="e") (r.led||[]).forEach(l=>{ const m=ledLen(r,l); if(!(m>0)) return; const P=ledPow(r,l,E?.panel), gL=E?.gs.find(g=>g.items.some(x=>x.l===l));
     rows.push({n:++k,nm:"LED: "+ledName(r,l)+` · ${P.vt} В, ≈ ${P.W} Вт`+(CC?` — ${ctlTxt(CC,r,"led:"+l.id)}`:""),w:l.k==="wall"?String(l.wall+1):"",pos:l.k==="wall"?(l.off==null?"по центру":pos(l.fr,l.off,l.c))+`, h ${cm(l.h??(l.o==="v"?0:(r.H||270)/2))}`:l.k==="fx"?`h ${cm(l.h??5)}`:"",h:"",gr:String(gL?.n??""),q:f2(m/100)+" м"});
-    if(P.f) rows.push({n:"",nm:"↳ точка підключення стрічки (○)",w:String(P.f.w+1),pos:pos(0,P.f.x),h:cm(P.f.h),gr:"",q:"",sub:1});
-    if(P.vt==="220") rows.push({n:"",nm:`↳ 220 В без блока: кабель групи до точки підключення, шнур із випрямлячем${P.feeds>1?` × ${P.feeds}`:""}`,w:"",pos:"",h:"",gr:"",q:"",sub:1});
-    else{ const at=P.at; rows.push({n:"",nm:`↳ блок живлення ${P.vt} В ${P.ps} Вт${P.n>1?" × "+P.n:""}${P.lvL!=null?`; до стрічки ПВС 2×${lvTxt(P.sec)} ≈ ${lvTxt(P.lvL)} м`:""}`,w:at&&!at.panel?String(at.w+1):"",pos:at?.panel?"у щитку":at?.fp?"біля точки підкл.":at?pos(0,at.x):"",h:at&&!at.panel?cm(at.h):"",gr:"",q:String(P.n),sub:1}) }
-    if(P.feeds>1) rows.push({n:"",nm:`↳ ⚠ потрібно ${P.feeds} ${P.feeds<5?"точки":"точок"} підключення (довше ${P.run} м)`,w:"",pos:"",h:"",gr:"",q:"",sub:1}) });
+    P.fs.forEach((q,j)=>{ const u=P.mode==="fp"?P.units[j]:null; rows.push({n:"",nm:`↳ точка підключення${P.fs.length>1?" "+(j+1):""} (○)`+(u?` + блок ${P.vt} В ${u.ps} Вт${u.n>1?" × "+u.n:""} поруч`:""),w:String(q.w+1),pos:pos(0,q.x),h:cm(q.h),gr:"",q:u?String(u.n):"",sub:1}) });
+    if(P.vt==="220") rows.push({n:"",nm:`↳ 220 В без блока: кабель групи до ${P.feeds>1?"кожної точки":"точки підключення"}, шнур із випрямлячем${P.feeds>1?` × ${P.feeds}`:""}`,w:"",pos:"",h:"",gr:"",q:"",sub:1});
+    else if(P.mode!=="fp"){ const at=P.at, u=P.units[0], lv=u.lvs.filter(v=>v.L); rows.push({n:"",nm:`↳ блок живлення ${P.vt} В ${u.ps} Вт${u.n>1?" × "+u.n:""}${lv.length?`; ПВС ${lv.map(v=>"2×"+lvTxt(v.sec)+" ≈ "+lvTxt(v.L)+" м").join(", ")}`:""}`,w:at&&!at.panel?String(at.w+1):"",pos:at?.panel?"у щитку":at?pos(0,at.x):"",h:at&&!at.panel?cm(at.h):"",gr:"",q:String(u.n),sub:1}) }
+    if(P.feeds>P.fs.length) rows.push({n:"",nm:`↳ ⚠ потрібно ${nTochok(P.feeds)} підключення — місце визначте на об'єкті`,w:"",pos:"",h:"",gr:"",q:"",sub:1}); });
   if(r.wf&&(r.wf==="el")===(T==="e")) rows.push({n:++k,nm:r.wf==="el"?"Тепла підлога електрична":"Тепла підлога водяна",w:"підлога",pos:"без ванни, тумб, шаф",h:"",gr:r.wf==="el"?String(gOf("wf")?.n??""):"",q:f2(wfArea(r).S)+" м²"});
   return rows }
 function expSum(T){ const t={sock:0,sw:0,light:0,other:0,cold:0,hot:0,sew:0,cab:0,pipe:0,noCab:0,noPipe:0,led:0,ledN:0,wfe:0,wfw:0}, fx=new Map(), ris=new Set(); let pnl=0;
@@ -1935,7 +1951,7 @@ const CSS=`.pl{position:fixed;inset:0;z-index:1000;background:var(--bg);color:va
 .pl-skg{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}.pl-skg.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .pl-sketch .pl-mini,.pl-elev{display:block;width:100%;height:clamp(140px,30vh,300px)}
 .pl-skbar{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;min-height:36px}.pl-sm{min-height:34px;padding:0 10px;font-size:13px}.pl-pin{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
-.pl-hit{stroke:transparent;cursor:pointer;pointer-events:stroke}.pl-nop{pointer-events:none}.pl-led{stroke:#e8a900;stroke-linecap:round;fill:none}.pl-ledg{stroke:#ffc933;stroke-opacity:.32;stroke-linecap:round;fill:none}.pl-ledg.on{stroke-opacity:.7}.pl-ledp{fill:#e8a900;stroke:#ffc933;stroke-opacity:.5;stroke-width:3px}.pl-ledp.on{stroke-opacity:.9}.pl-ledf{fill:#fff;stroke:#c98a00}.pl-ledf.on{stroke:#e06d00}.pl-ledb rect{fill:#fff7d6;stroke:#c98a00}.pl-ledb text{fill:#7a5200;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:inherit}.pl-ledb.on rect{stroke:#e06d00}.pl-ledlv{stroke:#c98a00;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pl-hit{stroke:transparent;cursor:pointer;pointer-events:stroke}.pl-nop{pointer-events:none}.pl-led{stroke:#e8a900;stroke-linecap:round;fill:none}.pl-ledg{stroke:#ffc933;stroke-opacity:.32;stroke-linecap:round;fill:none}.pl-ledg.on{stroke-opacity:.7}.pl-ledp{fill:#e8a900;stroke:#ffc933;stroke-opacity:.5;stroke-width:3px}.pl-ledp.on{stroke-opacity:.9}.pl-ledf{fill:#fff;stroke:#c98a00}.pl-ledf.on{stroke:#e06d00}.pl-ledb rect{fill:#fff7d6;stroke:#c98a00}.pl-ledb text{fill:#7a5200;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:inherit}.pl-ledb.on rect{stroke:#e06d00}.pl-ledlv{stroke:#c98a00;fill:none;stroke-linecap:round;stroke-linejoin:round}.pl-ledn{fill:#7a5200;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .pl-ledi{display:inline-block;width:16px;height:5px;border-radius:3px;background:#e8a900;box-shadow:0 0 6px 1px #ffc93399;flex:none}.pl-ledi.sk{background:repeating-linear-gradient(90deg,#e8a900 0 4px,transparent 4px 7px)}.pl-acw{stroke:var(--accent);stroke-linecap:round;opacity:.55}.pl-aco{stroke:var(--warn);opacity:.45;stroke-linecap:round}
 .pl-pton circle{stroke:var(--warn)!important;stroke-width:3px!important}
 .pl-ew{fill:var(--card);stroke:var(--text);stroke-width:2px;vector-effect:non-scaling-stroke}
