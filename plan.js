@@ -32,7 +32,8 @@ function place(r){ const g=geo(r);
   Q=Q.map(p=>[p[0]-mx+(r.x||0),p[1]-my+(r.y||0)]); const xs=Q.map(p=>p[0]), ys=Q.map(p=>p[1]);
   return Object.assign({},g,{Q,segs:Q.map((p,i)=>[p,Q[(i+1)%Q.length]]),bb:{x1:Math.min(...xs),y1:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}}) }
 function roomStat(r){ const g=geo(r); if(!g) return null; const h=r.H||0; let open=0,rev=0,revA=0,sill=0,win=0,door=0,arch=0; const wo=g.lens.map(()=>0);
-  (r.ops||[]).forEach(o=>{ if(!(o.w>0&&o.h>0)||o.wall>=g.lens.length) return; const a=o.w*o.h/1e4; open+=a; wo[o.wall]+=a; rev+=(o.w+2*o.h)/100; revA+=(o.w+2*o.h)*(o.dep||0)/1e4; if(o.type==="win"){ win++; sill+=o.w/100 } else if(o.type==="door") door++; else arch++ });
+  (r.ops||[]).forEach(o=>{ if(!(o.w>0&&o.h>0)||o.wall>=g.lens.length) return; const a=o.w*o.h/1e4; open+=a; wo[o.wall]+=a; if(o.lk) return; // спільний проєм: площа стіни менша, але укоси й кількість — у джерела
+    rev+=(o.w+2*o.h)/100; revA+=(o.w+2*o.h)*(o.dep||0)/1e4; if(o.type==="win"){ win++; sill+=o.w/100 } else if(o.type==="door") door++; else arch++ });
   const gross=g.perim*h/100;
   return {g,floor:g.area,perim:g.perim,gross,open,net:Math.max(0,gross-open),rev,revA,sill,win,door,arch,wallNet:g.lens.map((l,i)=>Math.max(0,l*h/1e4-wo[i]))} }
 function sumRooms(rooms){ const t={floor:0,perim:0,gross:0,open:0,net:0,rev:0,revA:0,sill:0,win:0,door:0,arch:0,draft:0,none:[],n:0};
@@ -878,7 +879,7 @@ function wallsHTML(r){ const s=roomStat(r), pts=i=>(r.pts||[]).filter(p=>p.wall=
   if(!s) return `<div class="pl-sec">Стіни і проєми</div><p class="pl-mut" style="margin:0">Внесіть розміри, і тут з'являться стіни. На них додасте вікна, двері й фото.</p>`;
   return `<div class="pl-sec">Стіни і проєми</div>`+s.g.lens.map((len,i)=>{ const ops=(r.ops||[]).filter(o=>o.wall===i), phs=(r.ph||[]).filter(p=>p.w===i);
    return `<div class="pl-wall${actW===i?" pl-wact":""}" id="pl-wall-${i}" data-w="${i}"><div class="pl-wh" data-a="actW" data-i="${i}"><b>Стіна ${i+1}</b><span>${fm(len)} м</span><span class="pl-mut" id="pl-wnet-${i}">чисто ${f2(s.wallNet[i])} м²</span></div>
-   ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]} <span class="pl-num">${opDim(o)}</span></button>`).join("")}</div>`:""}
+   ${ops.length?`<div class="pl-row" style="margin-bottom:8px">${ops.map(o=>`<button class="pl-b pl-opc" data-a="editOp" data-id="${esc(o.id)}"><i class="pl-sw pl-sw-${o.type}"></i>${TYPES[o.type]}${o.lk?" 🔗":""} <span class="pl-num">${opDim(o)}</span></button>`).join("")}</div>`:""}
    ${ops.map(o=>openEd===o.id?opEditor(o,len):"").join("")}
    ${pts(i).length?`<div class="pl-row" style="margin-bottom:8px">${pts(i).map(ptChip).join("")}</div>`:""}
    ${pts(i).map(p=>openPt===p.id?ptEditor(p,len):"").join("")}${pickW===i?ptPicker(i):""}
@@ -909,7 +910,11 @@ function ptEditor(p,len){ const d=ptDef(p), kp=[...(d.o?[d.o]:[]),...(d.ow||[]).
   <div id="plPtErr">${ptErr(p,len)}</div>
   <div class="pl-row" style="margin-top:10px"><button class="pl-b pl-pri" data-a="closePt">Готово</button><button class="pl-b pl-dang" data-a="delPt">Видалити</button></div></div>` }
 const ptPicker=i=>`<div class="pl-oped">${PT_GR.map(([g,l])=>`<div class="pl-sec" style="margin:4px 0 6px">${g}</div><div class="pl-row" style="margin-bottom:6px">${l.map(t=>`<button class="pl-chip" data-a="newPt" data-v="${t}">${ptDot(t)} ${PT[t].n}</button>`).join("")}</div>`).join("")}<div class="pl-row" style="margin-top:6px"><button class="pl-b pl-gh" data-a="pickPt" data-i="${i}">Скасувати</button></div></div>`;
-function opEditor(o,len){ const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
+function opEditor(o,len){ if(o.lk){ const A=lkRoom(o);
+    return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px"><i class="pl-sw pl-sw-${o.type}"></i><b>${TYPES[o.type]} 🔗 спільні з «${esc(A?.name||"сусіднім приміщенням")}»</b></div>
+    <p class="pl-hint" style="margin:0 0 8px">${fin(o.w)} × ${fin(o.h)} см, від лівого кута ${fin(o.off)} см. Додано автоматично: проєм стоїть на спільній стіні. Розмір, місце й сторону відчинення змінюйте в «${esc(A?.name||"приміщенні")}» — тут оновиться саме. У КП встановлення рахується один раз.</p>
+    <div class="pl-row"><button class="pl-b pl-pri" data-a="closeOp">Готово</button>${A?`<button class="pl-b" data-a="lkGo" data-id="${esc(A.id)}">Відкрити «${esc(A.name||"приміщення")}»</button>`:""}<button class="pl-b" data-a="lkOwn">Зробити окремим</button></div></div>` }
+  const bad=o.w>0&&(o.off||0)+o.w>len+0.5;
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:10px">${Object.entries(TYPES).map(([k,t])=>`<button class="pl-chip${o.type===k?" on":""}" data-a="opType" data-v="${k}">${t}</button>`).join("")}</div>
   ${frSw(o,"opFr","opC")}
   ${o.type==="door"?`<div class="pl-row" style="margin-bottom:8px"><span class="pl-mut">Петлі:</span><button class="pl-chip${o.hg!=="r"?" on":""}" data-a="opHg" data-v="l">ліворуч</button><button class="pl-chip${o.hg==="r"?" on":""}" data-a="opHg" data-v="r">праворуч</button></div>
@@ -1103,7 +1108,8 @@ function updLive(skipWalls){ const r=RM(); if(!r) return; recenter(r); const l=$
 function setSt(k,extra){ const T={saving:"Зберігаю…",ok:"✓ Збережено",off:"📴 Без інтернету: збережено на телефоні",slow:"⏳ Відправляю…",err:"⚠️ Не збереглось"+(extra?": "+extra:""),ro:"👁 Лише перегляд",load:""}; const e=$p("#plSync"); if(e) e.textContent=T[k]??"" }
 
 /* ---------- збереження ---------- */
-function touch(){ if(!ctx.canWrite){ setSt("ro"); return } P.upd=Date.now(); P.by=S.meName||""; dirty=true; clearTimeout(tmr); tmr=setTimeout(save,800); setSt("saving") }
+function touch(){ if(P&&FL()){ const x=syncShared(FL()); x.add.forEach(([a,b])=>toast(`🚪 Спільний проєм: «${a?.name||"приміщення"}» ↔ «${b.name||"приміщення"}» — у «${b.name||"сусіда"}» додано автоматично`,3500)) }
+  if(!ctx.canWrite){ setSt("ro"); return } P.upd=Date.now(); P.by=S.meName||""; dirty=true; clearTimeout(tmr); tmr=setTimeout(save,800); setSt("saving") }
 function save(){ clearTimeout(tmr); if(!dirty||!ctx.canWrite||!S.db) return; dirty=false; let done=false;
   S.db.doc(ctx.col+"/"+ctx.site.id).set(clone(P)).then(()=>{ done=true; if(!dirty) setSt("ok") }).catch(e=>{ dirty=true; setSt("err",String(e?.code||e?.message||e).slice(0,40)) });
   setTimeout(()=>{ if(!done&&!dirty) setSt(navigator.onLine===false?"off":"slow") },2500) }
@@ -1113,7 +1119,26 @@ function doorKeys(f){ const m=new Map(), ds=[]; f.rooms.forEach(r=>{ const p=pla
     (r.ops||[]).filter(o=>o.type==="door"&&o.w>0&&p.segs[o.wall]&&s.g.lens[o.wall]).forEach(o=>{ const L=s.g.lens[o.wall]; ds.push({r,o,xy:wallXY(p.segs[o.wall],clampX(offL(o,L,o.w),L,o.w)+o.w/2)}) }) });
   ds.forEach((a,i)=>ds.slice(i+1).forEach(b=>{ if(a.r!==b.r&&Math.hypot(a.xy[0]-b.xy[0],a.xy[1]-b.xy[1])<40&&Math.abs(a.o.w-b.o.w)<20){ const k="dk_"+[a.o.id,b.o.id].sort()[0]; if(!m.has(a.o.id)) m.set(a.o.id,{k,r:b.r}); if(!m.has(b.o.id)) m.set(b.o.id,{k,r:a.r}) } }));
   return m }
+// спільні двері й арки: проєм на стіні, яку приміщення ділить із сусіднім, з'являється і в сусіда (lk — id приміщення-джерела, src — id проєму),
+// якщо там свого проєму немає: площа стін сусіда зменшується, на його плані й розгортці він видний, у КП встановлення — один раз
+function syncShared(fl){ const add=[]; let ch=0; const rooms=fl.rooms.filter(r=>!place(r).ph&&roomStat(r)), want=new Map();
+  const ctr=(r,o,seg,L)=>{ const x0=clampX(offL(o,L,o.w),L,o.w); return {x0,p1:wallXY(seg,x0),p2:wallXY(seg,x0+o.w),m:wallXY(seg,x0+o.w/2)} };
+  rooms.forEach(A=>{ const pa=place(A), la=roomStat(A).g.lens;
+    (A.ops||[]).filter(o=>!o.lk&&o.type!=="win"&&o.w>0&&o.h>0&&pa.segs[o.wall]&&la[o.wall]).forEach(o=>{ const c=ctr(A,o,pa.segs[o.wall],la[o.wall]);
+      rooms.forEach(B=>{ if(B===A) return; const pb=place(B), lb=roomStat(B).g.lens;
+        pb.segs.forEach(([a,b],j)=>{ if(!lb[j]||overlap(c.p1,c.p2,a,b)<o.w*.8) return;
+          if((B.ops||[]).some(q=>!q.lk&&q.wall===j&&q.w>0&&q.type!=="win"&&Math.hypot(...[0,1].map(k=>ctr(B,q,pb.segs[j],lb[j]).m[k]-c.m[k]))<(o.w+q.w)/2+20)) return; // у сусіда вже є свій проєм тут (навіть заміряний трохи інакше)
+          const t=Math.hypot(c.m[0]-a[0],c.m[1]-a[1]), hp=o.hg==="r"?c.p2:c.p1, op=o.hg==="r"?c.p1:c.p2;
+          const v={id:"lk_"+o.id,lk:A.id,src:o.id,type:o.type,wall:j,off:Math.max(0,Math.round(t-o.w/2)),fr:0,w:o.w,h:o.h,sill:null,
+            ...(o.type==="door"?{hg:Math.hypot(hp[0]-a[0],hp[1]-a[1])<=Math.hypot(op[0]-a[0],op[1]-a[1])?"l":"r",sw:o.sw==="out"?"in":"out"}:{})};
+          if(!want.has(B.id)) want.set(B.id,[]); want.get(B.id).push(v) }) }) }) });
+  fl.rooms.forEach(B=>{ const w=want.get(B.id)||[], cur=(B.ops||[]).filter(q=>q.lk), js=x=>JSON.stringify(x);
+    if(js(cur)===js(w)) return; const had=new Set(cur.map(q=>q.id)); w.forEach(v=>{ if(!had.has(v.id)) add.push([fl.rooms.find(r=>r.id===v.lk),B]) });
+    B.ops=[...(B.ops||[]).filter(q=>!q.lk),...w]; ch++ });
+  return {ch,add} }
+const lkRoom=o=>o?.lk?FL()?.rooms.find(r=>r.id===o.lk):null;
 function exportRooms(){ const multi=P.floors.length>1, out=[];
+  P.floors.forEach(f=>syncShared(f));
   P.floors.forEach(f=>{ const pc=ptCalc(f), dk=doorKeys(f); f.rooms.forEach(r=>{ const s=roomStat(r); if(!s) return; const ops=(r.ops||[]).filter(o=>o.w>0&&o.h>0&&o.wall<s.g.lens.length), win=ops.filter(o=>o.type==="win"), dr=ops.filter(o=>o.type==="door");
     const x={id:"pl_"+r.id,plan:1,name:(multi?f.name+" · ":"")+(r.name||"Приміщення"),area:Math.round(s.floor*100)/100,perim:Math.round(s.perim*100)/100,wn:win.length,dn:dr.length,
       pw:s.g.lens.map((L,i)=>({L:L/100,ops:ops.filter(o=>o.wall===i).map(o=>({t:o.type==="win"?"w":o.type==="door"?"d":"a",w:o.w/100,h:o.h/100,...(o.dep>0?{d:o.dep/100}:{}),...(dk.get(o.id)?{dk:dk.get(o.id).k}:{}),...(o.nk?{nk:1}:{})}))}))};
@@ -1376,6 +1401,8 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "opType":{ const op=r.ops.find(x=>x.id===openEd); if(op){ op.type=b.dataset.v; if(!(op.dep>0)) op.dep=lastDep(op.type,r,op);
     if(op.type==="door"&&!(op.h>0)){ op.h=DOOR_H; op.hA=1 } else if(op.type!=="door"&&op.hA){ op.h=null; delete op.hA } touch(); updLive() } break }
   case "closeOp":{ const op=r.ops.find(x=>x.id===openEd); if(op&&!(op.w>0&&op.h>0)) r.ops=r.ops.filter(x=>x!==op); openEd=null; touch(); updLive(); break }
+  case "lkGo": openEd=null; goRoom(b.dataset.id); break;
+  case "lkOwn":{ const op=r.ops.find(x=>x.id===openEd); if(!op?.lk) break; const nw={...op,id:uid()}; delete nw.lk; delete nw.src; r.ops=r.ops.map(x=>x===op?nw:x); openEd=nw.id; touch(); updLive(); toast("Тепер це окремий проєм цього приміщення",2500); break }
   case "delOp":{ const i=r.ops.findIndex(x=>x.id===openEd); if(i<0) return; const cp=r.ops[i]; r.ops.splice(i,1); openEd=null; touch(); updLive(); undoToast(`${TYPES[cp.type]} видалено`,()=>{ r.ops.splice(i,0,cp); touch(); updLive() }); break }
   case "viewPh":{ const id=b.dataset.id, ov=document.createElement("div"); ov.className="pl-ov"; ov.dataset.bk="1";
     ov.innerHTML=`<img alt="Фото стіни"><div class="pl-row"><button class="pl-b" data-x="close">Закрити</button>${ctx.canWrite?`<button class="pl-b pl-dang" data-x="del">Видалити фото</button>`:""}</div>`;
@@ -1522,7 +1549,7 @@ async function load(){ const m=$p("#plMain"); m.innerHTML=`<p class="pl-mut">З�
   try{ if(!S.db) throw new Error("немає з'єднання з базою");
     const d=await Promise.race([S.db.doc(ctx.col+"/"+ctx.site.id).get(),new Promise((_,j)=>setTimeout(()=>j(new Error("база не відповідає")),8000))]);
     const v=d.exists?d.data():null;
-    if(v&&Array.isArray(v.floors)&&v.floors.length) P=normPlan(v);
+    if(v&&Array.isArray(v.floors)&&v.floors.length){ P=normPlan(v); if(P.floors.reduce((a,f)=>a+syncShared(f).ch,0)&&ctx.canWrite){ dirty=true; setTimeout(save,500) } }
     else{ P=newPlan(); if(P.imported.length){ dirty=true; save(); toast(`📐 Обміри об'єкта (${P.imported.length} прим.) перенесено в план — уточніть стіни`,4000) } }
     fid=P.floors[0].id; if(!ctx.canWrite) setSt("ro"); render() }
   catch(e){ m.innerHTML=`<div class="pl-card"><p>Не вдалося відкрити план: ${esc(e.message||e)}.</p><p class="pl-mut">Без інтернету план відкривається лише той, що вже відкривали на цьому телефоні.</p><button class="pl-b pl-pri" data-a="retry">Спробувати ще раз</button></div>` } }
@@ -1538,7 +1565,7 @@ function planIn(){ if(!ctx.canWrite) return toast("Немає права змі�
       const n=P.floors.reduce((a,x)=>a+x.rooms.length,0), m=pl.floors.reduce((a,x)=>a+(x.rooms||[]).length,0), nm=v.name||f.name.replace(/\.json$/i,"");
       if(n&&!confirm(`Замінити поточний план (${n} прим.) на план «${nm}» (${m} прим.)? Поточний план буде втрачено.`)) return;
       const np=normPlan({floors:pl.floors,...(pl.wt?{wt:pl.wt}:{}),...(pl.el?{el:pl.el}:{})}); np.floors.forEach(fl=>fl.rooms.forEach(r=>r.ph=[])); np.imported=P.imported||[];
-      P=np; fid=P.floors[0].id; sel=null; openEd=null; view="plan"; dirty=true; save(); render(); toast(`📥 План «${nm}» завантажено: ${m} прим. Перевірте й натисніть «Готово».`,5000) }
+      P=np; P.floors.forEach(f=>syncShared(f)); fid=P.floors[0].id; sel=null; openEd=null; view="plan"; dirty=true; save(); render(); toast(`📥 План «${nm}» завантажено: ${m} прим. Перевірте й натисніть «Готово».`,5000) }
     catch(e){ toast("Не вдалося відкрити файл: "+(e.message||e),5000) } };
   inp.click() }
 // opts: {site, col, phCol, canWrite, onRooms(rooms, importedKeys)}
