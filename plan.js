@@ -125,9 +125,9 @@ Object.assign(PT.bath,{vars:{
   corner:{n:"Кутова / асиметрична",sz:[150,150],nofl:1,fx:[["cold",80],["hot",80],["sew",0]],mo:"bath",ask:1,sh:12,ow:[["Установка ванни асиметричної",1],MIX,["Герметизація ванни силіконом",3,"м.п."]]},
   free:{n:"Окремостояча",sz:[170,80],gap:15,nofl:1,fx:[["cold",0],["hot",0],["sew",0]],mo:"bathfree",ask:1,ow:[["Установки ванни простої",1],["Установка змішувача окремостоячого(підлоговий)",1]]}}});
 Object.assign(PT.shower,{vars:{
-  tray:{n:"Піддон",sz:[90,90],nofl:1,sh:8,ow:[["Установка та підключення душового піддону (готового)",1],MIX]},
+  tray:{n:"Піддон",sz:[90,90],nofl:1,sh:8,mo:"shower",ow:[["Установка та підключення душового піддону (готового)",1],MIX]},
   cabin:{n:"Душова кабіна",sz:[90,90],nofl:1,sh:10,ow:[["Установка душової кабіни простої",1]]},
-  walk:{n:"Трап у рівень з підлогою",sz:[120,90],o:"Душовий піддон з плитки в рівень з підлогою",ow:[MIX]}},fx:[["cold",110],["hot",110],["sew",0]]});
+  walk:{n:"Трап у рівень з підлогою",sz:[120,90],mo:"shower",o:"Душовий піддон з плитки в рівень з підлогою",ow:[MIX]}},fx:[["cold",110],["hot",110],["sew",0]]});
 Object.assign(PT.ksink,{vars:{
   single:{n:"Одна чаша",sz:[50,50]},
   wing:{n:"З крилом",sz:[80,50],mxf:.34},
@@ -171,7 +171,8 @@ Object.assign(PT.kotel.vars.single,{el:{kw:0.2,ln:"ded",a:10,bk:1,nm:"Котел
 Object.assign(PT.kotel.vars.el,{el:{kw:9,ln:"ded",nm:"Електрокотел"}});
 Object.assign(PT.kotel.vars.solid,{el:{kw:0.1,ln:"ded",a:10,bk:1,nm:"Насос котла"}});
 // змішувач: mo — де може стояти (питаємо для ванни), mx — частка ширини, де змішувач за замовчуванням
-const MIXO={bath:[["wl","на стіні, біля лівого краю"],["wm","на стіні, посередині"],["wr","на стіні, біля правого краю"],["rim","на борту ванни"]],
+const MIXO={bath:[["wl","на стіні, біля лівого краю"],["wm","на стіні, посередині"],["wr","на стіні, біля правого краю"],["sl","на сусідній стіні зліва"],["sr","на сусідній стіні справа"],["rim","на борту ванни"]],
+  shower:[["wm","на стіні за душем"],["sl","на сусідній стіні зліва"],["sr","на сусідній стіні справа"]],
   bathfree:[["fl","окремостоячий, з підлоги"],["wm","на стіні"]],sink:[["on","на умивальнику"],["wall","на стіні"]],ksink:[["on","на мийці"],["wall","на стіні"]]};
 Object.assign(PT.towel,{vars:{
   water:{n:"Водяна",sz:[50,10],fx:[["hot",60],["hot",120]]},
@@ -279,10 +280,11 @@ const FXTOP={
   hyg:(W,D)=>sR(W/2-5,0,10,4,1,"pl-mix")+sC(W/2,6,2.5,"pl-mix"),
   sink:(W,D)=>sR(0,0,W,D,4)+sE(W/2,D*.56,W*.36,D*.32,"pl-fi")+sC(W/2,D*.56,2.5,"pl-fd")+mixT(W/2,4,5),
   "sink.corner":(W,D,p)=>`<g${p?.fr?` transform="matrix(-1 0 0 1 ${W} 0)"`:""}><path d="M0 0H${W}Q${W} ${D} 0 ${D}Z" class="pl-fo"/>${sC(W*.36,D*.36,Math.min(W,D)*.22,"pl-fi")}${sC(W*.36,D*.36,2.2,"pl-fd")}${mixT(Math.max(6,W*.14),3,4)}</g>`,
-  "bath.rect":(W,D,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24, dr=m==="wl"?24:W-24; return sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(dr,D/2,3.5,"pl-fd")+mixT(mx,m==="rim"?9:3,7) },
+  "bath.rect":(W,D,p)=>{ const m=p?mixOpt(p):"wr"; if(m==="sl"||m==="sr"){ const xe=m==="sl"?3:W-3, dr=m==="sl"?24:W-24; return sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(dr,D/2,3.5,"pl-fd")+sR(xe-2,D/2-7,4,14,1.5,"pl-mix")+sL(xe,D/2,m==="sl"?xe+12:xe-12,D/2,"pl-mixl") }
+    const mx=m==="wl"?24:m==="wm"?W/2:W-24, dr=m==="wl"?24:W-24; return sR(0,0,W,D,6)+sR(7,7,W-14,D-14,Math.max(0,Math.min(D/2-7,22)),"pl-fi")+sC(dr,D/2,3.5,"pl-fd")+mixT(mx,m==="rim"?9:3,7) },
   "bath.corner":(W,D)=>`<path d="M0 0H${W}V${D*.42}A${W*.58} ${D*.58} 0 0 1 ${W*.42} ${D}H0Z" class="pl-fo"/><path d="M8 8H${W-8}V${D*.42}A${W*.58-8} ${D*.58-8} 0 0 1 ${W*.42} ${D-8}H8Z" class="pl-fi"/>`+sC(W*.3,D*.3,3.5,"pl-fd")+mixT(W*.3,3,7),
   "bath.free":(W,D)=>sE(W/2,D/2,W/2,D/2)+sE(W/2,D/2,W/2-8,D/2-8,"pl-fi")+sC(W-26,D/2,3.5,"pl-fd")+sC(W+9,D/2,4,"pl-mix"),
-  "shower.tray":(W,D)=>sR(0,0,W,D,3)+sL(4,4,W-4,D-4)+sL(W-4,4,4,D-4)+sC(W/2,D/2,4,"pl-fd")+mixT(W/2,3,6),
+  "shower.tray":(W,D,p)=>{ const m=p?mixOpt(p):"wm", xe=m==="sl"?3:W-3; return sR(0,0,W,D,3)+sL(4,4,W-4,D-4)+sL(W-4,4,4,D-4)+sC(W/2,D/2,4,"pl-fd")+(m==="sl"||m==="sr"?sR(xe-2,D/2-7,4,14,1.5,"pl-mix")+sL(xe,D/2,m==="sl"?xe+10:xe-10,D/2,"pl-mixl"):mixT(W/2,3,6)) },
   "shower.cabin":(W,D)=>`<path d="M0 0H${W}V${D*.5}Q${W} ${D} ${W/2} ${D}Q0 ${D} 0 ${D*.5}Z" class="pl-glass2"/>`+sR(4,4,W-8,D*.55,3,"pl-fi")+sC(W/2,D*.4,4,"pl-fd")+mixT(W/2,3,6),
   "shower.walk":(W,D)=>sR(0,0,W,D,0,"pl-fi")+sR(W*.15,6,W*.7,4,1,"pl-fd")+sL(W,0,W,D*.85,"pl-glass")+mixT(W/2,3,6),
   "ksink.single":(W,D)=>sR(0,0,W,D,3)+sR(W*.14,D*.18,W*.72,D*.66,5,"pl-fi")+sC(W/2,D*.51,2.5,"pl-fd")+mixT(W/2,4,5),
@@ -317,12 +319,12 @@ const FXF={
   "sink.corner":(x,W,Y)=>`<path d="M${x} ${Y(85)}H${x+W}V${Y(81)}Q${x+W*.9} ${Y(66)} ${x+W/2} ${Y(66)}Q${x+W*.1} ${Y(66)} ${x} ${Y(81)}Z" class="pl-fo"/>`+sL(x+W/2,Y(66),x+W/2,Y(46))+mixF(x+W/2,Y(92)),
   "sink.vanity":(x,W,Y)=>sR(x+2,Y(82),W-4,70,2)+sL(x+W/2,Y(78),x+W/2,Y(16))+sL(x+W/2-5,Y(60),x+W/2-5,Y(50),"pl-mixl")+sL(x+W/2+5,Y(60),x+W/2+5,Y(50),"pl-mixl")+sR(x,Y(87),W,5,1,"pl-fi")+mixF(x+W/2,Y(94)),
   "sink.counter":(x,W,Y)=>sR(x-5,Y(85),W+10,4,1,"pl-fi")+sR(x,Y(81),W,71,2,"pl-fbox")+`<path d="M${x+W*.2} ${Y(85)}Q${x+W*.2} ${Y(100)} ${x+W/2} ${Y(100)}Q${x+W*.8} ${Y(100)} ${x+W*.8} ${Y(85)}Z" class="pl-fo"/>`+mixF(x+W/2,Y(112)),
-  "bath.rect":(x,W,Y,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24; return sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+mx,Y(m==="rim"?60:80)) },
-  "bath.corner":(x,W,Y,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24; return sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+mixF(x+mx,Y(m==="rim"?60:80)) },
+  "bath.rect":(x,W,Y,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24; return sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+(m==="sl"||m==="sr"?"":mixF(x+mx,Y(m==="rim"?60:80))) },
+  "bath.corner":(x,W,Y,p)=>{ const m=p?mixOpt(p):"wr", mx=m==="wl"?24:m==="wm"?W/2:W-24; return sR(x,Y(55),W,55,4)+sL(x+5,Y(49),x+W-5,Y(49))+(m==="sl"||m==="sr"?"":mixF(x+mx,Y(m==="rim"?60:80))) },
   "bath.free":(x,W,Y)=>`<path d="M${x} ${Y(62)}Q${x+W*.06} ${Y(6)} ${x+W*.22} ${Y(6)}H${x+W*.78}Q${x+W*.94} ${Y(6)} ${x+W} ${Y(62)}Z" class="pl-fo"/>`+sL(x+W*.25,Y(6),x+W*.25,Y(0),"pl-mixl")+sL(x+W*.75,Y(6),x+W*.75,Y(0),"pl-mixl")+sL(x+W+10,Y(0),x+W+10,Y(92),"pl-mixl")+`<path d="M${x+W+10} ${Y(92)}h-12v-6" class="pl-mixl"/>`,
-  "shower.tray":(x,W,Y)=>sR(x,Y(12),W,12,2)+sL(x+W/2,Y(110),x+W/2,Y(196),"pl-mixl")+sL(x+W/2,Y(196),x+W/2+12,Y(196),"pl-mixl")+sE(x+W/2+14,Y(194),9,3.5,"pl-mix")+mixF(x+W/2,Y(110)),
+  "shower.tray":(x,W,Y,p)=>["sl","sr"].includes(p?mixOpt(p):"")?sR(x,Y(12),W,12,2):sR(x,Y(12),W,12,2)+sL(x+W/2,Y(110),x+W/2,Y(196),"pl-mixl")+sL(x+W/2,Y(196),x+W/2+12,Y(196),"pl-mixl")+sE(x+W/2+14,Y(194),9,3.5,"pl-mix")+mixF(x+W/2,Y(110)),
   "shower.cabin":(x,W,Y)=>sR(x,Y(14),W,14,2)+sR(x,Y(205),W,191,3,"pl-glass2")+sL(x+W/2,Y(110),x+W/2,Y(190),"pl-mixl")+sE(x+W/2+10,Y(190),8,3,"pl-mix")+mixF(x+W/2,Y(110)),
-  "shower.walk":(x,W,Y)=>sR(x+W*.15,Y(1),W*.7,1,0,"pl-fd")+sR(x+W-4,Y(200),4,200,0,"pl-glass2")+sL(x+W/2,Y(110),x+W/2,Y(196),"pl-mixl")+sE(x+W/2+14,Y(194),9,3.5,"pl-mix")+sL(x+W/2,Y(196),x+W/2+12,Y(196),"pl-mixl")+mixF(x+W/2,Y(110)),
+  "shower.walk":(x,W,Y,p)=>["sl","sr"].includes(p?mixOpt(p):"")?sR(x+W*.15,Y(1),W*.7,1,0,"pl-fd")+sR(x+W-4,Y(200),4,200,0,"pl-glass2"):sR(x+W*.15,Y(1),W*.7,1,0,"pl-fd")+sR(x+W-4,Y(200),4,200,0,"pl-glass2")+sL(x+W/2,Y(110),x+W/2,Y(196),"pl-mixl")+sE(x+W/2+14,Y(194),9,3.5,"pl-mix")+sL(x+W/2,Y(196),x+W/2+12,Y(196),"pl-mixl")+mixF(x+W/2,Y(110)),
   ksink:(x,W,Y)=>sR(x,Y(85),W,85,2)+sR(x-3,Y(89),W+6,4,1,"pl-fi")+sL(x+W/2,Y(84),x+W/2,Y(8))+mixF(x+W*.34,Y(96)),
   "wash.wash":(x,W,Y)=>sR(x,Y(85),W,85,4)+sL(x+3,Y(74),x+W-3,Y(74))+sC(x+W/2,Y(40),W*.3)+sC(x+W/2,Y(40),W*.2,"pl-fi"),
   "wash.column":(x,W,Y)=>[0,87].map(b=>sR(x,Y(b+85),W,85,4)+sL(x+3,Y(b+74),x+W-3,Y(b+74))+sC(x+W/2,Y(b+40),W*.3)+sC(x+W/2,Y(b+40),W*.2,"pl-fi")).join(""),
@@ -445,10 +447,14 @@ const man=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
 // де змішувач (для ванни поки не відповіли — біля правого краю)
 const mixOpt=p=>{ const d=ptDef(p); if(!d?.mo) return null; const o=MIXO[d.mo]; return (o.find(x=>x[0]===p.mx)||[d.mo==="bath"?"wr":o[0][0]])[0] };
 // виводи приладу: гаряча ліворуч, холодна праворуч, між ними 15 см; злив — під змішувачем
-function fxOuts(p,L){ const d=ptDef(p), W=fxW(p), x=fxX(p,L), fx=d.fx||[]; let out=fx.map(([st,h],j)=>({st,h,j,ox:x+W*(j+1)/(fx.length+1)}));
+// ls — довжини всіх стін кімнати: змішувач «на сусідній стіні» ставить гарячу й холодну на суміжну стіну (w — її номер), посередині глибини приладу
+function fxOuts(p,L,ls){ const d=ptDef(p), W=fxW(p), x=fxX(p,L), fx=d.fx||[]; let out=fx.map(([st,h],j)=>({st,h,j,ox:x+W*(j+1)/(fx.length+1)}));
   if(!(fx.some(f=>f[0]==="hot")&&fx.some(f=>f[0]==="cold"))) return out;
   const m=mixOpt(p); let cx=x+W*(d.mxf??.5), hh=null, sx=null;
-  if(d.mo==="bath"){ cx=m==="wl"?x+24:m==="wm"?x+W/2:x+W-24; hh=m==="rim"?20:80; sx=m==="wl"?x+24:x+W-24 }
+  if((m==="sl"||m==="sr")&&ls?.length>2){ const N=ls.length, w=m==="sl"?(p.wall-1+N)%N:(p.wall+1)%N, D=fxD(p)/2+(d.gap||0), c=m==="sl"?ls[w]-D:D, H=d.mo==="shower"?110:80;
+    return out.map(o=>o.st==="hot"?{...o,w,ox:c-7.5,h:H}:o.st==="cold"?{...o,w,ox:c+7.5,h:H}:o.st==="sew"?{...o,ox:Math.min(Math.max(m==="sl"?x+24:x+W-24,x+2),x+W-2)}:o) }
+  if(d.mo==="shower"){ cx=m==="sl"?x+20:m==="sr"?x+W-20:x+W/2; hh=110 }
+  if(d.mo==="bath"){ cx=m==="wl"||m==="sl"?x+24:m==="wm"?x+W/2:x+W-24; hh=m==="rim"?20:80; sx=m==="wl"||m==="sl"?x+24:x+W-24 }
   else if(d.mo==="bathfree"){ cx=x+W/2; hh=m==="wm"?80:0 }
   else if((d.mo==="sink"||d.mo==="ksink")&&m==="wall") hh=d.mo==="sink"?100:110;
   return out.map(o=>o.st==="hot"?{...o,ox:cx-7.5,h:hh??o.h}:o.st==="cold"?{...o,ox:cx+7.5,h:hh??o.h}:o.st==="sew"?{...o,ox:sx??cx}:o).map(o=>({...o,ox:Math.min(Math.max(o.ox,x+2),x+W-2)})) }
@@ -464,7 +470,7 @@ function flItems(fl){ const it=[], R={}, hr=[], vu=[]; let panel=null;
       if(q.t==="vunit") vu.push({xy,q,r}); if(q.t==="vout"&&!R.vo) R.vo={xy,q,r};
       if(q.t==="rad") it.push({r,q,d,t:"radf",h:20,n:1,xy,H,wet,kit});
       if(PT[q.t].g==="m") return;
-      if(d.fx){ const outs=q.wall>=0&&lens[q.wall]&&p.segs[q.wall]?fxOuts(q,lens[q.wall]).map(o=>({...o,xy:wallXY(p.segs[q.wall],o.ox)})):d.fx.map(([st,h],j)=>({st,h,j,xy}));
+      if(d.fx){ const outs=q.wall>=0&&lens[q.wall]&&p.segs[q.wall]?fxOuts(q,lens[q.wall],lens).map(o=>({...o,xy:wallXY(p.segs[o.w??q.wall],o.ox)})):d.fx.map(([st,h],j)=>({st,h,j,xy}));
         outs.forEach(o=>it.push({r,q,d,t:o.st,h:o.h,n:1,xy:o.xy,H,wet,kit,j:o.j,inc:(d.inc||[]).includes(o.st),self:!!d.hw})); return }
       it.push({r,q,d,t:q.t,h:q.h??d.h??0,n:Math.max(1,q.n||1),xy,H,wet,kit}) }) });
   return {it,R,panel,hr,vu} }
@@ -810,12 +816,16 @@ function elevSVG(r,i){ const s=roomStat(r), L=s?.g.lens[i]; if(!L) return ""; co
     const dv=ptDef(p);
     if(dv.sz){ const W=fxW(p), x=Math.min(Math.max(0,p.off==null?(L-W)/2:offL(p,L,W)),Math.max(0,L-W));
       g+=`<g class="pl-fx${on?" pl-on":""}">${(FXF[fxKey(FXF,p,dv)]||((x,W,Y)=>sR(x,Y(60),W,60,3)))(x,W,Y,p)}</g>`;
-      fxOuts(p,L).forEach(o=>{ if(exp&&expG(o.st)!==exp) return; g+=dot(o.st,o.ox,o.h,rad*.6); tag(o.ox,Y(o.h),p.id+":"+o.j) });
+      fxOuts(p,L,s.g.lens).forEach(o=>{ if(o.w!=null&&o.w!==i) return; if(exp&&expG(o.st)!==exp) return; g+=dot(o.st,o.ox,o.h,rad*.6); tag(o.ox,Y(o.h),p.id+":"+o.j) });
       { const hs=(dv.fx||[]).map(f=>f[1]); tag(x+W*.06,Y(hs.length?hs.reduce((a,b)=>a+b,0)/hs.length+12:45),p.id) } return }
     const x=Math.min(Math.max(0,p.off==null?L/2:offL(p,L,0)),L), h=p.h??d.h??0;
     if(d.rk){ const sw=p.t==="rsew"; g+=sR(x-(sw?9:6),0,sw?18:12,H,2,sw?"pl-pipes":p.t==="rhot"?"pl-pipeh":p.t==="rheat"?"pl-pipet":"pl-pipe"); tag(x+6,Y(H*.55),p.id); return }
     const ic=icoFront(p.t,fs*.75,p.n);
     g+=ic?`<g class="pl-ico${on?" pl-on":""}" transform="translate(${x} ${Y(h)})">${ic}</g>`:dot(p.t,x,h,rad); tag(x,Y(h),p.id) });
+  // змішувач приладу з сусідньої стіни (ванна, душ) — на цій розгортці
+  (r.pts||[]).filter(p=>p.wall>=0&&p.wall!==i&&ptDef(p)?.mo&&s.g.lens[p.wall]).forEach(p=>{ const os=fxOuts(p,s.g.lens[p.wall],s.g.lens).filter(o=>o.w===i&&(!exp||expG(o.st)===exp)); if(!os.length) return; const on=openPt===p.id, rad=fs*.4;
+    const mx=os.reduce((a,o)=>a+o.ox,0)/os.length; g+=`<g class="pl-fx${on?" pl-on":""}">${mixF(mx,Y(os[0].h+14))}</g>`;
+    os.forEach(o=>{ const dd=PT[o.st]; g+=`<g class="pl-pt pl-pt-${dd.g}${on?" pl-pton":""}"><circle cx="${o.ox}" cy="${Y(o.h)}" r="${rad*.6}"/><text x="${o.ox}" y="${Y(o.h)+rad*.6*.38}" font-size="${rad*.66}" text-anchor="middle">${dd.s}</text></g>`; tag(o.ox,Y(o.h),p.id+":"+o.j) }) });
   g+=ledElev(r,i,L,H,Y,fs)+tags;
   // розмір по горизонталі — від того кута, від якого міряли (c — від лівого кута до точки відліку, v — що показати)
   const dim=(x,h,fr,v)=>{ const c0=fr?L:0; return `<line x1="${c0}" y1="${H+fs*.55}" x2="${x}" y2="${H+fs*.55}" class="pl-dim"/><line x1="${x}" y1="${H}" x2="${x}" y2="${H+fs*.8}" class="pl-dim"/><text x="${fr?Math.min((L+x)/2,L-fs*.9):Math.max(x/2,fs*.9)}" y="${H+fs*1.35}" font-size="${fs*.6}" text-anchor="middle" class="pl-tw">${fin(v)}</text>` }
@@ -982,7 +992,7 @@ function ptEditor(p,len){ const d=ptDef(p), kp=[...(d.o?[d.o]:[]),...(d.ow||[]).
   return `<div class="pl-oped"><div class="pl-row" style="margin-bottom:8px">${ptDot(p.t)}<b>${d.n}</b></div>
   ${d.vars?`<div class="pl-row" style="margin-bottom:10px">${Object.entries(d.vars).map(([k,v])=>`<button class="pl-chip${d.vk===k?" on":""}" data-a="ptVar" data-v="${k}">${v.n}</button>`).join("")}</div>`:""}
   ${d.mo?`<div class="${d.ask&&p.mx==null?"pl-msg pl-wr":""}" style="margin:0 0 10px"><div class="pl-sec" style="margin:0 0 6px;color:inherit">${d.ask&&p.mx==null?"Де буде змішувач? Від цього залежать виводи води й злив":"Змішувач"}</div><div class="pl-row">${MIXO[d.mo].map(([k,l])=>`<button class="pl-chip${mixOpt(p)===k&&(p.mx!=null||!d.ask)?" on":""}" data-a="ptMx" data-v="${k}">${l}</button>`).join("")}</div></div>`:""}
-  ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи (додаються самі): "+(p.wall>=0&&len?fxOuts(p,len):d.fx.map(([st,h])=>({st,h}))).map(o=>PT[o.st].n.toLowerCase()+" "+o.h+" см").join(", ")+(d.fx.some(f=>f[0]==="hot")&&d.fx.some(f=>f[0]==="cold")?". Гаряча ліворуч, холодна праворуч, між ними 15 см":""):"Без окремих виводів"}${kp.length?". У КП: "+kp.map(n=>"«"+esc(n)+"»").join(", "):""}</p>`:""}
+  ${d.fx?`<p class="pl-hint" style="margin:0 0 8px">${d.fx.length?"Виводи (додаються самі): "+(p.wall>=0&&len?fxOuts(p,len,roomStat(RM())?.g.lens):d.fx.map(([st,h])=>({st,h}))).map(o=>PT[o.st].n.toLowerCase()+" "+o.h+" см"+(o.w!=null?` (на стіні ${o.w+1})`:"")).join(", ")+(d.fx.some(f=>f[0]==="hot")&&d.fx.some(f=>f[0]==="cold")?". Гаряча ліворуч, холодна праворуч, між ними 15 см":""):"Без окремих виводів"}${kp.length?". У КП: "+kp.map(n=>"«"+esc(n)+"»").join(", "):""}</p>`:""}
   ${p.t==="appl"||p.t==="sockp"||d.el?`<div class="pl-g2" style="margin-bottom:10px"><div><label class="pl-lb" for="pl-p-kw">Потужність, кВт</label><input id="pl-p-kw" data-pk="kw" inputmode="decimal" autocomplete="off" value="${p.kw>0?String(p.kw).replace(".",","):""}" placeholder="${String(p.t==="appl"?d.kw:p.t==="sockp"?2:d.el.kw).replace(".",",")}"></div></div>`:""}
   ${["lamp","spot","sconce"].includes(p.t)?`<div class="pl-row" style="margin-bottom:10px"><button class="pl-chip${p.ms?" on":""}" data-a="ptMs">🔆 Вбудований датчик руху</button></div>${p.ms?`<p class="pl-hint" style="margin:-4px 0 10px">Вмикається сам, коли хтось заходить, — вимикач для нього не потрібен. Живлення — постійне, без вимикача.</p>`:""}`:""}
   ${(p.t==="mot"||p.t==="motc")&&RM()?motEd(RM(),p):""}
@@ -1275,12 +1285,12 @@ function expRows(r,T,M,E){ const s=roomStat(r); if(!s) return []; const lens=s.g
   const dia=(st,x)=>st==="sew"?String(x?.dia||50):st==="cold"||st==="hot"?"20":"";
   (r.pts||[]).filter(p=>p.wall>=0&&lens[p.wall]&&PT[p.t]).map(p=>{ const L=lens[p.wall], W=fxW(p); return {p,L,x:p.off==null?(L-W)/2:Math.min(Math.max(0,offL(p,L,W)),Math.max(0,L-W))} })
    .sort((a,b)=>a.p.wall-b.p.wall||a.x-b.x).forEach(({p,L,x})=>{ const d=ptDef(p), wl=String(p.wall+1);
-    if(d.sz){ const W=fxW(p), all=fxOuts(p,L), outs=all.filter(o=>expG(o.st)===T);
+    if(d.sz){ const W=fxW(p), all=fxOuts(p,L,lens), outs=all.filter(o=>expG(o.st)===T);
       if(!outs.length&&!(T==="w"&&PT[p.t].g==="f"&&!(d.fx||[]).length)) return; // радіатор без виводів — теж сантехніку
       const e=p.fr?L-x-W:x; expNum.set(p.id,++k);
       rows.push({n:k,nm:`${d.n}${d.vars?" ("+d.vars[d.vk].n.toLowerCase()+")":""}, ${cm(W)}×${cm(fxD(p))}`,w:wl,pos:`край ${pos(p.fr,e,p.c)}`,h:"—",gr:"",q:"1",b:1});
-      if(T==="w"&&d.mo){ const hc=all.filter(o=>o.st==="hot"||o.st==="cold"); if(hc.length){ const ox=hc.reduce((a,o)=>a+o.ox,0)/hc.length; rows.push({n:"",nm:"↳ змішувач: "+MIXO[d.mo].find(o=>o[0]===mixOpt(p))[1]+(d.ask&&p.mx==null?" (не підтверджено!)":""),w:wl,pos:pos(p.fr,p.fr?L-ox:ox),h:cm(hc[0].h),gr:"",q:"1",sub:1}) } }
-      outs.forEach(o=>{ const xi=it(p,o.j); expNum.set(p.id+":"+o.j,++k); rows.push({n:k,nm:"↳ "+PT[o.st].n.toLowerCase()+(o.st==="sew"&&xi?.fall!=null?`, перепад ${xi.fall} см`:""),w:wl,pos:pos(p.fr,p.fr?L-o.ox:o.ox),h:cm(o.h),gr:T==="e"?gn(xi):dia(o.st,xi),q:"1",sub:1}) }); return }
+      if(T==="w"&&d.mo){ const hc=all.filter(o=>o.st==="hot"||o.st==="cold"); if(hc.length){ const ox=hc.reduce((a,o)=>a+o.ox,0)/hc.length, sw=hc[0].w; rows.push({n:"",nm:"↳ змішувач: "+MIXO[d.mo].find(o=>o[0]===mixOpt(p))[1]+(d.ask&&p.mx==null?" (не підтверджено!)":""),w:sw!=null?String(sw+1):wl,pos:sw!=null?pos(0,ox):pos(p.fr,p.fr?L-ox:ox),h:cm(hc[0].h),gr:"",q:"1",sub:1}) } }
+      outs.forEach(o=>{ const xi=it(p,o.j); expNum.set(p.id+":"+o.j,++k); rows.push({n:k,nm:"↳ "+PT[o.st].n.toLowerCase()+(o.st==="sew"&&xi?.fall!=null?`, перепад ${xi.fall} см`:""),w:o.w!=null?String(o.w+1):wl,pos:o.w!=null?pos(0,o.ox):pos(p.fr,p.fr?L-o.ox:o.ox),h:cm(o.h),gr:T==="e"?gn(xi):dia(o.st,xi),q:"1",sub:1}) }); return }
     if(expG(p.t)!==T) return; expNum.set(p.id,++k); const xi=it(p);
     rows.push({n:k,nm:(p.t==="appl"?d.vars[d.vk].n:d.n)+(p.ms?" з датчиком руху":"")+(p.n>1?(p.t==="sock"?` (блок ×${p.n})`:` ×${p.n}`):""),w:wl,pos:p.off==null?`${cm(L/2)} (центр)`:pos(p.fr,p.off,p.c),h:d.rk?"на всю висоту":cm(p.h??d.h??0),gr:T==="e"?gn(xi):d.rk?"":dia(p.t,xi),q:String(Math.max(1,p.n||1)),b:p.t==="panel"||!!d.rk}) });
   (r.pts||[]).filter(p=>p.wall<0&&PT[p.t]&&expG(p.t)===T).forEach(p=>rows.push({n:++k,nm:PT[p.t].n+(p.ms?" з датчиком руху":""),w:"стеля",pos:ceilDesc(r,p),h:"",gr:gn(it(p)),q:String(p.n||1)}));
