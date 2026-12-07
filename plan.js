@@ -674,7 +674,7 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
   ${addFl?`<div class="pl-card pl-row" style="margin-top:10px"><span class="pl-mut">Новий поверх:</span><button class="pl-b" data-a="addFloor">Порожній</button><button class="pl-b" data-a="addFloor" data-copy="1">Копія контуру «${esc(fl.name)}»</button><button class="pl-b pl-gh" data-a="addFl">Скасувати</button></div>`:""}
   <div class="pl-grid"><div>
    ${fl.rooms.length?`<div class="pl-row" style="margin-bottom:8px">${[["e","⚡ Електрика"],["w","🚿 Сантехніка"],["h","🔥 Тепла підлога"],["l","💡 Підсвітка"],["r","〰 Траси"]].map(([k,l])=>`<button class="pl-chip${lay[k]?" on":""}" data-a="lay" data-v="${k}">${l}</button>`).join("")}</div>`:""}
-   <div class="pl-box">${fl.rooms.length?planSVG(fl):`<div class="pl-empty" style="height:clamp(220px,38vh,380px)"><div><p>На цьому поверсі ще немає приміщень</p><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button></div></div>`}</div>
+   <div class="pl-box">${fl.rooms.length?planSVG(fl):`<div class="pl-empty" style="height:clamp(220px,38vh,380px)"><div><p>На цьому поверсі ще немає приміщень</p><button class="pl-b pl-pri" data-a="addRoom">＋ Приміщення</button>${ctx.canWrite&&P.floors.length===1?` <button class="pl-b" data-a="planIn">📥 План з файлу</button>`:""}</div></div>`}</div>
    ${fl.rooms.length?`<p class="pl-hint">Торкніться приміщення, щоб вибрати. Перетягуйте пальцем: стіни чіпляються одна до одної.</p>`:""}
   </div><div class="pl-side">
    ${r?`<div class="pl-card"><div class="pl-row" style="justify-content:space-between"><b style="font-size:17px">${esc(r.name||"Без назви")}</b>${badge(r)}</div>
@@ -689,7 +689,7 @@ function vPlan(){ const fl=FL(); const r=sel?fl.rooms.find(x=>x.id===sel):null, 
     <p class="pl-hint">${P.wt==="col"?"Кожна точка — окремою трубою від колектора біля стояка: довше труби, але кожну точку можна перекрити окремо.":"Магістраль від стояка йде від точки до точки, до кожної — відвід: коротше й дешевше."} Каналізація: Ø50 з ухилом 3 см на 1 м, унітаз — Ø110 прямо до стояка, 2 см на 1 м. Гаряча ліворуч, холодна праворуч, між виводами 15 см.</p></div>`:""}
    ${P.floors.length>1?totalsHTML(sumRooms(P.floors.flatMap(f=>f.rooms)),"Разом · весь об'єкт"):""}
    ${expMenu?`<div class="pl-card" id="plExp"><div class="pl-sec">План робіт для майстра (PDF)</div><div class="pl-row"><button class="pl-b pl-pri" data-a="exp" data-v="e">⚡ Електрику</button><button class="pl-b pl-pri" data-a="exp" data-v="w">🚿 Сантехніку</button></div><p class="pl-hint">План поверху з трасами, схема кожного приміщення, розгортки стін з номерами точок і таблиця: що, на якій стіні, скільки від кута, на якій висоті. Без цін.</p></div>`:""}
-   <div class="pl-row"><button class="pl-b" data-a="expMenu">📤 Для майстра</button><button class="pl-b" data-a="copySum">Копіювати підсумок</button>${P.floors.length>1?`<button class="pl-b pl-dang" data-a="delFloor">Видалити поверх</button>`:""}</div>
+   <div class="pl-row"><button class="pl-b" data-a="expMenu">📤 Для майстра</button><button class="pl-b" data-a="copySum">Копіювати підсумок</button><button class="pl-b" data-a="planOut">💾 План у файл</button>${ctx.canWrite?`<button class="pl-b" data-a="planIn">📥 План з файлу</button>`:""}${P.floors.length>1?`<button class="pl-b pl-dang" data-a="delFloor">Видалити поверх</button>`:""}</div>
   </div></div>` }
 function fld(label,f,val){ return `<div><label class="pl-lb" for="pl-f-${f}">${label}</label><div class="pl-inp"><input id="pl-f-${f}" inputmode="decimal" autocomplete="off" data-f="${f}" value="${fin(val)}" placeholder="см"><span class="pl-eq" id="pl-eq-${f}">${eqTxt(val)}</span></div></div>` }
 const frSw=(o,a,c)=>`<div class="pl-row" style="margin-bottom:10px"><span class="pl-mut">Відлік:</span><button class="pl-chip${o.fr?"":" on"}" data-a="${a}" data-v="0">від лівого кута</button><button class="pl-chip${o.fr?" on":""}" data-a="${a}" data-v="1">від правого кута</button>${c?`<button class="pl-chip${o.c?" on":""}" data-a="${c}">⇔ по центру стіни</button>`:""}</div>`;
@@ -1288,6 +1288,8 @@ async function onClick(e){ const b=e.target.closest("[data-a]"); if(!b||!root?.c
   case "expMenu": expMenu=!expMenu; render(); if(expMenu) setTimeout(()=>$p("#plExp")?.scrollIntoView({behavior:"smooth",block:"nearest"}),50); break;
   case "exp":{ if(expBusy) return; const T=b.dataset.v; expBusy=true; toast("Готую PDF…",2500); save();
     try{ const res=await exportFor(T); showExport(T,res) }catch(err){ console.warn(err); toast("Не вдалося зробити PDF: "+String(err?.message||err).slice(0,60)) } finally{ expBusy=false } break }
+  case "planOut": await planOut(); break;
+  case "planIn": planIn(); break;
   case "copySum":{ const t=summary(); try{ await navigator.clipboard.writeText(t); toast("📋 Підсумок скопійовано") }catch(_){ toast(t,8000) } break }
   case "undo":{ const f=undoFn; undoFn=null; $p("#plToast").hidden=true; if(f) f(); break }
   } }
@@ -1421,10 +1423,25 @@ async function load(){ const m=$p("#plMain"); m.innerHTML=`<p class="pl-mut">З�
   try{ if(!S.db) throw new Error("немає з'єднання з базою");
     const d=await Promise.race([S.db.doc(ctx.col+"/"+ctx.site.id).get(),new Promise((_,j)=>setTimeout(()=>j(new Error("база не відповідає")),8000))]);
     const v=d.exists?d.data():null;
-    if(v&&Array.isArray(v.floors)&&v.floors.length){ P=clone(v); P.floors.forEach(f=>{ f.rooms=(f.rooms||[]).map(r=>({walls:[],ops:[],ph:[],...r})); f.rooms.forEach(r=>(r.pts||[]).forEach(p=>{ if(ptDef(p)?.sz&&!p.ed){ if(p.off!=null) p.off=Math.max(0,Math.round(p.off-fxW(p)/2)); p.ed=1 } })) }) }
+    if(v&&Array.isArray(v.floors)&&v.floors.length) P=normPlan(v);
     else{ P=newPlan(); if(P.imported.length){ dirty=true; save(); toast(`📐 Обміри об'єкта (${P.imported.length} прим.) перенесено в план — уточніть стіни`,4000) } }
     fid=P.floors[0].id; if(!ctx.canWrite) setSt("ro"); render() }
   catch(e){ m.innerHTML=`<div class="pl-card"><p>Не вдалося відкрити план: ${esc(e.message||e)}.</p><p class="pl-mut">Без інтернету план відкривається лише той, що вже відкривали на цьому телефоні.</p><button class="pl-b pl-pri" data-a="retry">Спробувати ще раз</button></div>` } }
+function normPlan(v){ const p=clone(v); p.floors.forEach(f=>{ f.id=f.id||uid(); f.name=f.name||"Поверх"; f.rooms=(f.rooms||[]).map(r=>({walls:[],ops:[],ph:[],...r})); f.rooms.forEach(r=>(r.pts||[]).forEach(q=>{ if(ptDef(q)?.sz&&!q.ed){ if(q.off!=null) q.off=Math.max(0,Math.round(q.off-fxW(q)/2)); q.ed=1 } })) }); return p }
+// план у файл і з файлу: перенести план між об'єктами чи з тестової версії
+async function planOut(){ const nm="План "+(String(ctx.site.name||"об'єкта").replace(/[^\p{L}\p{N} ._-]/gu," ").replace(/\s+/g," ").trim())+".json";
+  const f=new File([JSON.stringify({app:"oblik-plan",v:1,name:ctx.site.name||"",at:new Date().toISOString(),plan:{floors:P.floors,...(P.wt?{wt:P.wt}:{}),...(P.el?{el:P.el}:{})}})],nm,{type:"application/json"});
+  if(navigator.canShare?.({files:[f]})) try{ await navigator.share({files:[f],title:nm}); return }catch(e){ if(e?.name==="AbortError") return }
+  const u=URL.createObjectURL(f), a=document.createElement("a"); a.href=u; a.download=nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); toast("⬇️ План збережено у файл") }
+function planIn(){ if(!ctx.canWrite) return toast("Немає права змінювати план"); const inp=document.createElement("input"); inp.type="file"; inp.accept=".json,application/json";
+  inp.onchange=async()=>{ const f=inp.files?.[0]; if(!f) return; try{ const v=JSON.parse(await f.text()), pl=v?.plan||v;
+      if(!Array.isArray(pl?.floors)||!pl.floors.length) throw new Error("у файлі немає плану");
+      const n=P.floors.reduce((a,x)=>a+x.rooms.length,0), m=pl.floors.reduce((a,x)=>a+(x.rooms||[]).length,0), nm=v.name||f.name.replace(/\.json$/i,"");
+      if(n&&!confirm(`Замінити поточний план (${n} прим.) на план «${nm}» (${m} прим.)? Поточний план буде втрачено.`)) return;
+      const np=normPlan({floors:pl.floors,...(pl.wt?{wt:pl.wt}:{}),...(pl.el?{el:pl.el}:{})}); np.floors.forEach(fl=>fl.rooms.forEach(r=>r.ph=[])); np.imported=P.imported||[];
+      P=np; fid=P.floors[0].id; sel=null; openEd=null; view="plan"; dirty=true; save(); render(); toast(`📥 План «${nm}» завантажено: ${m} прим. Перевірте й натисніть «Готово».`,5000) }
+    catch(e){ toast("Не вдалося відкрити файл: "+(e.message||e),5000) } };
+  inp.click() }
 // opts: {site, col, phCol, canWrite, onRooms(rooms, importedKeys)}
 function open(opts){ if(root) close(); ctx=opts; P=null; view="plan"; sel=null; openEd=null; addFl=false; dirty=false;
   if(!document.getElementById("plCss")){ const st=document.createElement("style"); st.id="plCss"; st.textContent=CSS; document.head.appendChild(st) }
