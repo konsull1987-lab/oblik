@@ -1862,7 +1862,7 @@ ${names.map((n,i)=>`${i}. ${n}`).join("\n")}
 // ---------- 🧱 Довідник матеріалів + 🛒 список на закупівлю ----------
 // MATCAT_SEED → seeds.js
 const MAT_CATS=[...new Set(MATCAT_SEED.map(m=>m.cat))];
-const MATCAT_VER=4, MAT_BASE_DATE="12.2026"; // 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
+const MATCAT_VER=6, MAT_BASE_DATE="12.2026"; // 6 = + кабелі ВВГнг 3×16/25, 5×25, автомати 2P 16/20, DC 63–400 А, акумуляторні кабелі 16–120 мм²; 5 = + матеріали комплексів і обладнання щитка з плану; 4 = довідник ~5300 позицій (варіанти: розміри, фасування, марки, кольори); базові ціни — орієнтир, ринкові — «💲 Оновити ціни»
 function matCat(){ const sv=S.matcat?.items; if(!sv) return MATCAT_SEED; if((S.matcat.seedVer||1)>=MATCAT_VER) return sv;
   if(!S.matcatMerged){ const l=sv.map(x=>({...x})), by=new Map(l.map(x=>[normName(x.name),x]));
     for(const it of MATCAT_SEED){ const o=by.get(normName(it.name)); if(!o){ const n={...it}; delete n.p0; l.push(n) } else { if(!(+o.price>0)&&+it.price>0) o.price=it.price; else if(it.p0!=null&&+o.price===+it.p0) o.price=it.price; if(!o.alt&&it.alt) o.alt=it.alt } }
@@ -4058,7 +4058,7 @@ function actHTML(d){
 }
 
 // ---------- 💲 Прайс фірми + комерційна пропозиція ----------
-const PRICE_VER=4; // 3 = прайс фірми від 01.07.2026 і 01.08.2026 (ціна замовнику); 4 = + демонтаж, вивіз сміття, транспорт
+const PRICE_VER=6; // 5 = + інвертор, акумулятор, сонячні панелі, ДБЖ, УЗІП; 6 = + двері, вікна, укоси, душова перегородка; 3 = прайс фірми від 01.07.2026 і 01.08.2026 (ціна замовнику); 4 = + демонтаж, вивіз сміття, транспорт
 // PRICE_SEED → seeds.js
 // стара назва роботи → нова (для навчених відповідностей)
 const PRICE_RENAME={"Копання котловану/ям вручну":"Копання траншей, ям, котловану вручну","Копання траншеї під фундамент вручну":"Копання траншей, ям, котловану вручну","Траншея глибиною 0,5 м, шириною 35 см":"Копка траншей глибиною 0,5 м і шириною 35см","Зворотне засипання траншей і котлованів":"Зворотня засипка траншеї","Піщана подушка 8 см":"Піщана подушка з ущільненням","Опалубка фундаменту (виготовлення і монтаж)":"Монтаж та демонтаж опалубки для фундаменту","Бетонування з міксера":"Бетонування армопопоясу з міксера","Кладка шлакоблоку":"Кладка стін з шлакоблоку","Кладка керамоблоку":"Кладка стіни з керамоблока 38*60*20","Армування кладки сіткою":"Армування кладки (сіткою, арматурою)","Кладка вентканалів і димоходів":"Кладка вентканалів і димоходу (380*860) - від","Монтаж ОСБ":"Монтаж ОСБ плити","Бітумна черепиця":"Укладання бітумної черепиці","Ондулін / шифер":"Укладання шиферу або ондуліна","Декоративна штукатурка (короїд, баранчик)":"Декоративна штукатурка фасаду (короїд, баранець)","Фарбування фасаду (2 шари)":"Фарбування фасаду","Монтаж відливів":"Монтаж відливів на вікна","Монтаж риштування":"Монтаж будівельного риштування","Штукатурка стін":"Штукатурка стін (до 2 см)","Машинна штукатурка стін":"Штукатурка стін (до 2 см)","Армування штукатурною сіткою":"Армування сіткою","Цементно-піщана стяжка до 50 мм":"Цементно-піщана стяжка (до 20м2)","Цементно-піщана стяжка до 85 мм":"Цементно-піщана стяжка (до 20м2)","Укладання ламінату":"Укладка ламінату проста","Укладка мозаїки":"Укладання мозаїки","Отвори в плитці":"Вирізка отворів в плитці","Прокладання кабелю":"Прокладка кабелю","Монтаж розподільчої коробки":"Монтаж розподільчої коробки (в стіну)","Підключення бойлера":"Установка та підключення бойлера","Поклейка фотошпалер":"Поклейка фотошпалер","Гідроізоляція сухою сумішшю (проникаюча)":"Гідроізоляція сухою сумішшю","Монтаж кабель-каналу":"Монтаж кабель каналу","Монтаж колектора (гребінки)":"Монтаж колектора/гребінки","Підключення пральної / посудомийної машини":"Підключення посудомийної машини","Монтаж профнастилу на паркан":"Монтаж профнастилу на паркан до 2м","Укладання тротуарної плитки (бруківки)":"Укладання тротуарної плитки на гарцовку"};
@@ -4492,8 +4492,22 @@ function aptGeo(rm){ const H=aNum(rm.h)||2.7;
   const walls=(rm.walls||[]).map((w,i)=>{ const h=aNum(w.H)||H, L=aNum(w.L), op=(w.ops||[]).reduce((a,o)=>a+aNum(o.w)*aNum(o.h),0); return {...w,i,L,H:h,S:Math.max(0,kR(L*h-op,3))} });
   const P=kR(walls.reduce((a,w)=>a+w.L,0),2), S=aNum(rm.S)||(walls.length===4&&Math.abs(walls[0].L-walls[2].L)<0.05?kR(walls[0].L*walls[1].L,2):0);
   const win=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="w")), dor=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="d"));
-  return {H,walls,P,S,SW:kR(walls.reduce((a,w)=>a+w.S,0),2),kP:S?kR(P/S,2):1,win,dor,slopes:kR(win.reduce((a,o)=>a+2*aNum(o.h)+aNum(o.w),0),2)} }
+  const dW=walls.flatMap(w=>(w.ops||[]).filter(o=>o.t==="d"||o.t==="a")).reduce((a,o)=>a+aNum(o.w),0);
+  return {H,walls,P,S,SW:kR(walls.reduce((a,w)=>a+w.S,0),2),kP:S?kR(Math.max(0,P-dW)/S,2):1,win,dor,slopes:kR(win.reduce((a,o)=>a+2*aNum(o.h)+aNum(o.w),0),2)} }
 const aptPack=(name)=>{ const m=String(name).match(/(\d+(?:[.,]\d+)?)\s*(кг|л|м)(?![²\wа-яіїє])/); return m?[aNum(m[1]),m[2]==="кг"?"міш.":m[2]==="м"?"рул.":"шт"]:null };
+/* скільки одиниць комплексу (м.п., м², кг…) в одній одиниці прайсу (шт, рулон, мішок…), коли в комплексі не вказано */
+const APT_PKD=[[/^Малярний скотч/,50],[/^Стрічка демпферна/,25],[/^Профіль віконний примикаючий/,2.4],[/^Профіль (CW|UW|CD|UD)-/,3],[/^Профіль Армстронг/,3],[/^Профіль(-закінчення| для плитки)/,2.5],[/^Профіль (стартовий|F-подібний)/,3],[/^Профіль цокольний/,2.5],[/^Кутник фасадний/,2.5],[/J-профіль/,3],[/^(Конек|Планка карнизна)/,2],[/^Профіль з'єднувальний для полікарбонату/,6],[/^Гіпсокартон/,3],[/^Пінополістирол екструдований/,0.72],[/^Пінополістирол/,0.5],[/^OSB/,3.125],[/^Мінеральна вата/,6],[/^Підкладковий килим/,15],[/^Ендовий килим/,10],[/^Єврорубероїд/,10],[/^Плівка пароізоляційна/,75],[/^Сітка штукатурна/,10],[/ПСУЛ/,6],[/^Пароізоляційна стрічка/,25],[/^(Декоративна штукатурка|Клей армувальний|Клей для плитки)/,25],[/^Ґрунтовка (кварцова|під декоративну)/,15],[/^Мастика для бітумної/,0.4],[/^Дюбель-цвях/,100],[/^Саморізи.*\(упак\)/,100]];
+function aptPackFb(n,u){ const U=normUnit(u), s=String(n), N=x=>aNum(x); let m;
+  const sec=s.match(/(\d+)\s*[×x]\s*(\d+)(?!\s*[,.\d])/), len=s.match(/\((\d+(?:[.,]\d+)?)\s*м\)/);
+  if(U==="м²"){ if(m=s.match(/(\d+(?:[.,]\d+)?)\s*м²/)) return [N(m[1])];
+    if(m=s.match(/(\d+(?:[.,]\d+)?)\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*м(?![\wа-яіїє²³])/)) return [N(m[1])*N(m[2])];
+    if(sec&&len) return [Math.max(+sec[1],+sec[2])/1000*N(len[1])]; if(sec&&+sec[1]>=500&&+sec[2]>=500) return [sec[1]*sec[2]/1e6] }
+  else if(U==="м³"){ if(sec&&len) return [sec[1]*sec[2]/1e6*N(len[1])] }
+  else if(U==="м.п."){ if(m=s.match(/(\d+(?:[.,]\d+)?)\s*м(?![\wа-яіїє²³])/)) return [N(m[1])] }
+  else if(U==="кг"){ if(m=s.match(/(\d+(?:[.,]\d+)?)\s*кг/)) return [N(m[1])] }
+  else if(U==="л"){ if(m=s.match(/(\d+(?:[.,]\d+)?)\s*л(?![\wа-яіїє])/)) return [N(m[1])] }
+  else if(U==="шт"){ if(m=s.match(/\((\d+)\s*шт\)/)) return [+m[1]] }
+  const t=APT_PKD.find(([re])=>re.test(s)); return t?[t[1]]:null }
 const aptPackU=l=>{ const s=String(l||"").toLowerCase(); return /^міш/.test(s)?"мішок":/^каніс/.test(s)?"каністра":/^відр/.test(s)?"відро":/^рул/.test(s)?"рулон":/^лист/.test(s)?"лист":/^уп/.test(s)?"упак":/^компл/.test(s)?"компл":"шт" };
 function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A.sw||{};
   const run=(c,Q,geo,room,job,lbl)=>{ if(!c||!(Q>0)) return; const pr={}; c.pr.forEach(p=>pr[p.c]=p.d); Object.assign(pr,job?.p||{},geo||{});
@@ -4505,6 +4519,7 @@ function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A
       const s=sw[m.n]; if(s?.n){ name=s.n; q*=+s.f||1; pk=aptPack(s.n)||(s.n===m.n?pk:null) }
       const x=M.get(name)||{name,unit:m.u,qty:0,pk}; x.qty+=q; M.set(name,x) }
     const r=rep.find(x=>x.room===room&&x.t===c.t&&x.lbl===lbl); if(r) r.Q+=Q; else rep.push({room,t:c.t,Q,u:c.u,lbl}) };
+  const seenD=new Set(); // двері між двома кімнатами — встановлення один раз
   for(const rm of A.rooms||[]){ const g=aptGeo(rm), ex=rm.ex||[];
     const exA=e=>aNum(e.S)||(aNum(e.a)*aNum(e.b))||(e.at==="floor"||e.at==="ceil"?g.S:(g.walls.find(w=>w.id===e.at)?.S||0));
     const minus=(at,t)=>ex.filter(e=>(typeof at==="function"?at(e.at):e.at===at)&&(e.r||[]).some(r=>r.f===t)).reduce((a,e)=>a+exA(e),0);
@@ -4518,13 +4533,14 @@ function aptCalc(st){ const A=st.apt||{}, W=new Map(), M=new Map(), rep=[], sw=A
     for(const j of rm.tj||[]) run(kOf(j),aNum(j.n),{},rm.id,j,"точки");
     if(rm.slope) for(const o of g.win) run(kBy(rm.slope),kR(2*aNum(o.h)+aNum(o.w),2),{w:aNum(o.d)||0.3},rm.id,rm.slopeJob||{t:rm.slope},"укоси");
     if(rm.sill) for(const o of g.win) run(kBy("Підвіконня"),aNum(o.w),{},rm.id,null,"підвіконня");
-    if(rm.doors) for(const o of g.dor) run(kBy("Міжкімнатні двері"),1,{},rm.id,null,"двері") }
+    if(rm.doors) for(const o of g.dor){ if(o.nk||(o.dk&&seenD.has(o.dk))) continue; if(o.dk) seenD.add(o.dk); run(kBy("Міжкімнатні двері"),1,{},rm.id,null,"двері") } }
   for(const j of A.other||[]) run(kOf(j),aNum(j.q),{},"",j,"об'єкт");
   const items=priceList(), pIdx=new Map(items.map((it,i)=>[normName(it.name),i])), CEIL=["шт","мішок","точка","контур","стояк","комплекс","лист","рейс","врізка"];
   const rows=[...W.values()].map(x=>{ const i=pIdx.get(normName(x.name)), it=i!=null?items[i]:null, u=it?it.unit:x.unit;
     return {on:true,gen:1,packDone:true,name:it?it.name:x.name,qty:CEIL.includes(u)?Math.ceil(kR(x.qty,3)):kR(x.qty,2),unit:u,price:it?+it.price||0:0,p:it?i:-1,cat:it?.cat||"Інші роботи",...(x.room?{room:x.room}:{})} });
   const PCS=["шт","балон","туба","рулон","упак","компл","лист","мішок","відро","каністра"];
   for(const x of M.values()){ const b=matBase(x.name), cu=b?.unit||x.unit; let q=x.qty, u=x.unit;
+    if(!x.pk&&b&&normUnit(cu)!==normUnit(x.unit)) x.pk=aptPackFb(b.name,x.unit);
     if(x.pk&&(!b||normUnit(cu)!==normUnit(x.unit))){ q=Math.ceil(kR(x.qty/x.pk[0],3)); u=b?cu:aptPackU(x.pk[1]) } else q=PCS.includes(u)?Math.ceil(kR(q,3)):kR(q,2);
     const pr=matPriceOf({name:b?.name||x.name,unit:u});
     rows.push({on:true,gen:1,mat:true,name:b?.name||x.name,qty:q,unit:u,price:pr?.price||0,p:-1,cat:"Матеріали",priceSrc:pr?(pr.src||"")+(pr.title?": "+pr.title:""):"",mq:kR(x.qty,2),mu:x.unit}) }
@@ -4536,13 +4552,28 @@ function aptApply(st){ const r=aptCalc(st), prev=new Map(st.rows.filter(x=>x.gen
   st.rows=[...r.rows,...st.rows.filter(x=>!x.gen)]; st.rooms=[...r.rooms,...(st.rooms||[]).filter(x=>!x.apt&&!ids.has(x.id))]; st.withMat=true; if(st.apt) delete st.apt.off; return r }
 // обміри з об'єкта (довжина × ширина) → приміщення калькулятора: 4 стіни, вікна на 2-й, двері на 4-й
 // прилади й щиток з плану (oth) → роботи по об'єкту калькулятора КП
-const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{}),...(o.kx?{kx:JSON.parse(JSON.stringify(o.kx))}:{})}; v.q+=o.kx?0:+o.q||0; if(o.kx) v.q=1; m.set(o.t,v) } return [...m.values()] };
+// однакові рядки з різних приміщень складаються; у синтетичних (kx) — по кожній роботі й матеріалу
+const aptKxAdd=(k,o)=>{ ["w","m"].forEach(f=>(o[f]||[]).forEach(([n,q,u])=>{ const x=(k[f]=k[f]||[]).find(e=>e[0]===n&&e[2]===u); if(x) x[1]=Math.round((x[1]+(+q||0))*100)/100; else k[f].push([n,+q||0,u]) })) };
+const aptOtherOf=l=>{ const m=new Map(); for(const r of l||[]) for(const o of r.oth||[]){ const had=m.has(o.t), v=m.get(o.t)||{t:o.t,q:0,...(o.pw?{pw:1,u:o.u||"шт"}:{}),...(o.kx?{kx:JSON.parse(JSON.stringify(o.kx))}:{}),...(r.plan?{pl:1}:{})}; if(o.kx){ if(had&&v.kx) aptKxAdd(v.kx,o.kx); v.q=1 } else v.q+=+o.q||0; m.set(o.t,v) } return [...m.values()] };
 function aptFromRooms(l){ return (l||[]).filter(r=>(+r.l&&+r.w)||+r.area).map(r=>{ const a=aptNewRoom(r.name||"Приміщення"); a.id=r.id||a.id; a.h=+r.h||2.7;
+  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>({...(o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})}),...(o.dk?{dk:o.dk}:{}),...(o.nk?{nk:1}:{})}))})); a.S=+r.area||0 }
+  else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
+    a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area;
+  // оздоблення з плану: набори робіт і ділянки (заміна на своїй площі)
+  if(r.fin){ const cp=x=>JSON.parse(JSON.stringify(x||[])); a.wj=cp(r.fin.wj); a.cj=cp(r.fin.cj); a.fj=cp(r.fin.fj); a.ex=[]; a.fin=1;
+    for(const e of r.fin.ex||[]){ const at=e.wall!=null?a.walls?.[e.wall]?.id:e.at; if(!at) continue; a.ex.push({at,...(+e.S?{S:+e.S}:{}),r:cp(e.r),nm:e.nm||""}) } }
   if(r.tj?.length) a.tj=r.tj.map(j=>({t:j.t,n:+j.n||1,...(j.p?{p:{...j.p}}:{})}));
   if(r.wf?.k==="el"){ const WF="Тепла підлога електрична під плитку"; a.fj=a.fj||[]; if(!a.fj.some(j=>j.t===WF)) a.fj.push({t:WF}); if(+r.wf.ex>0){ a.ex=a.ex||[]; a.ex.push({at:"floor",S:+r.wf.ex,r:[{f:WF}],nm:"Без теплої підлоги: ванна, тумби, шафи"}) } }
-  if(r.pw?.length){ a.walls=r.pw.map(w=>({id:aId(),L:+w.L||0,ops:(w.ops||[]).map(o=>o.t==="w"?{t:"w",w:+o.w,h:+o.h,d:+o.d||0.3}:{t:o.t,w:+o.w,h:+o.h,...(+o.d?{d:+o.d}:{})})})); a.S=+r.area||0 }
-  else if(+r.l&&+r.w){ const ops=[[],[],[],[]]; for(let k=0;k<(+r.wn||0);k++) ops[1].push({t:"w",w:+r.ww||1.4,h:+r.wh||1.5,d:0.3}); for(let k=0;k<(+r.dn||0);k++) ops[3].push({t:"d",w:+r.dw||0.9,h:+r.dh||2.05});
-    a.walls=[+r.l,+r.w,+r.l,+r.w].map((L,k)=>({id:aId(),L,ops:ops[k]})) } else a.S=+r.area; return a }) }
+  return a }) }
+// оновити калькулятор з плану: приміщення плану й позиції з плану замінюються, додане в КП вручну лишається
+function aptSyncPlan(st){ const s=site(st.site), src=(s?.rooms||[]).filter(r=>r.plan); if(!src.length) return null;
+  const A=st.apt, fresh=aptFromRooms(src), ids=new Set(fresh.map(r=>r.id)), n0=A.rooms.length; let add=0, upd=0;
+  A.rooms=A.rooms.filter(r=>!(String(r.id).startsWith("pl_")&&!ids.has(r.id))); const del=n0-A.rooms.length;
+  fresh.forEach(f=>{ const i=A.rooms.findIndex(r=>r.id===f.id); if(i<0){ A.rooms.push(f); add++; return } const o=A.rooms[i];
+    A.rooms[i]={...f,slope:o.slope??f.slope,slopeJob:o.slopeJob,sill:o.sill??f.sill,doors:o.doors??f.doors,...(f.fin?{}:{wj:o.wj,cj:o.cj,fj:o.fj,pj:o.pj})}; upd++ });
+  const po=aptOtherOf(src), pt=new Set(po.map(j=>j.t)); A.other=(A.other||[]).filter(j=>!j.pl&&!pt.has(j.t)).concat(po);
+  st.rooms=JSON.parse(JSON.stringify(s.rooms||[]));
+  return {add,upd,del,oth:po.length} }
 const aptTpl=n=>APT_TPL.find(x=>x.re.test(n||""))||APT_TPL[APT_TPL.length-1];
 function aptNewRoom(name){ const t=aptTpl(name); const cp=a=>JSON.parse(JSON.stringify(a||[]));
   return {id:aId(),name:name||"",h:2.7,walls:[],wj:cp(t.wj),cj:cp(t.cj),fj:cp(t.fj),pj:[],tj:cp(t.tj),ex:[],slope:APT_SLOPE[1],sill:1,doors:t.door} }
@@ -4725,7 +4756,9 @@ async function aptSheet(st,onDone,openId){ toast("⏳ Відкриваю кал�
   const ov=aptOv(1100), close=()=>{ ov.remove(); onDone&&onDone() };
   const draw=()=>{ const r=aptCalc(st), W=r.rows.filter(x=>!x.mat), Mt=r.rows.filter(x=>x.mat), sum=l=>l.reduce((a,x)=>a+(+x.qty||0)*(+x.price||0),0), noP=W.filter(x=>!(x.price>0)).length;
     const used=[...new Set((A.rooms||[]).flatMap(rm=>["wj","cj","fj","pj","tj"].flatMap(k=>(rm[k]||[]).map(j=>kOf(j))).concat(rm.slope?[kBy(rm.slope)]:[])).concat((A.other||[]).map(j=>kOf(j))).filter(Boolean).flatMap(c=>c.m.filter(m=>!m.o).map(m=>m.n)))];
+    const plN=(site(st.site)?.rooms||[]).filter(r=>r.plan).length;
     aptSet(ov,`<h2>🏠 Квартира / будинок</h2><div class="m" style="margin:-4px 0 10px">Приміщення → стіни з вікнами й дверима → роботи. Обсяги робіт і матеріалів рахуються за довідником норм.</div>
+      ${plN?`<button type="button" class="btn ghost" id="aaSync" style="width:100%;margin-bottom:10px">🔄 Оновити з плану (${plN} ${aptPl(plN,"приміщення","приміщення","приміщень")})</button>`:""}
       <div class="list">${A.rooms.map((rm,i)=>{ const g=aptGeo(rm); return `<div class="card" data-ar="${i}"><div class="main"><div class="t">🏠 ${esc(rm.name)}</div>
         <div class="m">${g.walls.length?`${g.walls.length} ${aptPl(g.walls.length,"стіна","стіни","стін")} · ${aF(g.SW)} м² · підлога ${aF(g.S)} м²`:"розміри не вказані"}${g.win.length?` · 🪟 ${g.win.length}`:""}${g.dor.length?` · 🚪 ${g.dor.length}`:""}</div>
         <div class="m" style="font-size:12px">${esc([(rm.wj||[]).map(j=>j.t.split(" (")[0]).join(", "),(rm.fj||[]).map(j=>j.t.split(" (")[0]).join(", ")].filter(Boolean).join(" · ").slice(0,140))}${(rm.ex||[]).length?` · ✂️ ${rm.ex.length}`:""}</div></div></div>`}).join("")||`<div class="empty">Додайте перше приміщення — розміри можна надиктувати.</div>`}</div>
@@ -4743,6 +4776,8 @@ async function aptSheet(st,onDone,openId){ toast("⏳ Відкриваю кал�
   ov.addEventListener("click",e=>{ const t=e.target;
     if(t===ov||t.closest("[data-apx]")){ ov.remove(); onDone&&onDone(false); return }
     if(t.closest("#aaOk")){ ov.remove(); onDone&&onDone(true); return }
+    if(t.closest("#aaSync")){ if(!confirm("Оновити калькулятор з плану?\n\nПриміщення з плану отримають нові розміри, точки, оздоблення й ділянки; позиції з плану (щиток, прилади, колектор) — нові кількості. Приміщення й роботи, які ви додали в калькуляторі вручну, лишаться.")) return;
+      const x=aptSyncPlan(st); if(x){ draw(); toast(`🔄 З плану: оновлено ${x.upd}, додано ${x.add}${x.del?`, прибрано ${x.del}`:""} · позицій по об'єкту ${x.oth}`,4000) } return }
     if(t.closest("#aaR")){ aptRoom(st,aptNewRoom(""),true,draw); return }
     const ar=t.closest("[data-ar]"); if(ar){ aptRoom(st,A.rooms[+ar.dataset.ar],false,draw); return }
     if(t.closest("#aaO")){ aptPick(null,(tt,x)=>{ const j=aptJobOf(tt,x,"o"); delete j.n; A.other.push({...j,q:1}); draw() }); return }
@@ -6025,7 +6060,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v314"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v315"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
