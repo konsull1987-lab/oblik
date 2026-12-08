@@ -464,6 +464,23 @@ function catOptions(sel,withAll){
   }
   return h;
 }
+// ↔ Той самий об'єкт у двох базах (лише Андрій і Сергій). «На двох» — ділянка під об'єктом «на трьох» (parent), тож:
+// Дмитро бачить і рахує лише записи «на трьох», а ми — обидві частини разом. Зв'язок зберігається тільки в базі «на двох».
+function xTwin(id,to){ if(!S.duoOk||!id) return ""; const T=S.B.trio.sites||new Map(), D=S.B.duo.sites||new Map();
+  if(to==="duo") return [...D.values()].find(d=>d.parent===id&&T.has(id))?.id||""; const d=D.get(id); return d?.parent&&T.has(d.parent)?d.parent:"" }
+function xSiteOpts(to,sel){ if(!S.duoOk||!S.duoLoaded) return ""; const T=S.B.trio.sites||new Map(), D=S.B.duo.sites||new Map();
+  const l=to==="duo"?[...T.values()].filter(x=>x.type!=="warehouse"&&(x.active!==false||"x:"+x.id===sel)&&!x.parent&&!xTwin(x.id,"duo"))
+    :[...D.values()].filter(x=>x.type!=="warehouse"&&(x.active!==false||"x:"+x.id===sel)&&!xTwin(x.id,"trio")&&!(x.parent&&D.has(x.parent)));
+  return l.length?`<optgroup label="↔ З бази «${to==="duo"?"На трьох":"Общак на двох"}»">`+l.sort(byName).map(x=>`<option value="x:${x.id}" ${sel==="x:"+x.id?"selected":""}>↔ ${esc(x.name)}</option>`).join("")+`</optgroup>`:"" }
+async function crossSite(id,to){ if(!S.duoOk||!S.duoLoaded) return ""; const tw=xTwin(id,to); if(tw) return tw;
+  const T=S.B.trio.sites, D=S.B.duo.sites, nn=x=>normW(x?.name||""), now=Date.now();
+  if(to==="duo"){ const t=T.get(id); if(!t) return ""; let nid=""; // запис «на двох» на об'єкт «на трьох» → ділянка «на двох» під ним
+    const ok=await write(async db=>{ nid=db.newId(); await db.batchSet([["sites@duo/"+nid,{name:t.name,type:"site",parent:id,active:true,perm:false,split:false,note:"",customer:"",contract:0,createdAt:now,by:S.uid||""}]]) });
+    if(ok){ D.set(nid,{id:nid,name:t.name,type:"site",parent:id,active:true}); toast(`↔ «${t.name}» тепер є і в «Общак на двох»`) } return ok?nid:"" }
+  const d=D.get(id); if(!d) return ""; let tid=[...T.values()].find(x=>x.type!=="warehouse"&&!x.parent&&x.active!==false&&nn(x)===nn(d))?.id||"", made=false;
+  const ok=await write(async db=>{ if(!tid){ tid=db.newId(); made=true; await db.batchSet([["sites@trio/"+tid,{name:d.name,type:"site",active:true,perm:false,split:false,note:"",customer:d.customer||"",custPhone:d.custPhone||"",address:d.address||"",contract:0,createdAt:now,by:S.uid||""}]]) }
+    await S.db.doc("duo_sites/"+id).update({parent:tid}) });
+  if(ok){ d.parent=tid; if(made) T.set(tid,{id:tid,name:d.name,type:"site",active:true}); toast(`↔ «${d.name}» тепер є і в «На трьох» — Дмитро бачить лише записи «на трьох»`) } return ok?tid:"" }
 function siteOptions(sel,emptyLabel,all){ // all — склади й об'єкти обох баз (для інструменту, він один на всіх)
   const withTools=new Set([...S.tools.values()].map(t=>t.site));
   const src=all?allSites():[...S.sites.values()]; all=src.filter(s=>s.active!==false||s.id===sel||withTools.has(s.id)).sort(byName);
@@ -2918,7 +2935,7 @@ function siteForm(s,pre){
         <div class="field"><label>📞 Інші контакти <span class="m">(технагляд, менеджер…)</span></label><div id="scList">${(s.contacts||[]).map(c=>scRow(c)).join("")}</div><button type="button" class="btn ghost sm" id="scAdd" style="width:100%">＋ Ще номер</button></div>
         <div class="row"><div class="field"><label>Замовник</label><input name="customer" value="${esc(s.customer)}" placeholder="ім'я / назва"></div>
         <div class="field"><label>Сума договору, ₴</label><input name="contract" inputmode="decimal" value="${ctrBase(s)||""}" placeholder="0">${+s.adj?`<div class="m" style="font-size:12px">⚖️ коригування ${+s.adj>0?"+":""}${money(+s.adj)} → разом ${money(s.contract)}</div>`:""}</div></div>
-        ${myKids.length?`<div class="field"><label>📂 Ділянки цього об'єкта</label><div class="m">${myKids.map(k=>esc(k.name)).join(", ")}</div></div>`:`<div class="field"><label>📂 Входить у великий об'єкт (ділянка)</label><select name="parent" data-sites="1" data-nowh="1" data-ex="${s.id||""}"><option value="">— ні, самостійний</option>${parTrio?`<option value="${parTrio.id}" selected>📂 ${esc(parTrio.name)} (на трьох)</option>`:""}${[...S.sites.values()].filter(x=>x.type!=="warehouse"&&!x.parent&&x.id!==s.id&&(x.active!==false||x.id===s.parent)).sort(byName).map(x=>`<option value="${x.id}" ${s.parent===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}</select><div class="m" style="font-size:12px;margin-top:3px">Гроші ділянки рахуються окремо і разом з головним об'єктом. Замовника можна не вписувати — візьметься з головного.</div></div>`}
+        ${myKids.length?`<div class="field"><label>📂 Ділянки цього об'єкта</label><div class="m">${myKids.map(k=>esc(k.name)).join(", ")}</div></div>`:`<div class="field"><label>📂 Входить у великий об'єкт (ділянка)</label><select name="parent" data-sites="1" data-nowh="1" data-ex="${s.id||""}"><option value="">— ні, самостійний</option>${parTrio?`<option value="${parTrio.id}" selected>📂 ${esc(parTrio.name)} (на трьох)</option>`:""}${isDuo()&&S.duoLoaded?(l=>l.length?`<optgroup label="↔ Той самий об'єкт «на трьох»">${l.map(x=>`<option value="${x.id}">↔ ${esc(x.name)} (на трьох)</option>`).join("")}</optgroup>`:"")([...(S.B.trio.sites||new Map()).values()].filter(x=>x.type!=="warehouse"&&!x.parent&&x.active!==false&&x.id!==parTrio?.id).sort(byName)):""}${[...S.sites.values()].filter(x=>x.type!=="warehouse"&&!x.parent&&x.id!==s.id&&(x.active!==false||x.id===s.parent)).sort(byName).map(x=>`<option value="${x.id}" ${s.parent===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}</select><div class="m" style="font-size:12px;margin-top:3px">Гроші ділянки рахуються окремо і разом з головним об'єктом. Замовника можна не вписувати — візьметься з головного.</div></div>`}
         ${!isNew&&!s.parent&&S.canWrite?`<div class="actions" style="margin:0 0 8px"><button type="button" class="btn ghost" id="sKid" style="flex:1">＋ Нова ділянка</button><button type="button" class="btn ghost" id="sAttach" style="flex:1">📂 Приєднати наявні</button></div>`:""}`:""}
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="active" style="width:22px;height:22px" ${s.active!==false?"checked":""}> Активний (знятий — йде в архів)</label></div>
       <div class="field"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px"><input type="checkbox" name="test" style="width:22px;height:22px" ${isTestSite(s)?"checked":""}> 🧪 Тестовий (пісочниця) — гроші не рахуються ніде</label></div>
@@ -3541,7 +3558,7 @@ function finForm(f,preset){
       <div data-m="in"><div class="field" style="margin-top:-4px"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:14.5px"><input type="checkbox" id="taxOn" style="width:22px;height:22px">Відняти податок ЄП <input id="taxRate" inputmode="decimal" style="width:64px;padding:6px 8px" value="">%</label><div id="taxInfo" class="m" style="color:var(--muted);font-size:12.5px"></div></div>
         <div class="field" id="closeBox" style="display:none;margin-top:-4px"><label style="display:flex;align-items:center;gap:8px;color:var(--text);font-size:14.5px"><input type="checkbox" id="closeSite" style="width:22px;height:22px">Останній платіж — закрити об'єкт і поділити прибуток</label><div id="closeInfo" class="m" style="color:var(--muted);font-size:12.5px"></div></div></div>
       <div data-m="in out"><div class="field"><label id="ownLbl">Хто</label><select name="owner">${ownOpts(f.owner)}</select></div></div>
-      <div data-m="in out accrual"><div class="field"><label>Об'єкт</label><select name="site">${siteOptions(f.site||"","— без об'єкта")}</select></div></div>
+      <div data-m="in out accrual"><div class="field"><label>Об'єкт</label><select name="site">${siteOptions(f.site||"","— без об'єкта")}${xSiteOpts(isDuo()?"duo":"trio",f.site)}</select></div></div>
       <div data-m="out accrual"><div class="row"><div class="field" data-m="out"><label>Вид</label><select name="kind">${KINDS.map(k=>`<option ${f.kind===k?"selected":""}>${k}</option>`).join("")}</select></div>
         <div class="field" id="wFld"><label id="wLbl">Виконавець</label><select name="worker"><option value="">—</option>${workers.map(p=>`<option value="${p.id}" ${f.worker===p.id?"selected":""}>${p.crew?"👥 ":""}${esc(p.name)}</option>`).join("")}</select></div></div></div>
       <div data-m="out"><div class="field" id="ptFld"><label>🤝 Партнер — субпідрядник, магазин, послуги</label><select name="partner"><option value="">—</option>${[...(S.partners?.values()||[])].filter(x=>x.active!==false||x.id===f.partner).sort((a,b)=>(!!b.fav-!!a.fav)||byName(a,b)).map(x=>`<option value="${x.id}" ${f.partner===x.id?"selected":""}>${ptType(x.type)[1]} ${esc(x.name)}</option>`).join("")}</select></div></div>
@@ -3664,7 +3681,7 @@ function finForm(f,preset){
     const x={...f,date:v.date||f.date,amount:a,note:v.note??f.note,type:mode==="xfer"?"out":mode};
     if(mode==="xfer"){ x.kind="Взаємозалік"; x.owner=v.from||f.owner }
     else { if(v.owner) x.owner=v.owner; if(mode==="out"&&v.kind) x.kind=v.kind; else if(x.kind==="Взаємозалік") x.kind=""; x.worker=v.worker||""; x.partner=v.partner||"" }
-    x.site=v.site&&S.B[k]?.sites?.has(v.site)?v.site:"";
+    { const xs=String(v.site||""), raw=xs.startsWith("x:")?xs.slice(2):xs; x.site=!raw?"":S.B[k]?.sites?.has(raw)?raw:(xTwin(raw,k)||"x:"+raw) } // об'єкт з іншої бази не губимо
     setBase(k); toast(k==="duo"?"🤝 Записуємо в «Общак на двох»":"👥 Записуємо в «На трьох»");
     if(isNew){ delete x.id; delete x._to; finForm(null,x) } else finForm({...x,_to:k}) });
   $("#rcDel")?.addEventListener("click",()=>{ rcDrop=true; $("#rcOpen")?.remove(); $("#rcDel")?.remove(); $("#rcInfo").textContent="Чек буде прибрано після збереження" });
@@ -3694,6 +3711,7 @@ function finForm(f,preset){
   $("#finForm").addEventListener("submit",async e=>{
     e.preventDefault(); const v=Object.fromEntries(new FormData(e.target));
     const neg=mode==="accrual"&&$("#accNeg")?.checked; let amount=sumExpr(v.amount);
+    if(String(v.site||"").startsWith("x:")&&amount>0){ v.site=await crossSite(v.site.slice(2),isDuo()?"duo":"trio"); if(!v.site){ toast("Не вдалося підключити об'єкт з іншої бази"); return } }
     if(!(amount>0)){toast("Вкажіть суму");return}
     if(neg){ if(!v.worker){toast("Виберіть людину");return} amount=-amount; if($("#accPay")) $("#accPay").checked=false }
     const btn=e.target.querySelector("[type=submit]"); btn.disabled=true;
@@ -6069,7 +6087,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v337"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v338"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
