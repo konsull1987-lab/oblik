@@ -6087,7 +6087,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v340"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v341"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6590,7 +6590,7 @@ function approvedHTML(s){ const ap=s.approved; if(!ap) return `<div class="empty
       ${mode==="client"&&bSum>0?`<div style="display:flex"><span style="flex:1;color:var(--muted)">📑 Виставлено замовнику:</span><b>${money(bSum)}</b></div><div style="display:flex"><span style="flex:1;color:var(--muted)">Ще не виставлено:</span><b>${money(Math.max(0,aSum-bSum))}</b></div>`:""}</div>
     ${cwHTML(s)}
     ${S.canWrite?(()=>{ const r=apReady(s), v=Math.round(Object.entries(r).reduce((a,[i,q])=>a+q*(+ap.items[i].price||0),0));
-      return `${v>0?`<div class="banner" style="margin:6px 0;background:rgba(124,58,237,.12)">🔨 Виконано за звітами, ще не виставлено: <b>${money(v)}</b> (${Object.keys(r).length} поз.) — акт уже підготовлено</div>`:""}<button class="btn" id="apBill" style="width:100%;margin:6px 0">${v>0?`📑 Готовий акт на ${money(v)} — переглянути й виставити`:"📑 Виставити замовнику — акт і видаткова"}</button>` })():""}
+      return `${v>0?`<div class="banner" style="margin:6px 0;background:rgba(124,58,237,.12)">🔨 Виконано (звіти й галочки), ще не виставлено: <b>${money(v)}</b> (${Object.keys(r).length} поз.) — акт уже підготовлено</div>`:""}<button class="btn" id="apBill" style="width:100%;margin:6px 0">${v>0?`📑 Готовий акт на ${money(v)} — переглянути й виставити`:`📑 Виставити замовнику — рахунок і акт${ap.items.some(r=>r.mat)?" (і видаткова на матеріали)":""}`}</button>` })():""}
     ${mode==="client"?billsHTML(s):""}
     <div class="m" style="color:var(--muted);font-size:12px;margin:4px 0 6px">Галочки ставляться самі, коли звіти робіт закривають обсяг; можна ставити й вручну. На гроші й зарплати не впливають.</div>
     <div class="actions" style="margin-top:0"><button class="btn ghost sm" id="apPrint">📄 PDF ${mode==="crew"?"для людей":"для замовника"}</button><button class="btn ghost sm" id="apXls">📊 Excel</button>${S.canWrite?`<button class="btn ghost sm" id="apUn" style="color:#ef4444">✖ Зняти погодження</button>`:""}</div>` }
@@ -6615,8 +6615,8 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
 // Документи зберігаються на самому об'єкті (s.bills) — у «на двох» вони в общаку на двох; виставлене віднімається від кошторису.
 const n3=v=>Math.round((+v||0)*1000)/1000;
 // 🔨 виконано за нарахуваннями зі звітів робіт, але ще не виставлено замовнику → чернетка наступного акту
-function apReady(s){ const ap=s.approved, out={}; if(!ap?.items) return out; const got=apProgress(s), b=apBilled(s);
-  ap.items.forEach((r,i)=>{ if(r.mat) return; const v=n3(Math.min(+r.qty||0,got[i]||0)-(b[i]||0)); if(v>0) out[i]=v }); return out }
+function apReady(s){ const ap=s.approved, out={}; if(!ap?.items) return out; const got=apProgress(s), b=apBilled(s), dn=new Set(s.approvedDone||[]);
+  ap.items.forEach((r,i)=>{ if(r.mat) return; const v=n3(Math.min(+r.qty||0,dn.has(i)?+r.qty||0:got[i]||0)-(b[i]||0)); if(v>0) out[i]=v }); return out } // ручна галочка = виконано весь рядок
 function apBilled(s,skip){ const b={}; for(const d of s.bills||[]) if(d.id!==skip) for(const a of d.ap||[]) b[a.i]=n3((b[a.i]||0)+(+a.qty||0)); return b }
 async function apMeta(s){ const ap=s.approved; if(!ap?.items) return [];
   if(ap.items.some(x=>x.room||x.of)) return ap.items.map(x=>({room:x.room||"",of:x.of||""}));
@@ -6684,7 +6684,7 @@ async function billSheet(s,pre){
       return `<div class="section-t">Рядки акта (групи)</div><div class="m" style="color:var(--muted);font-size:12px;margin:-4px 0 6px">Однакова назва — одна позиція «1 послуга». Перейменуйте, щоб об'єднати.</div>${[...keys].map(([k,x])=>`<div class="row" style="align-items:center;margin-bottom:4px"><div style="flex:1;min-width:0">${rooms(w).length>1&&x.r.room?`<div class="m" style="font-size:11.5px;color:var(--muted)">🏠 ${esc(x.r.room)}</div>`:""}<input data-bg="${esc(k)}" value="${esc(gname(x.r))}" style="width:100%"></div><b style="white-space:nowrap">${money(Math.round(x.sum))}</b></div>`).join("")}` })();
     const fopOpts=[...S.fops.values()].sort(byName).map(f=>`<option value="${f.id}" ${st.fop===f.id?"selected":""}>${esc(f.short||f.name)}</option>`).join("");
     const cliOpts=`<option value="">— виберіть —</option>`+[...S.clients.values()].sort(byName).map(c=>`<option value="${c.id}" ${st.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new">+ Новий замовник…</option>`;
-    openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>${st.auto?`<div class="banner" style="margin-bottom:8px">🔨 Позначено те, що виконано за звітами робіт і ще не виставлено. Перевірте обсяги й створіть акт.</div>`:`<div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте роботи й обсяги, які закриваєте цим актом, — звіти робіт від людей для цього не потрібні. «✓ Усе, що лишилось» — весь невиставлений залишок.</div>`}
+    openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>${st.auto?`<div class="banner" style="margin-bottom:8px">🔨 Позначено те, що виконано (за звітами чи вашими галочками) і ще не виставлено. Перевірте обсяги й створіть акт.</div>`:`<div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте роботи й обсяги, які закриваєте цим актом, — звіти робіт від людей для цього не потрібні. «✓ Усе, що лишилось» — весь невиставлений залишок.</div>`}
       <div class="seg" id="bTab" style="margin-bottom:8px"><button type="button" data-v="w" class="${tab==="w"?"on":""}">🛠 Роботи${w.length?` (${w.length})`:""}</button><button type="button" data-v="m" class="${tab==="m"?"on":""}">🧱 Матеріали${m.length?` (${m.length})`:""}</button></div>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="bAll">✓ Усе, що лишилось</button><button type="button" class="btn ghost sm" id="bNone">Зняти</button><label class="btn ghost sm" style="cursor:pointer">📎 З виставленого PDF/фото<input type="file" id="bFile" accept="application/pdf,image/*,.xlsx,.xls" style="display:none"></label></div>
       <div class="card" style="display:block;cursor:default">${open.length?byRoom(open):`<div class="empty">Усе вже виставлено</div>`}
