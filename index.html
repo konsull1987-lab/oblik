@@ -6087,7 +6087,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v339"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v340"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6589,7 +6589,7 @@ function approvedHTML(s){ const ap=s.approved; if(!ap) return `<div class="empty
       ${done.size?`<div style="display:flex"><span style="flex:1;color:var(--muted)">Залишилось:</span><b>${money(sum(left))}</b></div>`:""}
       ${mode==="client"&&bSum>0?`<div style="display:flex"><span style="flex:1;color:var(--muted)">📑 Виставлено замовнику:</span><b>${money(bSum)}</b></div><div style="display:flex"><span style="flex:1;color:var(--muted)">Ще не виставлено:</span><b>${money(Math.max(0,aSum-bSum))}</b></div>`:""}</div>
     ${cwHTML(s)}
-    ${mode==="client"&&S.canWrite?(()=>{ const r=apReady(s), v=Math.round(Object.entries(r).reduce((a,[i,q])=>a+q*(+ap.items[i].price||0),0));
+    ${S.canWrite?(()=>{ const r=apReady(s), v=Math.round(Object.entries(r).reduce((a,[i,q])=>a+q*(+ap.items[i].price||0),0));
       return `${v>0?`<div class="banner" style="margin:6px 0;background:rgba(124,58,237,.12)">🔨 Виконано за звітами, ще не виставлено: <b>${money(v)}</b> (${Object.keys(r).length} поз.) — акт уже підготовлено</div>`:""}<button class="btn" id="apBill" style="width:100%;margin:6px 0">${v>0?`📑 Готовий акт на ${money(v)} — переглянути й виставити`:"📑 Виставити замовнику — акт і видаткова"}</button>` })():""}
     ${mode==="client"?billsHTML(s):""}
     <div class="m" style="color:var(--muted);font-size:12px;margin:4px 0 6px">Галочки ставляться самі, коли звіти робіт закривають обсяг; можна ставити й вручну. На гроші й зарплати не впливають.</div>
@@ -6684,7 +6684,7 @@ async function billSheet(s,pre){
       return `<div class="section-t">Рядки акта (групи)</div><div class="m" style="color:var(--muted);font-size:12px;margin:-4px 0 6px">Однакова назва — одна позиція «1 послуга». Перейменуйте, щоб об'єднати.</div>${[...keys].map(([k,x])=>`<div class="row" style="align-items:center;margin-bottom:4px"><div style="flex:1;min-width:0">${rooms(w).length>1&&x.r.room?`<div class="m" style="font-size:11.5px;color:var(--muted)">🏠 ${esc(x.r.room)}</div>`:""}<input data-bg="${esc(k)}" value="${esc(gname(x.r))}" style="width:100%"></div><b style="white-space:nowrap">${money(Math.round(x.sum))}</b></div>`).join("")}` })();
     const fopOpts=[...S.fops.values()].sort(byName).map(f=>`<option value="${f.id}" ${st.fop===f.id?"selected":""}>${esc(f.short||f.name)}</option>`).join("");
     const cliOpts=`<option value="">— виберіть —</option>`+[...S.clients.values()].sort(byName).map(c=>`<option value="${c.id}" ${st.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new">+ Новий замовник…</option>`;
-    openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>${st.auto?`<div class="banner" style="margin-bottom:8px">🔨 Позначено те, що виконано за звітами робіт і ще не виставлено. Перевірте обсяги й створіть акт.</div>`:""}
+    openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>${st.auto?`<div class="banner" style="margin-bottom:8px">🔨 Позначено те, що виконано за звітами робіт і ще не виставлено. Перевірте обсяги й створіть акт.</div>`:`<div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте роботи й обсяги, які закриваєте цим актом, — звіти робіт від людей для цього не потрібні. «✓ Усе, що лишилось» — весь невиставлений залишок.</div>`}
       <div class="seg" id="bTab" style="margin-bottom:8px"><button type="button" data-v="w" class="${tab==="w"?"on":""}">🛠 Роботи${w.length?` (${w.length})`:""}</button><button type="button" data-v="m" class="${tab==="m"?"on":""}">🧱 Матеріали${m.length?` (${m.length})`:""}</button></div>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="bAll">✓ Усе, що лишилось</button><button type="button" class="btn ghost sm" id="bNone">Зняти</button><label class="btn ghost sm" style="cursor:pointer">📎 З виставленого PDF/фото<input type="file" id="bFile" accept="application/pdf,image/*,.xlsx,.xls" style="display:none"></label></div>
       <div class="card" style="display:block;cursor:default">${open.length?byRoom(open):`<div class="empty">Усе вже виставлено</div>`}
@@ -6915,7 +6915,7 @@ function loadSiteDocs(s){
     const oSum=apO&&apO.kind==="kp"?Math.round((apO.rows||[]).filter(r=>r.name&&!r.rec&&(apO.withMat||!r.mat)).reduce((a,r)=>a+(+r.qty||0)*(+r.price||0),0)*100)/100:apSum;
     const apWarn=apO&&Math.abs(oSum-apSum)>1?`<div class="banner" style="margin-bottom:8px">⚠️ На об'єкті погоджено <b>${money(apSum)}</b>, а в документі «Кошторис № ${esc(apO.no||"")}» — <b>${money(oSum)}</b>. Кошторис змінили й погодили, але змінений не зберегли окремим документом.
       ${S.canWrite?`<button class="btn sm" id="apFix" style="width:100%;margin-top:6px">💾 Зберегти погоджену редакцію окремим документом</button>`:""}</div>`:"";
-    box.innerHTML=`${S.canWrite?`<div class="actions" style="margin:0 0 8px;flex-wrap:wrap"><button class="btn ghost sm" id="sdKp">📄 КП</button><button class="btn ghost sm" id="sdSm">📋 Акт</button><button class="btn ghost sm" id="sdDoc">🧾 Рахунок / акт</button><button class="btn ghost sm" id="sdUp">📎 Додати готовий</button></div>`:""}
+    box.innerHTML=`${S.canWrite?`<div class="actions" style="margin:0 0 8px;flex-wrap:wrap"><button class="btn ghost sm" id="sdKp">📄 КП</button><button class="btn ghost sm" id="sdSm">📋 Акт</button><button class="btn ghost sm" id="sdDoc">🧾 Рахунок / акт</button>${s.approved?.items?.length?`<button class="btn ghost sm" id="sdBill">📑 Акт за кошторисом</button>`:""}<button class="btn ghost sm" id="sdUp">📎 Додати готовий</button></div>`:""}
       ${apWarn}${off.length||docs.length?`<div class="list">${cur.map(o=>oRow(o)).join("")}
         ${docs.map(d=>row("🧾","Рах. № "+esc(d.invNo||"")+(d.actNo?" · Акт № "+esc(d.actNo):""),fmtDay(d.date)+" · "+esc(cliOf(d).name||""),money(docTotal(d)),`data-sdoc="${d.id}"`,`data-xdoc="${d.id}"`)).join("")}</div>`
         :`<div class="empty">Документів ще немає. Кошториси, акти, рахунки й договори цього об'єкта з'являться тут.</div>`}
@@ -6927,7 +6927,7 @@ function loadSiteDocs(s){
     box.querySelectorAll("[data-sdoc]").forEach(c=>c.onclick=()=>docView(c.dataset.sdoc));
     $("#sdKp")?.addEventListener("click",()=>kpFlow(null,{site:s.id}));
     $("#sdSm")?.addEventListener("click",()=>smetaFlow(s.id));
-    $("#sdUp")?.addEventListener("click",()=>uploadDoc(s));
+    $("#sdUp")?.addEventListener("click",()=>uploadDoc(s)); $("#sdBill")?.addEventListener("click",()=>billSheet(s));
     $("#sdDoc")?.addEventListener("click",()=>{ if(!S.fops.size){ reqForm("fops"); return } docForm(); const sel=$("#docF [name=site]"); if(sel) sel.value=s.id });
   }).catch(e=>{ box.innerHTML=`<div class="banner">Не вдалося завантажити: ${esc(String(e?.message||e).slice(0,80))}</div>` });
 }
