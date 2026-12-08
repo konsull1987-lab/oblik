@@ -5462,9 +5462,16 @@ async function pdfFile(html,title){
     return new File([blob],name,{type:"application/pdf"}) }
   finally{ box.remove(); window.scrollTo(sx,sy) } }
 function pdfDownload(file){ const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove() },4000) }
-async function sharePdf(html,title,text){ toast("⏳ Готую PDF…");
+// браузер дає «Поділитися» лише кілька секунд після дотику, а PDF готується довше — тоді просимо ще один дотик
+function shareTap(file,text){ const ov=document.createElement("div"); ov.className="shareTap"; ov.style.cssText="position:fixed;inset:0;z-index:3500;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
+  ov.innerHTML=`<div class="card" style="display:block;width:min(440px,94vw);margin-bottom:18px;cursor:default"><b>📄 ${esc(file.name)}</b><div class="m" style="margin:4px 0 10px;color:var(--muted)">PDF готовий — надішліть у Viber, Telegram чи пошту</div><div class="actions" style="margin:0"><button class="btn ghost" data-x>⬇️ Зберегти</button><button class="btn" data-s>📤 Надіслати</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=async e=>{ if(e.target===ov){ ov.remove(); return } if(e.target.closest("[data-x]")){ pdfDownload(file); ov.remove(); toast("📄 PDF збережено в «Завантаження»"); return }
+    if(e.target.closest("[data-s]")){ ov.remove(); try{ await navigator.share({files:[file],title:file.name,text:text||""}) }catch(er){ if(er?.name!=="AbortError"){ pdfDownload(file); toast("PDF завантажено — надішліть з «Завантажень»") } } } } }
+async function sharePdf(html,title,text){ toast("⏳ Готую PDF…"); const t0=Date.now();
   try{ const file=await pdfFile(html,title);
-    try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file],title:file.name,text:text||""}); return } }catch(e){ if(e?.name==="AbortError") return }
+    if(navigator.canShare?.({files:[file]})){ if(Date.now()-t0>2500){ shareTap(file,text); return }
+      try{ await navigator.share({files:[file],title:file.name,text:text||""}); return }catch(e){ if(e?.name==="AbortError") return; shareTap(file,text); return } }
     pdfDownload(file); toast("PDF завантажено — надішліть з «Завантажень»") }
   catch(e){ toast("Не вдалося: "+String(e?.message||e).slice(0,60)) } }
 // «📄 PDF»: готовий файл у «Завантаження» (друк через window.print працює не на всіх пристроях — напр., екран авто)
@@ -5869,7 +5876,9 @@ function contractView(id,fb){
   $("#ctPrint").onclick=()=>printDoc(contractHTML(c),"Договір "+c.no);
   $("#ctOpen")?.addEventListener("click",()=>openFile(c.orig.id));
   $("#ctEdit")?.addEventListener("click",()=>contractForm(S.contracts.get(id)||c));
-  $("#ctAct")?.addEventListener("click",()=>docForm({date:todayISO(),fop:c.fop,client:c.client,site:c.site,items:(c.items||[]).filter(i=>i.name).map(i=>({...i}))}));
+  // є погоджений кошторис об'єкта — рахунок і акт робимо там (одне місце, облік виставленого)
+  $("#ctAct")?.addEventListener("click",()=>{ const st=site(c.site); if(st?.approved?.items?.length){ S.siteTab="works"; siteForm(st); setTimeout(()=>$("#apBox")?.scrollIntoView({block:"start"}),150); return }
+    docForm({date:todayISO(),fop:c.fop,client:c.client,site:c.site,items:(c.items||[]).filter(i=>i.name).map(i=>({...i}))}) });
   $("#ctNewDoc")?.addEventListener("click",()=>docForm({date:todayISO(),fop:c.fop,client:c.client,site:c.site,items:[{name:`Роботи за договором підряду № ${c.no} від ${dShort(c.date)}`,unit:"посл.",qty:1,price:""}]}));
   $("#ctInv")?.addEventListener("click",()=>docForm({date:todayISO(),fop:c.fop,client:c.client,site:c.site,items:[{name:`Передоплата ${c.prepay}% за договором підряду № ${c.no} від ${dShort(c.date)}`,unit:"посл.",qty:1,price:pp}]}));
 }
@@ -6087,7 +6096,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v341"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v342"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6579,18 +6588,20 @@ function approvedHTML(s){ const ap=s.approved; if(!ap) return `<div class="empty
   const pct=(()=>{ try{ const v=parseFloat(localStorage.getItem("wrPct")); return isFinite(v)?v:40 }catch(_){ return 40 } })();
   const mode=S.apMode||"client", done=new Set(s.approvedDone||[]), items=ap.items.map((r,i)=>({...r,i})).filter(r=>mode==="client"||!r.mat);
   const pr=r=>mode==="client"?r.price:Math.ceil(r.price*(1-pct/100)/10-1e-9)*10, sum=l=>Math.round(l.reduce((a,r)=>a+r.qty*pr(r),0));
-  const got=apProgress(s); for(const r of items){ const g=got[r.i]||0; if(g>0&&g>=(+r.qty||0)*0.999) done.add(r.i) }
-  const left=items.filter(r=>!done.has(r.i)), bl=mode==="client"?apBilled(s):{}, bSum=Math.round(ap.items.reduce((a,r,i)=>a+(bl[i]||0)*(+r.price||0),0)*100)/100, aSum=Math.round(ap.items.reduce((a,r)=>a+(+r.qty||0)*(+r.price||0),0)*100)/100;
+  const got=apProgress(s), bl=mode==="client"?apBilled(s):{}, full=i=>(bl[i]||0)>=(+ap.items[i].qty||0)*0.999;
+  for(const r of items){ const g=got[r.i]||0; if((g>0&&g>=(+r.qty||0)*0.999)||full(r.i)) done.add(r.i) }
+  const left=items.filter(r=>!done.has(r.i)), bSum=Math.round(ap.items.reduce((a,r,i)=>a+(bl[i]||0)*(+r.price||0),0)*100)/100, aSum=Math.round(ap.items.reduce((a,r)=>a+(+r.qty||0)*(+r.price||0),0)*100)/100;
   return `<div class="section-t" style="display:flex;margin-top:4px">✅ Погоджений кошторис № ${esc(ap.no)}<span class="count">${done.size?`виконано ${items.length-left.length} з ${items.length}`:""}</span></div>
     <div class="seg" id="apMode" style="margin-bottom:6px"><button type="button" data-v="client" class="${mode==="client"?"on":""}">Для замовника</button><button type="button" data-v="crew" class="${mode==="crew"?"on":""}">Для людей −${pct}%</button></div>
     ${mode==="crew"?`<div class="row" style="align-items:center;margin-bottom:6px"><span class="m" style="flex:1">Мінус від цін замовника, %</span><input id="apPct" inputmode="decimal" value="${pct}" style="width:64px;text-align:center"></div>`:""}
-    <div class="card" style="display:block;cursor:default">${items.map(r=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:13.5px;${done.has(r.i)?"opacity:.45;text-decoration:line-through":""}"><input type="checkbox" data-apd="${r.i}" ${done.has(r.i)?"checked":""} style="width:20px;height:20px;flex:0 0 20px"><span style="flex:1;min-width:0">${r.mat?"🧱 ":""}${esc(r.name)}<div class="m" style="font-size:11.5px;color:var(--muted)">${+r.qty} ${esc(r.unit)} × ${money(pr(r))}${got[r.i]?` · <span style="color:var(--accent,#3b9)">за звітами ${Math.round(got[r.i]*100)/100} з ${+r.qty}</span>`:""}${bl[r.i]?` · <span style="color:#7c3aed">📑 ${bl[r.i]>=(+r.qty||0)*0.999?"виставлено":`виставлено ${+bl[r.i]} з ${+r.qty}`}</span>`:""}</div></span><b style="white-space:nowrap">${money(Math.round(r.qty*pr(r)))}</b></label>`).join("")}
+    ${mode==="client"&&S.canWrite&&left.length?`<div class="row" style="gap:6px;margin-bottom:6px;align-items:center"><span class="m" style="flex:1;font-size:12.5px;color:var(--muted)">Позначте виконане — з цього робиться рахунок і акт</span><button type="button" class="btn ghost sm" id="apAll">✓ Усе</button>${(s.approvedDone||[]).length?`<button type="button" class="btn ghost sm" id="apNone">Зняти</button>`:""}</div>`:""}
+    <div class="card" style="display:block;cursor:default">${items.map(r=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line,#2a2f38);font-size:13.5px;${done.has(r.i)?"opacity:.45;text-decoration:line-through":""}"><input type="checkbox" data-apd="${r.i}" ${done.has(r.i)?"checked":""} ${mode==="client"&&full(r.i)?"disabled":""} style="width:20px;height:20px;flex:0 0 20px"><span style="flex:1;min-width:0">${r.mat?"🧱 ":""}${esc(r.name)}<div class="m" style="font-size:11.5px;color:var(--muted)">${+r.qty} ${esc(r.unit)} × ${money(pr(r))}${got[r.i]?` · <span style="color:var(--accent,#3b9)">за звітами ${Math.round(got[r.i]*100)/100} з ${+r.qty}</span>`:""}${bl[r.i]?` · <span style="color:#7c3aed">📑 ${bl[r.i]>=(+r.qty||0)*0.999?"виставлено":`виставлено ${+bl[r.i]} з ${+r.qty}`}</span>`:""}</div></span><b style="white-space:nowrap">${money(Math.round(r.qty*pr(r)))}</b></label>`).join("")}
       <div style="display:flex;margin-top:6px"><span style="flex:1">Разом${mode==="crew"?" людям":""}:</span><b>${money(sum(items))}</b></div>
       ${done.size?`<div style="display:flex"><span style="flex:1;color:var(--muted)">Залишилось:</span><b>${money(sum(left))}</b></div>`:""}
       ${mode==="client"&&bSum>0?`<div style="display:flex"><span style="flex:1;color:var(--muted)">📑 Виставлено замовнику:</span><b>${money(bSum)}</b></div><div style="display:flex"><span style="flex:1;color:var(--muted)">Ще не виставлено:</span><b>${money(Math.max(0,aSum-bSum))}</b></div>`:""}</div>
     ${cwHTML(s)}
     ${S.canWrite?(()=>{ const r=apReady(s), v=Math.round(Object.entries(r).reduce((a,[i,q])=>a+q*(+ap.items[i].price||0),0));
-      return `${v>0?`<div class="banner" style="margin:6px 0;background:rgba(124,58,237,.12)">🔨 Виконано (звіти й галочки), ще не виставлено: <b>${money(v)}</b> (${Object.keys(r).length} поз.) — акт уже підготовлено</div>`:""}<button class="btn" id="apBill" style="width:100%;margin:6px 0">${v>0?`📑 Готовий акт на ${money(v)} — переглянути й виставити`:`📑 Виставити замовнику — рахунок і акт${ap.items.some(r=>r.mat)?" (і видаткова на матеріали)":""}`}</button>` })():""}
+      return `<button class="btn" id="apBill" style="width:100%;margin:6px 0">${v>0?`📑 Рахунок і акт на виконане: ${money(v)} (${Object.keys(r).length} поз.)`:`📑 Рахунок і акт замовнику${ap.items.some(r=>r.mat)?" · видаткова — на матеріали":""}`}</button>` })():""}
     ${mode==="client"?billsHTML(s):""}
     <div class="m" style="color:var(--muted);font-size:12px;margin:4px 0 6px">Галочки ставляться самі, коли звіти робіт закривають обсяг; можна ставити й вручну. На гроші й зарплати не впливають.</div>
     <div class="actions" style="margin-top:0"><button class="btn ghost sm" id="apPrint">📄 PDF ${mode==="crew"?"для людей":"для замовника"}</button><button class="btn ghost sm" id="apXls">📊 Excel</button>${S.canWrite?`<button class="btn ghost sm" id="apUn" style="color:#ef4444">✖ Зняти погодження</button>`:""}</div>` }
@@ -6598,6 +6609,9 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
   box.querySelector("#apUn")?.addEventListener("click",async()=>{ const u=unapproveUpd(s); if(!confirm(`Зняти погоджений кошторис № ${s.approved?.no||""} з об'єкта?${u.contract===0?`\nСума договору ${money(s.contract)} теж обнулиться.`:""}\n\nСама смета залишиться в «📁 Документи».`)) return;
     if(await write(db=>db.doc("sites/"+s.id).update(u))){ Object.assign(s,u); re(); toast("Погодження знято") } });
   $("#apMode")?.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ S.apMode=b.dataset.v; re() } });
+  const setDone=async l=>{ if(await write(db=>db.doc("sites/"+s.id).update({approvedDone:l}))){ s.approvedDone=l; re() } };
+  $("#apAll")?.addEventListener("click",()=>setDone(s.approved.items.map((_,i)=>i)));
+  $("#apNone")?.addEventListener("click",()=>setDone([]));
   $("#apBill")?.addEventListener("click",()=>billSheet(s));
   $("#cwAdd")?.addEventListener("click",()=>cwSheet(s)); box.querySelectorAll("[data-cw]").forEach(c=>c.onclick=()=>cwSheet(s,+c.dataset.cw));
   box.querySelectorAll("[data-bill]").forEach(c=>c.onclick=()=>billView(s,c.dataset.bill,(s.bills||[]).filter(x=>x.at===(s.bills||[]).find(y=>y.id===c.dataset.bill)?.at)));
@@ -6656,7 +6670,7 @@ async function billSheet(s,pre){
   const w0=normW(s.customer||"").split(" ").filter(w=>w.length>2)[0], cli0=ct?.client||(w0?[...S.clients.values()].find(c=>normW(c.name).includes(w0))?.id:"")||"";
   const fop0=ct?.fop||[...(s.bills||[])].pop()?.fop||[...S.fops.values()][0]?.id||"";
   const rdy=pre?{}:apReady(s);
-  const st=pre||{sel:{...rdy},auto:Object.keys(rdy).length>0,ren:{},fop:fop0,client:cli0,date:todayISO(),tab:L.some(r=>!r.mat&&r.left>0)?"w":"m",ext:false,group:true,
+  const st=pre||{sel:{...rdy},auto:Object.keys(rdy).length>0,only:Object.keys(rdy).length>0,ren:{},fop:fop0,client:cli0,date:todayISO(),tab:L.some(r=>!r.mat&&r.left>0)?"w":"m",ext:false,group:true,
     ctr:ct?`згідно договору № ${ct.no}${ct.date?` від ${ct.date.split("-").reverse().join(".")}р.`:""}`:"",addr:ct?.addr||s.address||"",nos:{}};
   const sel=k=>L.filter(r=>(k==="w"?!r.mat:r.mat)&&+st.sel[r.i]>0), W=()=>sel("w"), M=()=>sel("m");
   const sumOf=l=>Math.round(l.reduce((a,r)=>a+(+st.sel[r.i])*r.price,0)*100)/100;
@@ -6676,7 +6690,7 @@ async function billSheet(s,pre){
   // номери: пропозиція за ФОП (наступні після останніх), вписане вручну — зберігається
   const defs=()=>{ const f=S.fops.get(st.fop), inv=billNext(f,"inv"), n=billNum(inv), P=f?.invPrefix||"СФ-"; return {invW:inv,actNo:billNext(f,"act"),invM:nextNo(P,W().length?n+1:n),nakNo:billNext(f,"nak")} };
   const nos=()=>({...defs(),...st.nos});
-  const draw=()=>{ const tab=st.tab, l=L.filter(r=>tab==="w"?!r.mat:r.mat), open=l.filter(r=>r.left>0), done=l.filter(r=>!(r.left>0)), w=W(), m=M(), N=nos(); st._D=defs();
+  const draw=()=>{ const tab=st.tab, l=L.filter(r=>tab==="w"?!r.mat:r.mat), open=l.filter(r=>r.left>0&&(!st.only||+st.sel[r.i]>0)), done=l.filter(r=>!(r.left>0)), w=W(), m=M(), N=nos(); st._D=defs();
     const row=r=>{ const on=+st.sel[r.i]>0; return `<div style="padding:6px 0;border-bottom:1px solid var(--line,#2a2f38)"><label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px"><input type="checkbox" data-bs="${r.i}" ${on?"checked":""} style="width:20px;height:20px;flex:0 0 20px;margin-top:1px"><span style="flex:1;min-width:0">${esc(r.name)}<div class="m" style="font-size:11.5px;color:var(--muted)">${r.left<r.qty?`лишилось ${+r.left} з ${+r.qty}`:+r.qty} ${esc(r.unit)} × ${money(r.price)}</div></span><b style="white-space:nowrap">${money(Math.round((on?+st.sel[r.i]:r.left)*r.price))}</b></label>
       ${on?`<div style="display:flex;gap:6px;align-items:center;margin:4px 0 0 28px"><span class="m" style="font-size:12px">Виставити:</span><input data-bq="${r.i}" inputmode="decimal" value="${+st.sel[r.i]}" style="width:80px;text-align:center;padding:4px">${unitSel(`data-bu="${r.i}"`,st.unit?.[r.i]||r.unit,"width:80px;padding:4px 2px;font-size:12.5px")}${+st.sel[r.i]<r.left?`<button type="button" class="chip" data-bfull="${r.i}" style="font:inherit;font-size:12px;padding:2px 8px">усе ${+r.left}</button>`:""}</div>`:""}</div>` };
     const byRoom=ls=>{ const rs=rooms(ls); return rs.map(rm=>`${rs.length>1||rm?`<div class="m" style="font-weight:600;margin:8px 0 2px">🏠 ${esc(rm||"Без приміщення")}</div>`:""}${ls.filter(r=>r.room===rm).map(row).join("")}`).join("") };
@@ -6684,9 +6698,9 @@ async function billSheet(s,pre){
       return `<div class="section-t">Рядки акта (групи)</div><div class="m" style="color:var(--muted);font-size:12px;margin:-4px 0 6px">Однакова назва — одна позиція «1 послуга». Перейменуйте, щоб об'єднати.</div>${[...keys].map(([k,x])=>`<div class="row" style="align-items:center;margin-bottom:4px"><div style="flex:1;min-width:0">${rooms(w).length>1&&x.r.room?`<div class="m" style="font-size:11.5px;color:var(--muted)">🏠 ${esc(x.r.room)}</div>`:""}<input data-bg="${esc(k)}" value="${esc(gname(x.r))}" style="width:100%"></div><b style="white-space:nowrap">${money(Math.round(x.sum))}</b></div>`).join("")}` })();
     const fopOpts=[...S.fops.values()].sort(byName).map(f=>`<option value="${f.id}" ${st.fop===f.id?"selected":""}>${esc(f.short||f.name)}</option>`).join("");
     const cliOpts=`<option value="">— виберіть —</option>`+[...S.clients.values()].sort(byName).map(c=>`<option value="${c.id}" ${st.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new">+ Новий замовник…</option>`;
-    openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>${st.auto?`<div class="banner" style="margin-bottom:8px">🔨 Позначено те, що виконано (за звітами чи вашими галочками) і ще не виставлено. Перевірте обсяги й створіть акт.</div>`:`<div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте роботи й обсяги, які закриваєте цим актом, — звіти робіт від людей для цього не потрібні. «✓ Усе, що лишилось» — весь невиставлений залишок.</div>`}
+    openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>${st.auto?`<div class="banner" style="margin-bottom:8px">🔨 Тут те, що виконано (галочки в кошторисі й звіти) і ще не виставлено. Перевірте обсяги — і «Створити».${st.only?` Потрібно ще щось — «➕ Інші рядки».`:""}</div>`:`<div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте роботи й обсяги, які закриваєте цим актом, — звіти робіт від людей для цього не потрібні. «✓ Усе, що лишилось» — весь невиставлений залишок.</div>`}
       <div class="seg" id="bTab" style="margin-bottom:8px"><button type="button" data-v="w" class="${tab==="w"?"on":""}">🛠 Роботи${w.length?` (${w.length})`:""}</button><button type="button" data-v="m" class="${tab==="m"?"on":""}">🧱 Матеріали${m.length?` (${m.length})`:""}</button></div>
-      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="bAll">✓ Усе, що лишилось</button><button type="button" class="btn ghost sm" id="bNone">Зняти</button><label class="btn ghost sm" style="cursor:pointer">📎 З виставленого PDF/фото<input type="file" id="bFile" accept="application/pdf,image/*,.xlsx,.xls" style="display:none"></label></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${st.only?`<button type="button" class="btn ghost sm" id="bMore">➕ Інші рядки</button>`:""}<button type="button" class="btn ghost sm" id="bAll">✓ Усе, що лишилось</button><button type="button" class="btn ghost sm" id="bNone">Зняти</button><label class="btn ghost sm" style="cursor:pointer">📎 З виставленого PDF/фото<input type="file" id="bFile" accept="application/pdf,image/*,.xlsx,.xls" style="display:none"></label></div>
       <div class="card" style="display:block;cursor:default">${open.length?byRoom(open):`<div class="empty">Усе вже виставлено</div>`}
         ${done.length?`<details style="margin-top:6px"><summary class="m" style="cursor:pointer;color:var(--muted)">✅ Уже виставлено (${done.length})</summary>${done.map(r=>`<div class="m" style="font-size:12.5px;padding:3px 0;opacity:.6">${esc(r.name)} · ${+r.qty} ${esc(r.unit)}</div>`).join("")}</details>`:""}</div>
       <div class="sum">Роботи: <b>${money(sumOf(w))}</b> · Матеріали: <b>${money(sumOf(m))}</b></div>
@@ -6708,7 +6722,8 @@ async function billSheet(s,pre){
   const bind=()=>{ const sh=$("#modal .sheet"), y=()=>sh?.scrollTop||0, redraw=()=>{ const t=y(); keep(); draw(); const n=$("#modal .sheet"); if(n) n.scrollTop=t };
     $("#bTab").onclick=e=>{ const b=e.target.closest("button"); if(b){ keep(); st.tab=b.dataset.v; draw() } };
     $("#bGrp")?.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ st.group=b.dataset.v==="1"; redraw() } });
-    $("#bAll").onclick=()=>{ for(const r of L) if((st.tab==="w"?!r.mat:r.mat)&&r.left>0) st.sel[r.i]=r.left; redraw() };
+    $("#bMore")?.addEventListener("click",()=>{ keep(); st.only=false; draw() });
+    $("#bAll").onclick=()=>{ st.only=false; for(const r of L) if((st.tab==="w"?!r.mat:r.mat)&&r.left>0) st.sel[r.i]=r.left; redraw() };
     $("#bNone").onclick=()=>{ for(const r of L) if(st.tab==="w"?!r.mat:r.mat) delete st.sel[r.i]; redraw() };
     sh?.querySelectorAll("[data-bs]").forEach(c=>c.onchange=()=>{ const r=L[+c.dataset.bs]; if(c.checked) st.sel[r.i]=r.left; else delete st.sel[r.i]; redraw() });
     sh?.querySelectorAll("[data-bq]").forEach(c=>c.onchange=()=>{ const r=L[+c.dataset.bq]; let v=parseFloat(String(c.value).replace(",","."))||0; if(v>r.left){ v=r.left; toast(`Більше, ніж лишилось (${+r.left} ${r.unit})`) } if(v>0) st.sel[r.i]=n3(v); else delete st.sel[r.i]; redraw() });
@@ -6756,14 +6771,15 @@ function billView(s,id,list){ const all=s.bills||[], d=all.find(x=>x.id===id); i
   openSheet(`<h2>${act?"📋":"📦"} ${esc(billTitle(d))}</h2><div class="m" style="color:var(--muted)">${dLong(d.date)} · ${esc(f.short||f.name||"")} → ${esc(cliOf(d).name||"")}${d.ext?" · виставлено раніше":""}</div>
     <div style="margin:8px 0">${(d.items||[]).map(i=>`<div class="hist" style="display:flex;gap:8px"><div style="flex:1">${esc(i.name)} <span style="color:var(--muted)">· ${+i.qty} ${esc(i.unit==="посл."?"послуга":i.unit)}</span></div><b>${money(i.qty*i.price)}</b></div>`).join("")}</div>
     <div class="sum" style="font-size:16px">Всього: <b>${money(d.total)}</b></div>
-    <div class="actions" style="flex-wrap:wrap">${d.invNo?`<button class="btn ghost" id="vInv">🖨 Рахунок</button>`:""}<button class="btn" id="vDoc">🖨 ${act?"Акт":"Видаткова"}</button><button class="btn ghost" id="vShare">📤 Надіслати PDF</button></div>
+    <button class="btn" id="vShare" style="width:100%;margin:6px 0">📤 Надіслати замовнику — ${d.invNo?"рахунок і ":""}${act?"акт":"видаткова"} (PDF)</button>
+    <div class="actions" style="flex-wrap:wrap;margin-top:0">${d.invNo?`<button class="btn ghost sm" id="vInv">🖨 Рахунок</button>`:""}<button class="btn ghost sm" id="vDoc">🖨 ${act?"Акт":"Видаткова"}</button></div>
     ${sib.length?`<div class="actions">${sib.map(x=>`<button class="btn ghost" data-vsib="${esc(x.id)}">${x.kind==="nakl"?"📦":"📋"} ${esc(billTitle(x))} →</button>`).join("")}</div>`:""}
     <div class="m" style="color:var(--muted);font-size:12.5px;margin-top:6px">У вікні друку виберіть «Зберегти як PDF».</div>
     <div class="actions">${S.canWrite?`<button class="btn ghost" id="vPay">💵 Записати оплату</button><button class="btn ghost" id="vDel" style="color:#ef4444">🗑 Видалити</button>`:""}<button class="btn ghost" data-close>Закрити</button></div>`);
   const html=()=>act?actHTML(asDoc):nakHTML(d), title=()=>`${billTitle(d)} ${s.name}`;
   $("#vInv")?.addEventListener("click",()=>printDoc(invoiceHTML(asDoc),"Рахунок "+d.invNo));
   $("#vDoc").onclick=()=>printDoc(html(),title());
-  $("#vShare").onclick=()=>sharePdf(html()+(d.invNo?`<div style="page-break-before:always"></div>`+invoiceHTML(asDoc):""),title());
+  $("#vShare").onclick=()=>sharePdf((d.invNo?invoiceHTML(asDoc)+`<div style="page-break-before:always"></div>`:"")+html(),title(),`${d.invNo?"Рахунок № "+d.invNo+" і ":""}${billTitle(d)} · ${s.name}`);
   document.querySelectorAll("[data-vsib]").forEach(b=>b.onclick=()=>billView(s,b.dataset.vsib,list));
   $("#vPay")?.addEventListener("click",()=>finForm(null,{type:"in",site:s.id,owner:f.owner||myOwner()||owners()[0]?.id,amount:d.total,note:`Оплата рах. № ${d.invNo||""} (${billTitle(d)})`}));
   $("#vDel")?.addEventListener("click",async()=>{ if(!confirm(`Видалити ${billTitle(d)}? Пункти знову стануть невиставленими.`)) return; const bills=(s.bills||[]).filter(x=>x.id!==d.id);
@@ -6915,7 +6931,7 @@ function loadSiteDocs(s){
     const oSum=apO&&apO.kind==="kp"?Math.round((apO.rows||[]).filter(r=>r.name&&!r.rec&&(apO.withMat||!r.mat)).reduce((a,r)=>a+(+r.qty||0)*(+r.price||0),0)*100)/100:apSum;
     const apWarn=apO&&Math.abs(oSum-apSum)>1?`<div class="banner" style="margin-bottom:8px">⚠️ На об'єкті погоджено <b>${money(apSum)}</b>, а в документі «Кошторис № ${esc(apO.no||"")}» — <b>${money(oSum)}</b>. Кошторис змінили й погодили, але змінений не зберегли окремим документом.
       ${S.canWrite?`<button class="btn sm" id="apFix" style="width:100%;margin-top:6px">💾 Зберегти погоджену редакцію окремим документом</button>`:""}</div>`:"";
-    box.innerHTML=`${S.canWrite?`<div class="actions" style="margin:0 0 8px;flex-wrap:wrap"><button class="btn ghost sm" id="sdKp">📄 КП</button><button class="btn ghost sm" id="sdSm">📋 Акт</button><button class="btn ghost sm" id="sdDoc">🧾 Рахунок / акт</button>${s.approved?.items?.length?`<button class="btn ghost sm" id="sdBill">📑 Акт за кошторисом</button>`:""}<button class="btn ghost sm" id="sdUp">📎 Додати готовий</button></div>`:""}
+    box.innerHTML=`${S.canWrite?`<div class="actions" style="margin:0 0 8px;flex-wrap:wrap"><button class="btn ghost sm" id="sdKp">📄 КП</button>${s.approved?.items?.length?`<button class="btn ghost sm" id="sdBill">📑 Рахунок і акт →</button><button class="btn ghost sm" id="sdDoc">🧾 Інший рахунок</button>`:`<button class="btn ghost sm" id="sdSm">📋 Акт за звітами</button><button class="btn ghost sm" id="sdDoc">🧾 Рахунок / акт</button>`}<button class="btn ghost sm" id="sdUp">📎 Додати готовий</button></div>`:""}
       ${apWarn}${off.length||docs.length?`<div class="list">${cur.map(o=>oRow(o)).join("")}
         ${docs.map(d=>row("🧾","Рах. № "+esc(d.invNo||"")+(d.actNo?" · Акт № "+esc(d.actNo):""),fmtDay(d.date)+" · "+esc(cliOf(d).name||""),money(docTotal(d)),`data-sdoc="${d.id}"`,`data-xdoc="${d.id}"`)).join("")}</div>`
         :`<div class="empty">Документів ще немає. Кошториси, акти, рахунки й договори цього об'єкта з'являться тут.</div>`}
@@ -6927,7 +6943,7 @@ function loadSiteDocs(s){
     box.querySelectorAll("[data-sdoc]").forEach(c=>c.onclick=()=>docView(c.dataset.sdoc));
     $("#sdKp")?.addEventListener("click",()=>kpFlow(null,{site:s.id}));
     $("#sdSm")?.addEventListener("click",()=>smetaFlow(s.id));
-    $("#sdUp")?.addEventListener("click",()=>uploadDoc(s)); $("#sdBill")?.addEventListener("click",()=>billSheet(s));
+    $("#sdUp")?.addEventListener("click",()=>uploadDoc(s)); $("#sdBill")?.addEventListener("click",()=>{ S.siteTab="works"; siteForm(site(s.id)||s); setTimeout(()=>$("#apBox")?.scrollIntoView({block:"start"}),150) });
     $("#sdDoc")?.addEventListener("click",()=>{ if(!S.fops.size){ reqForm("fops"); return } docForm(); const sel=$("#docF [name=site]"); if(sel) sel.value=s.id });
   }).catch(e=>{ box.innerHTML=`<div class="banner">Не вдалося завантажити: ${esc(String(e?.message||e).slice(0,80))}</div>` });
 }
