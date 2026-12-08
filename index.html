@@ -6087,7 +6087,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v338"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v339"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6468,6 +6468,11 @@ function offerToSite(o,cb){
     const data={perm:false,name,note:o.no?"За кошторисом № "+o.no:"",type:"site",active:true,split:false,customer:$("#otCust").value.trim(),contract:0,order:Math.max(0,...[...S.sites.values()].map(x=>x.order||0))+1};
     let id=null; $("#otNew").disabled=true; if(await write(async db=>{ const r=await db.collection("sites").add(data); id=r.id })&&id){ const st={id,...data}; S.sites.set?.(id,st); link(st) } else $("#otNew").disabled=false };
 }
+// старий індекс рядка кошторису → новий: та сама назва (і одиниця); однакові назви — по черзі
+function apRemap(old,nw){ const used=new Set(), mp={}, nn=r=>normName(r?.name||""), uu=r=>normUnit(r?.unit||"");
+  old.forEach((r,i)=>{ let j=nw[i]&&nn(nw[i])===nn(r)&&!used.has(i)?i:-1;
+    if(j<0) j=nw.findIndex((x,k)=>!used.has(k)&&nn(x)===nn(r)&&uu(x)===uu(r)); if(j<0) j=nw.findIndex((x,k)=>!used.has(k)&&nn(x)===nn(r));
+    if(j>=0){ used.add(j); mp[i]=j } }); return mp }
 async function approveOffer(o,stIn){
   const st=stIn||site(o.site); if(!st){ offerToSite(o,s2=>approveOffer({...o,site:s2.id},s2)); return }
   const items=[...(o.rows||[]),...(o.mrows||[]).map(r=>({...r,mat:true}))].filter(r=>r.name&&!r.rec).map(r=>{ const rm=r.room&&(o.rooms||[]).find(x=>x.id===r.room); return {name:r.name,...(o.nm==="orig"&&!r.mat&&r.orig&&r.orig.trim()!==r.name?{cn:r.orig}:{}),unit:r.unit||"",qty:+r.qty||0,price:+r.price||0,mat:!!r.mat,...(rm?.name?{room:rm.name}:{}),...(r.of?{of:r.of}:{})} });
@@ -6479,6 +6484,11 @@ async function approveOffer(o,stIn){
   const cT=diff?docT:total;
   const setC=confirm(diff?`Сума документа ${money(docT)}, а позиції дають ${money(total)} (різниця ${money(Math.round((docT-total)*100)/100)}).\n\nЗаписати суму ДОКУМЕНТА ${money(docT)} як суму договору з замовником?`:`Записати суму ${money(total)} як суму договору з замовником?\n(тоді буде видно «замовник винен»)`);
   const upd={approved:{id:o.id,kind:o.kind,no:o.no||"",items,total,docTotal:docT||total,at:Date.now()},approvedDone:[]}; if(setC) upd.contract=cT;
+  // нова редакція: рядки могли додатись чи переставитись — переносимо по назві ручні галочки, віддане бригадам і виставлене в актах
+  if(st.approved?.items?.length){ const mp=apRemap(st.approved.items,items), mv=l=>[...new Set((l||[]).map(i=>mp[i]).filter(Number.isInteger))];
+    upd.approvedDone=mv(st.approvedDone);
+    if(cwList(st).length) upd.crewW=cwList(st).map(a=>({...a,rows:mv(a.rows)}));
+    if((st.bills||[]).some(b=>b.ap?.length)) upd.bills=st.bills.map(b=>b.ap?.length?{...b,ap:b.ap.map(x=>({...x,i:mp[x.i]})).filter(x=>Number.isInteger(x.i))}:b) }
   if(await write(async db=>{ await db.doc("sites/"+st.id).update(upd);
       if(oldAp) try{ await db.doc(R("offers")+"/"+oldAp).update({replacedBy:o.id||"",replacedAt:Date.now()}) }catch(_){}
       if(o.id) try{ await db.doc(R("offers")+"/"+o.id).update({replacedBy:null}) }catch(_){} })){ Object.assign(st,upd); toast(`✅ Погоджено: тепер № ${o.no||""} — кошторис об'єкта${oldAp?"; попередній позначено «замінено»":""}`) } }
