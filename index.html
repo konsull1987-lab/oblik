@@ -6103,7 +6103,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v346"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v347"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6896,15 +6896,28 @@ function shareSite(title,cb){ const l=[...S.sites.values()].filter(x=>x.type!=="
     document.querySelectorAll("[data-shs]").forEach(el=>el.onclick=()=>{ const st=site(el.dataset.shs); closeSheet(); setTimeout(()=>cb(st),30) }) };
   $("#shQ").oninput=draw; draw() }
 setTimeout(handleShare,300);
+// 📎 завантажений документ (розібраний ШІ) → звичайна КП застосунку, яку можна редагувати; погоджений кошторис переходить на неї
+async function fileToKp(o){ const st=site(o.site), rows=(o.rows||[]).filter(r=>r.name).map(r=>({name:String(r.name).trim(),qty:+r.qty||0,unit:r.unit||"",price:+r.price||0,cat:"",p:0,mat:!!r.mat}));
+  if(!rows.length){ toast("Спершу «🤖 Розібрати позиції»"); return } const wm=rows.some(r=>r.mat);
+  const base=String(o.no||"").replace(/\/\d+$/,"").trim()||String(new Date().getFullYear()).slice(2)+"-"+String(Date.now()).slice(-4);
+  const data={kind:"kp",title:(o.sub||"Кошторис")+(st?" · "+st.name:""),tender:"",site:o.site||"",withMat:wm,no:base+"/2",ver:2,prev:o.id,date:todayISO(),client:st?.customer||"",object:st?.name||"",
+    fop:[...S.fops.values()][0]?.id||"",disc:0,valid:14,note:MAT_NOTE[wm?1:0],total:+o.total>0?+o.total:rowsSum(rows),nm:"price",fmt:"",rows,okChk:[],rooms:[],createdAt:Date.now(),updatedAt:Date.now(),fromFile:o.id};
+  let nid=""; const isAp=st?.approved?.id===o.id;
+  const ok=await write(async db=>{ nid=db.newId(); await db.batchSet([["offers/"+nid,data]]); await db.doc("offers/"+o.id).update({replacedBy:nid});
+    if(isAp) await db.doc("sites/"+st.id).update({approved:{...st.approved,id:nid,kind:"kp",no:data.no}}) });
+  if(!ok) return; if(isAp) st.approved={...st.approved,id:nid,kind:"kp",no:data.no};
+  toast(`✏️ КП № ${data.no} створено — редагуйте як звичайну${isAp?"; погоджений кошторис тепер на ній":""}`); kpFlow({id:nid,...data}) }
 function fileOfferView(o){
   openSheet(`<h2>📎 ${esc(o.sub||"Документ")} ${o.no?"№ "+esc(o.no):""}</h2><div class="m" style="color:var(--muted);margin-bottom:8px">${esc(site(o.site)?.name||"")} · ${fmtDay(o.date)} · ${esc(o.fileName||"")}</div>
     ${o.total?`<div class="sum">Сума документа: <b>${money(o.total)}</b>${(o.rows||[]).length?` · позиції: <b>${money(rowsSum(o.rows))}</b>`:""}</div>`:""}
     ${o.total&&(o.rows||[]).length&&Math.abs(rowsSum(o.rows)-o.total)>Math.max(1,o.total*0.005)?`<div class="banner">⚠️ Позиції не сходяться з сумою документа (різниця ${money(Math.round((o.total-rowsSum(o.rows))*100)/100)}) — ШІ міг пропустити рядки. Натисніть «🤖 Розібрати ще раз».</div>`:""}
     ${(o.rows||[]).length?`<div class="card" style="display:block;cursor:default;max-height:260px;overflow:auto">${o.rows.map(r=>`<div style="display:flex;gap:6px;font-size:13px;padding:3px 0"><span style="flex:1">${r.mat?"🧱 ":""}${esc(r.name)}</span><span>${r.qty} ${esc(r.unit)}</span><b>${money(Math.round(r.qty*r.price))}</b></div>`).join("")}</div>`:`<div class="m" style="color:var(--muted)">Позиції не розібрані — документ збережено як файл.</div>`}
     <div class="actions"><button class="btn ghost" id="foOpen">📂 Відкрити файл</button>${S.canWrite&&(o.rows||[]).length?`<button class="btn" id="foAp">✅ Погоджено замовником</button>`:""}</div>
+    ${S.canWrite&&(o.rows||[]).length&&!o.replacedBy?`<button class="btn ghost" id="foKp" style="width:100%;margin-top:6px">✏️ Редагувати як КП застосунку</button>`:o.replacedBy?`<div class="m" style="margin-top:6px;color:var(--muted)">✏️ Уже перетворено на КП застосунку — редагуйте її в документах</div>`:""}
     ${S.canWrite&&o.fileId&&window.__fbAI?`<button class="btn ghost" id="foRe" style="width:100%;margin-top:6px">🤖 Розібрати ${(o.rows||[]).length?"ще раз":"позиції"}</button>`:""}
     <div class="actions"><button class="btn ghost" data-close>Закрити</button></div>`);
   $("#foOpen").onclick=()=>/^image\//.test(o.fileType||"")?viewFile(o.fileId):openFile(o.fileId);
+  $("#foKp")?.addEventListener("click",()=>{ if(confirm(`Зробити з «${o.sub||"документа"}${o.no?" № "+o.no:""}» КП застосунку, яку можна редагувати?\n\nПозиції перенесуться як є (${o.rows.length} поз., ${money(rowsSum(o.rows))}). Файл лишиться в документах.${site(o.site)?.approved?.id===o.id?"\nПогоджений кошторис об'єкта перейде на нову КП — галочки й виставлене збережуться.":""}`)) fileToKp(o) });
   $("#foAp")?.addEventListener("click",()=>approveOffer(o));
   $("#foRe")?.addEventListener("click",async()=>{ const b=$("#foRe"); b.disabled=true; const t0=Date.now(), tk=setInterval(()=>{ const x=$("#foRe"); if(x) x.textContent=`⏳ Розбираю… ${Math.round((Date.now()-t0)/1000)} с` },1000);
     try{ const fb=await fileBlob(o.fileId); if(!fb) throw new Error("файл не знайдено"); const f=new File([fb.blob],o.fileName||"файл",{type:o.fileType||fb.meta.type||""});
