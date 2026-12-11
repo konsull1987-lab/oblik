@@ -5272,11 +5272,16 @@ function toValue(x) {
 }
 var toFields = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0).map(([k, v]) => [k, toValue(v)]));
 var docId = (name) => name.split("/").pop();
+var DICT = /* @__PURE__ */ new Set(["people", "sites", "duo_sites", "partners", "tools"]);
+var DICT_TTL = 6e4;
+var shared = /* @__PURE__ */ new Map();
 var Fs = class {
   constructor(env) {
     this.env = env;
   }
   env;
+  reads = 0;
+  memo = /* @__PURE__ */ new Map();
   get base() {
     return `https://firestore.googleapis.com/v1/projects/${this.env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
   }
@@ -5289,23 +5294,48 @@ var Fs = class {
   }
   async get(col2, id) {
     const d = await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}`);
+    this.reads++;
     return d ? { id: docId(d.name), ...fromFields(d.fields) } : null;
   }
-  // запит з фільтрами (поле, оператор, значення): оператори EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
-  async query(col2, where = [], limit = 500) {
+  // запит з фільтрами (поле, оператор, значення): оператори EQUAL, NOT_EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
+  // orderBy — [поле, "DESCENDING" | "ASCENDING"]. Firestore рахує читання за кожен повернутий документ, тож фільтруємо на сервері.
+  async query(col2, where = [], limit = 500, orderBy) {
     const filters = where.map(([field, op, value]) => ({ fieldFilter: { field: { fieldPath: field }, op, value: toValue(value) } }));
     const structuredQuery = { from: [{ collectionId: col2 }], limit };
     if (filters.length === 1) structuredQuery.where = filters[0];
     else if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: "AND", filters } };
+    if (orderBy) structuredQuery.orderBy = [{ field: { fieldPath: orderBy[0] }, direction: orderBy[1] }];
     const res = await this.call(`${this.base}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery }) });
-    return (res || []).filter((x) => x.document).map((x) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+    const rows = (res || []).filter((x) => x.document).map((x) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+    this.reads += Math.max(1, rows.length);
+    return rows;
+  }
+  // уся невелика колекція-довідник (люди, об'єкти, партнери): одне читання на виклик дії і коротка пам'ять між викликами
+  async all(col2) {
+    const hit = this.memo.get(col2);
+    if (hit) return hit;
+    const g = DICT.has(col2) ? shared.get(col2) : void 0;
+    if (g && g.exp > Date.now()) {
+      this.memo.set(col2, g.rows);
+      return g.rows;
+    }
+    const rows = await this.query(col2, [], 5e3);
+    this.memo.set(col2, rows);
+    if (DICT.has(col2)) shared.set(col2, { rows, exp: Date.now() + DICT_TTL });
+    return rows;
+  }
+  touched(col2) {
+    this.memo.delete(col2);
+    shared.delete(col2);
   }
   async add(col2, data) {
+    this.touched(col2);
     const d = await this.call(`${this.base}/${col2}`, { method: "POST", body: JSON.stringify({ fields: toFields(data) }) });
     return docId(d.name);
   }
   // оновлює лише вказані поля; документ має існувати
   async update(col2, id, data) {
+    this.touched(col2);
     const mask = Object.keys(data).map((k) => "updateMask.fieldPaths=" + encodeURIComponent("`" + k.replace(/`/g, "") + "`")).join("&");
     const d = await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     if (!d) throw new Error("\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E: " + col2 + "/" + id);
@@ -5313,10 +5343,12 @@ var Fs = class {
   }
   // створює або повністю перезаписує документ із заданим id
   async set(col2, id, data) {
+    this.touched(col2);
     await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     return true;
   }
   async delete(col2, id) {
+    this.touched(col2);
     await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}`, { method: "DELETE" });
     return true;
   }
@@ -5620,10 +5652,11 @@ var slimTask = (t, base, sites, people) => ({
 async function names(c) {
   const sites = /* @__PURE__ */ new Map();
   const people = /* @__PURE__ */ new Map();
-  for (const b of bases(c)) for (const s of await c.fs.query(col(c, "sites", b), [], 2e3)) sites.set(s.id, s.name);
-  for (const p of await c.fs.query("people", [], 2e3)) people.set(p.id, p.name);
+  for (const b of bases(c)) for (const s of await c.fs.all(col(c, "sites", b))) sites.set(s.id, s.name);
+  for (const p of await c.fs.all("people")) people.set(p.id, p.name);
   return { sites, people };
 }
+var OVERDUE_DAYS = 45;
 var BASE_TOOLS = [
   {
     name: "oblik_my_day",
@@ -5635,17 +5668,21 @@ var BASE_TOOLS = [
       const { sites, people } = await names(c);
       const out = { date: td, tasks: [], tomorrow: [], deliver: [], inbox: [] };
       for (const b of bases(c)) {
-        const all = (await c.fs.query(col(c, "tasks", b), [["date", "LESS_THAN_OR_EQUAL", tm]], 1e3)).filter((t) => visible(t, c));
+        const from = new Date(Date.parse(td + "T12:00:00Z") - OVERDUE_DAYS * 864e5).toISOString().slice(0, 10);
+        const byId = /* @__PURE__ */ new Map();
+        for (const t of await c.fs.query(col(c, "tasks", b), [["date", "GREATER_THAN_OR_EQUAL", from], ["date", "LESS_THAN_OR_EQUAL", tm]], 1e3)) byId.set(t.id, t);
+        for (const t of await c.fs.query(col(c, "tasks", b), [["done", "EQUAL", false]], 500)) if (t.date && t.date <= tm) byId.set(t.id, t);
+        const all = [...byId.values()].filter((t) => visible(t, c));
         out.tasks.push(...all.filter((t) => t.date === td || t.date < td && !t.done).map((t) => slimTask(t, b, sites, people)));
         out.tomorrow.push(...all.filter((t) => t.date === tm).map((t) => slimTask(t, b, sites, people)));
-        for (const s of await c.fs.query(col(c, "sites", b), [], 2e3)) {
+        for (const s of await c.fs.all(col(c, "sites", b))) {
           if (s.type === "warehouse" || s.active === false) continue;
           const l = (s.needs || []).filter((n) => !n.done).map((n) => ({ name: n.name, qty: n.qty, kind: n.kind || "tool", ordered: !!n.ordered }));
           if (l.length) out.deliver.push({ site: s.name, site_id: s.id, base: b, items: l });
         }
       }
       const since = Date.now() - 3 * 864e5;
-      out.inbox = (await c.fs.query("inbox", [], 300)).filter((m) => (+m.at || +m.createdAt || 0) > since).slice(0, 30).map((m) => ({ id: m.id, from: m.byName || m.from || m.name || "", text: String(m.text || m.note || m.title || "").slice(0, 300), at: m.at || m.createdAt }));
+      out.inbox = (await c.fs.query("inbox", [], 40, ["at", "DESCENDING"])).filter((m) => (+m.at || +m.createdAt || 0) > since).slice(0, 30).map((m) => ({ id: m.id, from: m.byName || m.from || m.name || "", text: String(m.text || m.note || m.title || "").slice(0, 300), at: m.at || m.createdAt }));
       return out;
     }
   },
@@ -5656,7 +5693,7 @@ var BASE_TOOLS = [
     run: async (a, c) => {
       const q = String(a.query || "").toLowerCase();
       const out = [];
-      for (const b of bases(c, a.base)) for (const s of await c.fs.query(col(c, "sites", b), [], 2e3)) {
+      for (const b of bases(c, a.base)) for (const s of await c.fs.all(col(c, "sites", b))) {
         if (a.active_only !== false && s.active === false) continue;
         if (q && !`${s.name} ${s.customer || ""} ${s.note || ""}`.toLowerCase().includes(q)) continue;
         out.push({ id: s.id, base: b, name: s.name, type: s.type || "site", customer: s.customer || "", active: s.active !== false, rooms: (s.rooms || []).length, test: !!s.test });
@@ -5688,7 +5725,7 @@ var BASE_TOOLS = [
     inputSchema: { type: "object", properties: { query: { type: "string" } } },
     run: async (a, c) => {
       const q = String(a.query || "").toLowerCase();
-      return (await c.fs.query("people", [], 2e3)).filter((p) => !q || String(p.name || "").toLowerCase().includes(q)).map((p) => ({ id: p.id, name: p.name, role: p.role || "", crew: !!p.crew, helper: !!p.helper, phone: p.phone || p.tel || "" })).slice(0, 200);
+      return (await c.fs.all("people")).filter((p) => !q || String(p.name || "").toLowerCase().includes(q)).map((p) => ({ id: p.id, name: p.name, role: p.role || "", crew: !!p.crew, helper: !!p.helper, phone: p.phone || p.tel || "" })).slice(0, 200);
     }
   },
   {
@@ -5764,7 +5801,7 @@ var BASE_TOOLS = [
       const b = one(c, a.base);
       const name = String(a.name || "").trim();
       if (!name) throw new Error("\u0412\u043A\u0430\u0436\u0456\u0442\u044C \u043D\u0430\u0437\u0432\u0443");
-      const all = await c.fs.query(col(c, "sites", b), [], 2e3);
+      const all = await c.fs.all(col(c, "sites", b));
       if (all.some((s) => String(s.name).trim().toLowerCase() === name.toLowerCase())) throw new Error("\u041E\u0431'\u0454\u043A\u0442 \u0437 \u0442\u0430\u043A\u043E\u044E \u043D\u0430\u0437\u0432\u043E\u044E \u0432\u0436\u0435 \u0454 \u0432 \u0431\u0430\u0437\u0456 " + b);
       const order = Math.max(0, ...all.map((s) => +s.order || 0)) + 1;
       const d = {
@@ -5824,9 +5861,7 @@ var BASE_TOOLS = [
     run: async (a, c) => {
       const res = {};
       for (const b of bases(c, a.base)) {
-        const w = [];
-        if (a.site_id) w.push(["site", "EQUAL", a.site_id]);
-        else if (a.worker_id) w.push(["worker", "EQUAL", a.worker_id]);
+        const w = finWhere(a);
         const rows = (await c.fs.query(col(c, "fin", b), w, 2e4)).filter((f) => (!a.from || f.date >= a.from) && (!a.to || f.date <= a.to) && (!a.worker_id || f.worker === a.worker_id));
         const by = {};
         for (const f of rows) {
@@ -5843,11 +5878,19 @@ var BASE_TOOLS = [
   {
     name: "oblik_query",
     description: "\u0417\u0430\u0433\u0430\u043B\u044C\u043D\u0435 \u0447\u0438\u0442\u0430\u043D\u043D\u044F \u0437\u0430\u043F\u0438\u0441\u0456\u0432 \u043E\u0434\u043D\u0456\u0454\u0457 \u043A\u043E\u043B\u0435\u043A\u0446\u0456\u0457 \u0434\u043B\u044F \u0430\u043D\u0430\u043B\u0456\u0437\u0443 (\u0431\u0435\u0437 \u0437\u043C\u0456\u043D). \u041A\u043E\u043B\u0435\u043A\u0446\u0456\u0457: tools, people, tasks, sites, fin, firmdocs, docs, contracts, clients, fops, tenders, moves, partners, inbox, offers, photos. \u0424\u0456\u043B\u044C\u0442\u0440 \u2014 \u043F\u043E\u043B\u0435 \u0434\u043E\u0440\u0456\u0432\u043D\u044E\u0454 \u0437\u043D\u0430\u0447\u0435\u043D\u043D\u044E.",
-    inputSchema: { type: "object", required: ["collection"], properties: { collection: { type: "string" }, field: { type: "string" }, equals: {}, limit: { type: "number", default: 100 }, base: { type: "string", enum: ["trio", "duo"], default: "trio" } } },
+    inputSchema: { type: "object", required: ["collection"], properties: {
+      collection: { type: "string" },
+      field: { type: "string" },
+      equals: {},
+      limit: { type: "number", default: 30 },
+      newest_by: { type: "string", description: "\u043F\u043E\u043B\u0435 \u0447\u0430\u0441\u0443 (at, createdAt, date) \u2014 \u043D\u0430\u0439\u043D\u043E\u0432\u0456\u0448\u0456 \u043F\u0435\u0440\u0448\u0438\u043C\u0438; \u043B\u0438\u0448\u0435 \u0431\u0435\u0437 field" },
+      base: { type: "string", enum: ["trio", "duo"], default: "trio" }
+    } },
     run: async (a, c) => {
       if (!READABLE.has(a.collection)) throw new Error("\u0426\u044F \u043A\u043E\u043B\u0435\u043A\u0446\u0456\u044F \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430");
       const b = one(c, a.base);
-      const rows = await c.fs.query(col(c, a.collection, b), a.field ? [[a.field, "EQUAL", a.equals]] : [], Math.min(1e3, Math.max(1, +a.limit || 100)));
+      const order = !a.field && typeof a.newest_by === "string" && /^[A-Za-z_]+$/.test(a.newest_by) ? [a.newest_by, "DESCENDING"] : void 0;
+      const rows = await c.fs.query(col(c, a.collection, b), a.field ? [[a.field, "EQUAL", a.equals]] : [], Math.min(500, Math.max(1, +a.limit || 30)), order);
       return a.collection === "tasks" ? rows.filter((t) => visible(t, c)) : rows;
     }
   }
@@ -5859,7 +5902,7 @@ var baseProp = { type: "string", enum: ["trio", "duo"], default: "trio" };
 var isTestSite = (x) => !!x && (x.test === true || x.test !== false && /^\s*(тест|test|пісочниця)(\s|$)/i.test(x.name || ""));
 async function me(c) {
   const em = String(c.props.email || "").toLowerCase();
-  const own = await c.fs.query("people", [["role", "EQUAL", "owner"]], 50);
+  const own = (await c.fs.all("people")).filter((p2) => p2.role === "owner");
   const p = own.find((o) => String(o.email || "").toLowerCase().split(/[\s,;]+/).includes(em));
   return p ? { id: p.id, name: p.name } : { id: "", name: c.props.name || em };
 }
@@ -5929,13 +5972,14 @@ var dateOr = (d) => {
   if (!isDate(d)) throw new Error("\u0414\u0430\u0442\u0430 \u0443 \u0444\u043E\u0440\u043C\u0430\u0442\u0456 YYYY-MM-DD");
   return d;
 };
-async function workerLedger(c) {
+async function workerLedger(c, workerId) {
   const people = /* @__PURE__ */ new Map();
-  for (const p of await c.fs.query("people", [], 2e3)) people.set(p.id, p);
+  for (const p of await c.fs.all("people")) people.set(p.id, p);
   const rows = [];
   for (const b of bases(c)) {
-    const test = new Set((await c.fs.query(col(c, "sites", b), [], 2e3)).filter(isTestSite).map((s) => s.id));
-    for (const f of await c.fs.query(col(c, "fin", b), [], 3e4)) if (f.worker) rows.push({ ...f, base: b, _test: test.has(f.site) || people.get(f.worker)?.test === true });
+    const test = new Set((await c.fs.all(col(c, "sites", b))).filter(isTestSite).map((s) => s.id));
+    const w = workerId ? [["worker", "EQUAL", workerId]] : [["worker", "NOT_EQUAL", ""]];
+    for (const f of await c.fs.query(col(c, "fin", b), w, 3e4)) if (f.worker) rows.push({ ...f, base: b, _test: test.has(f.site) || people.get(f.worker)?.test === true });
   }
   return { people, rows };
 }
@@ -5956,6 +6000,16 @@ function totals(rows, people) {
   }
   for (const [id, x] of Object.entries(t)) if (people.get(id)?.helper) x.acc = x.paid;
   return t;
+}
+function finWhere(a, more = false) {
+  if (a.site_id) return [["site", "EQUAL", a.site_id]];
+  if (a.worker_id) return [["worker", "EQUAL", a.worker_id]];
+  if (more && a.owner_id) return [["owner", "EQUAL", a.owner_id]];
+  const w = [];
+  if (isDate(a.from)) w.push(["date", "GREATER_THAN_OR_EQUAL", a.from]);
+  if (isDate(a.to)) w.push(["date", "LESS_THAN_OR_EQUAL", a.to]);
+  if (!w.length && more && a.type) w.push(["type", "EQUAL", a.type]);
+  return w;
 }
 async function finNames(c) {
   const { sites, people } = await names(c);
@@ -5981,7 +6035,7 @@ var EXTRA = [
     description: "\u0420\u043E\u0437\u0440\u0430\u0445\u0443\u043D\u043A\u0438 \u0437 \u043B\u044E\u0434\u044C\u043C\u0438 (\u044F\u043A \u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443): \u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u043D\u0430\u0440\u0430\u0445\u043E\u0432\u0430\u043D\u043E, \u0432\u0438\u043F\u043B\u0430\u0447\u0435\u043D\u043E \u0456 \u0445\u0442\u043E \u043A\u043E\u043C\u0443 \u0432\u0438\u043D\u0435\u043D. \u0411\u0435\u0437 worker_id \u2014 \u0441\u043F\u0438\u0441\u043E\u043A \u0443\u0441\u0456\u0445 \u0437 \u043D\u0435\u043D\u0443\u043B\u044C\u043E\u0432\u0438\u043C \u0431\u043E\u0440\u0433\u043E\u043C/\u0430\u0432\u0430\u043D\u0441\u043E\u043C; \u0437 worker_id \u2014 \u043F\u0456\u0434\u0441\u0443\u043C\u043E\u043A \u0456 \u043E\u0441\u0442\u0430\u043D\u043D\u0456 \u0437\u0430\u043F\u0438\u0441\u0438 \u0446\u0456\u0454\u0457 \u043B\u044E\u0434\u0438\u043D\u0438. debt > 0 \u2014 \u043C\u0438 \u0432\u0438\u043D\u043D\u0456 \u043B\u044E\u0434\u0438\u043D\u0456, debt < 0 \u2014 \u043B\u044E\u0434\u0438\u043D\u0430 \u043C\u0430\u0454 \u0430\u0432\u0430\u043D\u0441.",
     inputSchema: { type: "object", properties: { worker_id: { type: "string" }, last: { type: "number", default: 20 } } },
     run: async (a, c) => {
-      const { people, rows } = await workerLedger(c);
+      const { people, rows } = await workerLedger(c, a.worker_id || void 0);
       const t = totals(rows, people);
       if (!a.worker_id) return Object.entries(t).map(([id, x2]) => ({ worker_id: id, name: people.get(id)?.name || id, accrued: r2(x2.acc), paid: r2(x2.paid), debt: r2(x2.acc - x2.paid) })).filter((x2) => Math.round(x2.debt) !== 0).sort((x2, y) => y.debt - x2.debt);
       const p = await needPerson(c, a.worker_id);
@@ -6018,12 +6072,9 @@ var EXTRA = [
       const fn = await finNames(c);
       const out = [];
       for (const b of bases(c, a.base)) {
-        const w = [];
-        if (a.site_id) w.push(["site", "EQUAL", a.site_id]);
-        else if (a.worker_id) w.push(["worker", "EQUAL", a.worker_id]);
-        else if (a.owner_id) w.push(["owner", "EQUAL", a.owner_id]);
-        else if (a.type) w.push(["type", "EQUAL", a.type]);
-        for (const f of await c.fs.query(col(c, "fin", b), w, 3e4)) {
+        const w = finWhere(a, true);
+        const rows = w.length ? await c.fs.query(col(c, "fin", b), w, 3e4) : await c.fs.query(col(c, "fin", b), [], Math.min(2e3, Math.max(200, (+a.limit || 50) * 4)), ["date", "DESCENDING"]);
+        for (const f of rows) {
           if (a.from && !(f.date >= a.from) || a.to && !(f.date <= a.to) || a.worker_id && f.worker !== a.worker_id || a.owner_id && f.owner !== a.owner_id || a.type && f.type !== a.type || a.kind && f.kind !== a.kind) continue;
           out.push({ ...fn(f, b), _c: +f.createdAt || 0 });
         }
@@ -6056,7 +6107,7 @@ var EXTRA = [
       const neg = !!a.advance_given;
       if (neg) amount = -amount;
       if (!neg) {
-        const { people, rows } = await workerLedger(c);
+        const { people, rows } = await workerLedger(c, p.id);
         const x = totals(rows, people)[p.id];
         const debt = x ? Math.round(x.acc - x.paid) : 0;
         if (debt > 0 && !a.confirm_debt) return { ok: false, needs_confirm: true, message: `${p.name}: \u0443\u0436\u0435 \u0432\u0438\u043D\u043D\u0456 ${debt} \u0433\u0440\u043D. \u0426\u0435 \u043D\u043E\u0432\u0430 \u0440\u043E\u0431\u043E\u0442\u0430 (\u0431\u043E\u0440\u0433 \u0437\u0440\u043E\u0441\u0442\u0435 \u0434\u043E ${debt + amount}${a.pay_now ? ", \u0430 \u043D\u043E\u0432\u0443 \u0441\u0443\u043C\u0443 \u0432\u0438\u043F\u043B\u0430\u0447\u0435\u043D\u043E \u043E\u0434\u0440\u0430\u0437\u0443" : ""})? \u042F\u043A\u0449\u043E \u0436 \u0432\u0438 \u0432\u0456\u0434\u0434\u0430\u0454\u0442\u0435 \u0433\u0440\u043E\u0448\u0456 \u0437\u0430 \u0432\u0436\u0435 \u043D\u0430\u0440\u0430\u0445\u043E\u0432\u0430\u043D\u0435 \u2014 \u0446\u0435 \u0432\u0438\u043F\u043B\u0430\u0442\u0430 (oblik_add_payment).` };
@@ -6483,7 +6534,7 @@ var EXTRA = [
       }
       if (!a.person_id) {
         if (!up.name) throw new Error("\u0412\u043A\u0430\u0436\u0456\u0442\u044C \u0456\u043C'\u044F");
-        const dup = (await c.fs.query("people", [], 2e3)).find((p2) => String(p2.name || "").trim().toLowerCase() === up.name.toLowerCase());
+        const dup = (await c.fs.all("people")).find((p2) => String(p2.name || "").trim().toLowerCase() === up.name.toLowerCase());
         if (dup) throw new Error(`\xAB${dup.name}\xBB \u0443\u0436\u0435 \u0454 (id ${dup.id}) \u2014 \u0437\u043C\u0456\u043D\u0456\u0442\u044C \u0446\u044E \u043A\u0430\u0440\u0442\u043A\u0443 \u0447\u0435\u0440\u0435\u0437 person_id`);
         const d = { name: up.name, phone: up.phone || "", role: "worker", since: todayKyiv(), phones: [], crew: !!up.crew, helper: !!up.helper, test: !!up.test, members: up.members || [], active: up.active !== false, ...up.note ? { note: up.note } : {}, ...await who(c), createdAt: Date.now() };
         return { ok: true, id: await addDoc(c, "trio", "people", d) };
@@ -6530,7 +6581,7 @@ var EXTRA = [
       up.updatedAt = Date.now();
       if (!a.partner_id) {
         if (!up.name) throw new Error("\u0412\u043A\u0430\u0436\u0456\u0442\u044C \u043D\u0430\u0437\u0432\u0443");
-        const dup = (await c.fs.query("partners", [], 2e3)).find((p2) => String(p2.name || "").trim().toLowerCase() === up.name.toLowerCase());
+        const dup = (await c.fs.all("partners")).find((p2) => String(p2.name || "").trim().toLowerCase() === up.name.toLowerCase());
         if (dup) throw new Error(`\xAB${dup.name}\xBB \u0443\u0436\u0435 \u0454 (id ${dup.id})`);
         const d = { type: "oth", tags: [], contacts: [], contact: "", phone: "", address: "", link: "", note: "", fav: false, active: true, ...up, createdAt: Date.now(), by: "claude", viaClaude: true };
         const id = await c.fs.add("partners", d);
@@ -6552,7 +6603,7 @@ var EXTRA = [
       const { sites, people } = await names(c);
       const q = String(a.query || "").toLowerCase();
       const w = a.holder_id ? [["holder", "EQUAL", a.holder_id]] : a.site_id ? [["site", "EQUAL", a.site_id]] : [];
-      return (await c.fs.query("tools", w, 5e3)).filter((t) => !q || `${t.name} ${t.brand || ""} ${t.model || ""} ${t.inv || ""}`.toLowerCase().includes(q)).slice(0, Math.min(300, +a.limit || 50)).map((t) => ({
+      return (w.length ? await c.fs.query("tools", w, 5e3) : await c.fs.all("tools")).filter((t) => !q || `${t.name} ${t.brand || ""} ${t.model || ""} ${t.inv || ""}`.toLowerCase().includes(q)).slice(0, Math.min(300, +a.limit || 50)).map((t) => ({
         id: t.id,
         name: t.name,
         brand: t.brand || "",
@@ -6646,7 +6697,7 @@ var TG_TOOLS = [
       if (!e.TELEGRAM_BOT_TOKEN) return { bot: null, note: "\u0411\u043E\u0442 \u0449\u0435 \u043D\u0435 \u043F\u0456\u0434'\u0454\u0434\u043D\u0430\u043D\u0438\u0439: \u043F\u043E\u0442\u0440\u0456\u0431\u0435\u043D \u0441\u0435\u043A\u0440\u0435\u0442 TELEGRAM_BOT_TOKEN \u0443 Cloudflare." };
       const me2 = await tgApi(e, "getMe");
       const hook = await ensureWebhook(e, e.ORIGIN || "");
-      const people = new Map((await c.fs.query("people", [], 2e3)).map((p) => [p.id, p]));
+      const people = new Map((await c.fs.all("people")).map((p) => [p.id, p]));
       const linked = (await c.fs.query("tg_chats", [], 500)).map((x) => ({ person_id: x.id, name: people.get(x.id)?.name || x.name, telegram: x.username ? "@" + x.username : x.tg_name || "", since: x.linkedAt }));
       return { bot: "@" + me2.username, webhook: hook.ok, linked };
     }
@@ -6679,7 +6730,7 @@ var TG_TOOLS = [
       if (!link?.chat_id) throw new Error(`${p.name} \u0449\u0435 \u043D\u0435 \u043F\u0456\u0434'\u0454\u0434\u043D\u0430\u043D\u0438\u0439 \u0434\u043E \u0431\u043E\u0442\u0430. \u0421\u0442\u0432\u043E\u0440\u0456\u0442\u044C \u043F\u043E\u0441\u0438\u043B\u0430\u043D\u043D\u044F oblik_tg_link \u0456 \u043F\u0435\u0440\u0435\u0448\u043B\u0456\u0442\u044C \u0439\u043E\u043C\u0443.`);
       const duoTo = isDuoPerson(p, e);
       if (!duoTo && c.props.duo) {
-        const hit = (await c.fs.query(col(c, "sites", "duo"), [], 2e3)).map((s) => String(s.name || "").trim()).filter((n) => n.length >= 4).find((n) => text.toLowerCase().includes(n.toLowerCase()));
+        const hit = (await c.fs.all(col(c, "sites", "duo"))).map((s) => String(s.name || "").trim()).filter((n) => n.length >= 4).find((n) => text.toLowerCase().includes(n.toLowerCase()));
         if (hit) throw new Error(`\u0423 \u0442\u0435\u043A\u0441\u0442\u0456 \u0454 \u043E\u0431'\u0454\u043A\u0442 \u0437 \u043E\u0431\u0449\u0430\u043A\u0443 \u043D\u0430 \u0434\u0432\u043E\u0445 (\xAB${hit}\xBB) \u2014 ${p.name} \u0446\u044C\u043E\u0433\u043E \u0431\u0430\u0447\u0438\u0442\u0438 \u043D\u0435 \u043C\u043E\u0436\u0435. \u041F\u0440\u0438\u0431\u0435\u0440\u0456\u0442\u044C \u0439\u043E\u0433\u043E \u0437 \u0442\u0435\u043A\u0441\u0442\u0443.`);
       }
       if (a.confirmed !== true) return { preview: true, to: p.name, telegram: link.username ? "@" + link.username : link.tg_name || "", text, note: "\u0429\u0435 \u041D\u0415 \u043D\u0430\u0434\u0456\u0441\u043B\u0430\u043D\u043E. \u041F\u043E\u043A\u0430\u0436\u0456\u0442\u044C \u0442\u0435\u043A\u0441\u0442 \u0456 \u043E\u0442\u0440\u0438\u043C\u0443\u0432\u0430\u0447\u0430 \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0443; \u043F\u0456\u0441\u043B\u044F \u0439\u043E\u0433\u043E \xAB\u0442\u0430\u043A\xBB \u0432\u0438\u043A\u043B\u0438\u0447\u0442\u0435 \u0437 confirmed: true." };

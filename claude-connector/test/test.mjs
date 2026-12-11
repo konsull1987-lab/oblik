@@ -20,7 +20,7 @@ const db = { tasks: { t1: { title: "Купити цемент", date: "2026-12-1
   sites: { s1: { name: "Посад", active: true, needs: [{ name: "Болгарка", qty: 1 }], rooms: [], order: 3 } }, duo_sites: { ds1: { name: "Дача С.", active: true, order: 1 } },
   people: { p1: { name: "Іван", role: "worker" }, h1: { name: "Підсобник Коля", role: "worker", helper: true }, andriy: { name: "Андрій", role: "owner", email: "andriy@x.com, a2@x.com" }, serhiy: { name: "Сергій", role: "owner", email: "serhiy@x.com" }, dmytro: { name: "Дмитро", role: "owner", email: "dima@x.com" } },
   tools: { k1: { name: "Болгарка", brand: "Makita", qty: 3, holder: "p1", site: "" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
-const log = [];
+const log = []; const stats = { queries: [] };
 const TG_TOKEN = "123:ABC"; const tgCalls = []; let tgHook = "", tgHookSecret = "";
 const enc = v => v === null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === "string" ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
@@ -66,8 +66,10 @@ globalThis.fetch = async (input, init = {}) => {
     const path = decodeURIComponent(u.pathname).split("/documents")[1] || "";
     if (u.pathname.endsWith(":runQuery")) { const q = JSON.parse(body).structuredQuery; const c = q.from[0].collectionId; log.push("query:" + c);
       const fs = !q.where ? [] : q.where.fieldFilter ? [q.where.fieldFilter] : q.where.compositeFilter.filters.map(f => f.fieldFilter);
-      const rows = Object.keys(db[c] || {}).filter(id => fs.every(f => { const v = db[c][id][f.field.fieldPath], w = dec(f.value);
-        return f.op === "EQUAL" ? v === w : f.op === "LESS_THAN_OR_EQUAL" ? v <= w : f.op === "GREATER_THAN_OR_EQUAL" ? v >= w : true; }));
+      let rows = Object.keys(db[c] || {}).filter(id => fs.every(f => { const v = db[c][id][f.field.fieldPath], w = dec(f.value);
+        return f.op === "EQUAL" ? v === w : f.op === "NOT_EQUAL" ? v !== undefined && v !== w : f.op === "LESS_THAN_OR_EQUAL" ? v !== undefined && v <= w : f.op === "GREATER_THAN_OR_EQUAL" ? v !== undefined && v >= w : true; }));
+      if (q.orderBy) { const { field, direction } = q.orderBy[0]; rows = rows.filter(id => db[c][id][field.fieldPath] !== undefined).sort((x, y) => { const a = db[c][x][field.fieldPath], b = db[c][y][field.fieldPath]; return (a < b ? -1 : a > b ? 1 : 0) * (direction === "DESCENDING" ? -1 : 1); }); }
+      rows = rows.slice(0, q.limit || 1e9); stats.queries.push({ c, where: fs.map(f => f.field.fieldPath + " " + f.op), order: q.orderBy?.[0]?.field.fieldPath, n: rows.length });
       return J(rows.length ? rows.map(id => ({ document: docOut(c, id) })) : [{ readTime: "x" }]); }
     const parts = path.split("/").filter(Boolean);
     if (req.method === "POST" && parts.length === 1) { const c = parts[0], id = "n" + randomBytes(3).toString("hex"); (db[c] ||= {})[id] = dec({ mapValue: JSON.parse(body) }); log.push("add:" + c + "/" + id); return J(docOut(c, id)); }
@@ -215,6 +217,28 @@ const cs3 = await tool(L.token, "oblik_contacts_search", { query: "мськра�
 const cs4 = await tool(L.token, "oblik_contacts_search", { query: "Зеленський" }); assert(!cs4.err && cs4.data.total === 0 && /Нічого/.test(cs4.data.note), "нічого не знайдено — зрозуміла відповідь");
 assert(log.filter(l => l === "refresh:grt").length === 1, "токен Google оновлюється раз і кешується");
 peopleOff = true; const cs5 = await tool(L.token, "oblik_contacts_search", { query: "Іван" }); assert(cs5.err && /People API/.test(cs5.text), "вимкнений People API — підказка, що ввімкнути"); peopleOff = false;
+
+// Менше читань: сервер фільтрує, довідники читаються раз
+{ const q = () => stats.queries.splice(0);
+  db.tasks.old1 = { title: "давно зроблене", date: "2026-08-01", done: true }; db.tasks.old2 = { title: "давно не зроблене", date: "2026-08-02", done: false };
+  q(); const md = await tool(L.token, "oblik_my_day", { date: "2026-12-11" }); const Q = q();
+  assert(!md.err && md.data.tasks.some(t => t.title === "давно не зроблене") && !md.data.tasks.some(t => t.title === "давно зроблене"), "мій день: старі невиконані є, старі виконані не читаються");
+  assert(Q.filter(x => x.c === "tasks").every(x => x.where.length > 0) && !Q.some(x => x.c === "tasks" && x.n > 4), "мій день: справи з фільтром на сервері, не вся історія");
+  assert(Q.filter(x => x.c === "sites").length <= 1 && Q.filter(x => x.c === "people").length <= 1, "мій день: об'єкти й люди — одним читанням");
+  assert(Q.some(x => x.c === "inbox" && x.order === "at"), "мій день: лише найновіші повідомлення");
+  for (let i = 0; i < 30; i++) db.fin["z" + i] = { type: "out", kind: "Матеріали", amount: 10, date: "2026-11-" + String(1 + (i % 28)).padStart(2, "0") };
+  q(); const wb = await tool(L.token, "oblik_worker_balance", { worker_id: "p1" }); let F = q().filter(x => x.c === "fin" || x.c === "duo_fin");
+  assert(!wb.err && F.length && F.every(x => x.where.join() === "worker EQUAL"), "борг однієї людини — лише її записи");
+  await tool(L.token, "oblik_worker_balance", {}); F = q().filter(x => x.c === "fin");
+  assert(F.every(x => x.where.join() === "worker NOT_EQUAL") && F.every(x => x.n < 30), "борги всіх — без записів без виконавця");
+  const lf = await tool(L.token, "oblik_list_fin", { limit: 5 }); F = q().filter(x => x.c === "fin");
+  assert(!lf.err && lf.data.items.length === 5 && F.every(x => x.order === "date"), "список фінансів без фільтра — лише найновіші");
+  const lf2 = await tool(L.token, "oblik_list_fin", { from: "2026-11-20", to: "2026-11-25" }); F = q().filter(x => x.c === "fin");
+  assert(!lf2.err && lf2.data.items.every(f => f.date >= "2026-11-20" && f.date <= "2026-11-25") && F.every(x => x.where.includes("date GREATER_THAN_OR_EQUAL")), "список фінансів за період — діапазон дат на сервері");
+  const fsu = await tool(L.token, "oblik_finance_summary", { from: "2026-11-01", to: "2026-11-30" }); F = q().filter(x => x.c === "fin");
+  assert(!fsu.err && F.every(x => x.where.includes("date LESS_THAN_OR_EQUAL")), "підсумок за період — діапазон дат на сервері");
+  for (let i = 0; i < 30; i++) delete db.fin["z" + i]; delete db.tasks.old1; delete db.tasks.old2;
+}
 
 // Користувач без общаку (як Дмитро)
 googleUser = { email: "dima@x.com", email_verified: true }; log.length = 0;

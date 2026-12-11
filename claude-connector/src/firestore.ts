@@ -78,7 +78,15 @@ export const toFields = (o: Record<string, any>) => Object.fromEntries(Object.en
 
 const docId = (name: string) => name.split("/").pop()!;
 
+// довідники, які можна недовго пам'ятати між викликами (зміни в застосунку видно щонайбільше через хвилину)
+const DICT = new Set(["people", "sites", "duo_sites", "partners", "tools"]);
+const DICT_TTL = 60_000;
+const shared = new Map<string, { rows: any[]; exp: number }>();
+export function clearShared() { shared.clear(); }
+
 export class Fs {
+  reads = 0;
+  private memo = new Map<string, any[]>();
   constructor(private env: FsEnv) {}
   private get base() { return `https://firestore.googleapis.com/v1/projects/${this.env.FIREBASE_PROJECT_ID}/databases/(default)/documents`; }
   private async call(url: string, init: RequestInit = {}) {
@@ -89,24 +97,40 @@ export class Fs {
     return r.json() as Promise<any>;
   }
   async get(col: string, id: string): Promise<any> {
-    const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`);
+    const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`); this.reads++;
     return d ? { id: docId(d.name), ...fromFields(d.fields) } : null;
   }
-  // запит з фільтрами (поле, оператор, значення): оператори EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
-  async query(col: string, where: [string, string, any][] = [], limit = 500): Promise<any[]> {
+  // запит з фільтрами (поле, оператор, значення): оператори EQUAL, NOT_EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
+  // orderBy — [поле, "DESCENDING" | "ASCENDING"]. Firestore рахує читання за кожен повернутий документ, тож фільтруємо на сервері.
+  async query(col: string, where: [string, string, any][] = [], limit = 500, orderBy?: [string, "ASCENDING" | "DESCENDING"]): Promise<any[]> {
     const filters = where.map(([field, op, value]) => ({ fieldFilter: { field: { fieldPath: field }, op, value: toValue(value) } }));
     const structuredQuery: any = { from: [{ collectionId: col }], limit };
     if (filters.length === 1) structuredQuery.where = filters[0];
     else if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: "AND", filters } };
+    if (orderBy) structuredQuery.orderBy = [{ field: { fieldPath: orderBy[0] }, direction: orderBy[1] }];
     const res = await this.call(`${this.base}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery }) });
-    return (res || []).filter((x: any) => x.document).map((x: any) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+    const rows = (res || []).filter((x: any) => x.document).map((x: any) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+    this.reads += Math.max(1, rows.length);
+    return rows;
   }
+  // уся невелика колекція-довідник (люди, об'єкти, партнери): одне читання на виклик дії і коротка пам'ять між викликами
+  async all(col: string): Promise<any[]> {
+    const hit = this.memo.get(col); if (hit) return hit;
+    const g = DICT.has(col) ? shared.get(col) : undefined;
+    if (g && g.exp > Date.now()) { this.memo.set(col, g.rows); return g.rows; }
+    const rows = await this.query(col, [], 5000); this.memo.set(col, rows);
+    if (DICT.has(col)) shared.set(col, { rows, exp: Date.now() + DICT_TTL });
+    return rows;
+  }
+  private touched(col: string) { this.memo.delete(col); shared.delete(col); }
   async add(col: string, data: Record<string, any>) {
+    this.touched(col);
     const d = await this.call(`${this.base}/${col}`, { method: "POST", body: JSON.stringify({ fields: toFields(data) }) });
     return docId(d.name);
   }
   // оновлює лише вказані поля; документ має існувати
   async update(col: string, id: string, data: Record<string, any>) {
+    this.touched(col);
     const mask = Object.keys(data).map(k => "updateMask.fieldPaths=" + encodeURIComponent("`" + k.replace(/`/g, "") + "`")).join("&");
     const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     if (!d) throw new Error("Документ не знайдено: " + col + "/" + id);
@@ -114,10 +138,12 @@ export class Fs {
   }
   // створює або повністю перезаписує документ із заданим id
   async set(col: string, id: string, data: Record<string, any>) {
+    this.touched(col);
     await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     return true;
   }
   async delete(col: string, id: string) {
+    this.touched(col);
     await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`, { method: "DELETE" });
     return true;
   }

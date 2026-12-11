@@ -47,10 +47,12 @@ const slimTask = (t: any, base: Base, sites: Map<string, string>, people: Map<st
 });
 async function names(c: Ctx) {
   const sites = new Map<string, string>(); const people = new Map<string, string>();
-  for (const b of bases(c)) for (const s of await c.fs.query(col(c, "sites", b), [], 2000)) sites.set(s.id, s.name);
-  for (const p of await c.fs.query("people", [], 2000)) people.set(p.id, p.name);
+  for (const b of bases(c)) for (const s of await c.fs.all(col(c, "sites", b))) sites.set(s.id, s.name);
+  for (const p of await c.fs.all("people")) people.set(p.id, p.name);
   return { sites, people };
 }
+
+const OVERDUE_DAYS = 45;
 
 const BASE_TOOLS: Tool[] = [
   {
@@ -61,17 +63,22 @@ const BASE_TOOLS: Tool[] = [
       const td = isDate(a.date) ? a.date : todayKyiv(); const tm = new Date(Date.parse(td + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
       const { sites, people } = await names(c); const out: any = { date: td, tasks: [], tomorrow: [], deliver: [], inbox: [] };
       for (const b of bases(c)) {
-        const all = (await c.fs.query(col(c, "tasks", b), [["date", "LESS_THAN_OR_EQUAL", tm]], 1000)).filter(t => visible(t, c));
+        // не всі справи за всю історію: вікно останніх тижнів + невиконані старші (done == false)
+        const from = new Date(Date.parse(td + "T12:00:00Z") - OVERDUE_DAYS * 864e5).toISOString().slice(0, 10);
+        const byId = new Map<string, any>();
+        for (const t of await c.fs.query(col(c, "tasks", b), [["date", "GREATER_THAN_OR_EQUAL", from], ["date", "LESS_THAN_OR_EQUAL", tm]], 1000)) byId.set(t.id, t);
+        for (const t of await c.fs.query(col(c, "tasks", b), [["done", "EQUAL", false]], 500)) if (t.date && t.date <= tm) byId.set(t.id, t);
+        const all = [...byId.values()].filter(t => visible(t, c));
         out.tasks.push(...all.filter(t => t.date === td || (t.date < td && !t.done)).map(t => slimTask(t, b, sites, people)));
         out.tomorrow.push(...all.filter(t => t.date === tm).map(t => slimTask(t, b, sites, people)));
-        for (const s of await c.fs.query(col(c, "sites", b), [], 2000)) {
+        for (const s of await c.fs.all(col(c, "sites", b))) {
           if (s.type === "warehouse" || s.active === false) continue;
           const l = (s.needs || []).filter((n: any) => !n.done).map((n: any) => ({ name: n.name, qty: n.qty, kind: n.kind || "tool", ordered: !!n.ordered }));
           if (l.length) out.deliver.push({ site: s.name, site_id: s.id, base: b, items: l });
         }
       }
       const since = Date.now() - 3 * 864e5;
-      out.inbox = (await c.fs.query("inbox", [], 300)).filter(m => (+m.at || +m.createdAt || 0) > since).slice(0, 30)
+      out.inbox = (await c.fs.query("inbox", [], 40, ["at", "DESCENDING"])).filter(m => (+m.at || +m.createdAt || 0) > since).slice(0, 30)
         .map(m => ({ id: m.id, from: m.byName || m.from || m.name || "", text: String(m.text || m.note || m.title || "").slice(0, 300), at: m.at || m.createdAt }));
       return out;
     },
@@ -82,7 +89,7 @@ const BASE_TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: { query: { type: "string" }, active_only: { type: "boolean", default: true }, base: { type: "string", enum: ["trio", "duo"] } } },
     run: async (a, c) => {
       const q = String(a.query || "").toLowerCase(); const out: any[] = [];
-      for (const b of bases(c, a.base)) for (const s of await c.fs.query(col(c, "sites", b), [], 2000)) {
+      for (const b of bases(c, a.base)) for (const s of await c.fs.all(col(c, "sites", b))) {
         if (a.active_only !== false && s.active === false) continue;
         if (q && !`${s.name} ${s.customer || ""} ${s.note || ""}`.toLowerCase().includes(q)) continue;
         out.push({ id: s.id, base: b, name: s.name, type: s.type || "site", customer: s.customer || "", active: s.active !== false, rooms: (s.rooms || []).length, test: !!s.test });
@@ -110,7 +117,7 @@ const BASE_TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: { query: { type: "string" } } },
     run: async (a, c) => {
       const q = String(a.query || "").toLowerCase();
-      return (await c.fs.query("people", [], 2000)).filter(p => !q || String(p.name || "").toLowerCase().includes(q))
+      return (await c.fs.all("people")).filter(p => !q || String(p.name || "").toLowerCase().includes(q))
         .map(p => ({ id: p.id, name: p.name, role: p.role || "", crew: !!p.crew, helper: !!p.helper, phone: p.phone || p.tel || "" })).slice(0, 200);
     },
   },
@@ -169,7 +176,7 @@ const BASE_TOOLS: Tool[] = [
       contract: { type: "number", description: "сума договору, грн" }, test: { type: "boolean" }, base: { type: "string", enum: ["trio", "duo"], default: "trio" } } },
     run: async (a, c) => {
       const b = one(c, a.base); const name = String(a.name || "").trim(); if (!name) throw new Error("Вкажіть назву");
-      const all = await c.fs.query(col(c, "sites", b), [], 2000);
+      const all = await c.fs.all(col(c, "sites", b));
       if (all.some(s => String(s.name).trim().toLowerCase() === name.toLowerCase())) throw new Error("Об'єкт з такою назвою вже є в базі " + b);
       const order = Math.max(0, ...all.map(s => +s.order || 0)) + 1;
       const d = { name, note: String(a.note || "").trim(), type: "site", active: true, split: false, perm: false, test: !!a.test, parent: "",
@@ -203,7 +210,7 @@ const BASE_TOOLS: Tool[] = [
     run: async (a, c) => {
       const res: any = {};
       for (const b of bases(c, a.base)) {
-        const w: [string, string, any][] = []; if (a.site_id) w.push(["site", "EQUAL", a.site_id]); else if (a.worker_id) w.push(["worker", "EQUAL", a.worker_id]);
+        const w = finWhere(a);
         const rows = (await c.fs.query(col(c, "fin", b), w, 20000)).filter(f => (!a.from || f.date >= a.from) && (!a.to || f.date <= a.to) && (!a.worker_id || f.worker === a.worker_id));
         const by: Record<string, { sum: number; n: number }> = {};
         for (const f of rows) { const k = `${f.type}${f.kind ? " · " + f.kind : ""}`; (by[k] ||= { sum: 0, n: 0 }); by[k].sum += +f.amount || 0; by[k].n++; }
@@ -215,11 +222,13 @@ const BASE_TOOLS: Tool[] = [
   {
     name: "oblik_query",
     description: "Загальне читання записів однієї колекції для аналізу (без змін). Колекції: tools, people, tasks, sites, fin, firmdocs, docs, contracts, clients, fops, tenders, moves, partners, inbox, offers, photos. Фільтр — поле дорівнює значенню.",
-    inputSchema: { type: "object", required: ["collection"], properties: { collection: { type: "string" }, field: { type: "string" }, equals: {}, limit: { type: "number", default: 100 }, base: { type: "string", enum: ["trio", "duo"], default: "trio" } } },
+    inputSchema: { type: "object", required: ["collection"], properties: { collection: { type: "string" }, field: { type: "string" }, equals: {}, limit: { type: "number", default: 30 },
+      newest_by: { type: "string", description: "поле часу (at, createdAt, date) — найновіші першими; лише без field" }, base: { type: "string", enum: ["trio", "duo"], default: "trio" } } },
     run: async (a, c) => {
       if (!READABLE.has(a.collection)) throw new Error("Ця колекція недоступна");
       const b = one(c, a.base);
-      const rows = await c.fs.query(col(c, a.collection, b), a.field ? [[a.field, "EQUAL", a.equals]] : [], Math.min(1000, Math.max(1, +a.limit || 100)));
+      const order: [string, "DESCENDING"] | undefined = !a.field && typeof a.newest_by === "string" && /^[A-Za-z_]+$/.test(a.newest_by) ? [a.newest_by, "DESCENDING"] : undefined;
+      const rows = await c.fs.query(col(c, a.collection, b), a.field ? [[a.field, "EQUAL", a.equals]] : [], Math.min(500, Math.max(1, +a.limit || 30)), order);
       return a.collection === "tasks" ? rows.filter(t => visible(t, c)) : rows;
     },
   },
@@ -235,7 +244,7 @@ const isTestSite = (x: any) => !!x && (x.test === true || (x.test !== false && /
 // хто працює: власник, чий e-mail записано в картці (поле email може містити кілька адрес)
 async function me(c: Ctx): Promise<{ id: string; name: string }> {
   const em = String(c.props.email || "").toLowerCase();
-  const own = (await c.fs.query("people", [["role", "EQUAL", "owner"]], 50));
+  const own = (await c.fs.all("people")).filter(p => p.role === "owner");
   const p = own.find(o => String(o.email || "").toLowerCase().split(/[\s,;]+/).includes(em));
   return p ? { id: p.id, name: p.name } : { id: "", name: c.props.name || em };
 }
@@ -274,12 +283,14 @@ const amountOk = (a: any) => { const n = +a; if (!(n > 0) || n > 1e8) throw new 
 const dateOr = (d: any) => { if (d === undefined || d === "") return todayKyiv(); if (!isDate(d)) throw new Error("Дата у форматі YYYY-MM-DD"); return d; };
 
 // записи по людях за правилами застосунку: нарахування мінус виплати; підсобникам — завжди нуль
-async function workerLedger(c: Ctx) {
-  const people = new Map<string, any>(); for (const p of await c.fs.query("people", [], 2000)) people.set(p.id, p);
+// для однієї людини читаємо лише її записи; для всіх — лише записи з виконавцем (не весь журнал фінансів)
+async function workerLedger(c: Ctx, workerId?: string) {
+  const people = new Map<string, any>(); for (const p of await c.fs.all("people")) people.set(p.id, p);
   const rows: any[] = [];
   for (const b of bases(c)) {
-    const test = new Set((await c.fs.query(col(c, "sites", b), [], 2000)).filter(isTestSite).map(s => s.id));
-    for (const f of await c.fs.query(col(c, "fin", b), [], 30000)) if (f.worker) rows.push({ ...f, base: b, _test: test.has(f.site) || people.get(f.worker)?.test === true });
+    const test = new Set((await c.fs.all(col(c, "sites", b))).filter(isTestSite).map(s => s.id));
+    const w: [string, string, any][] = workerId ? [["worker", "EQUAL", workerId]] : [["worker", "NOT_EQUAL", ""]];
+    for (const f of await c.fs.query(col(c, "fin", b), w, 30000)) if (f.worker) rows.push({ ...f, base: b, _test: test.has(f.site) || people.get(f.worker)?.test === true });
   }
   return { people, rows };
 }
@@ -292,6 +303,17 @@ function totals(rows: any[], people: Map<string, any>) {
   return t;
 }
 
+// фільтр для fin, який Firestore виконує без складених індексів: одна рівність АБО діапазон дат
+function finWhere(a: any, more = false): [string, string, any][] {
+  if (a.site_id) return [["site", "EQUAL", a.site_id]];
+  if (a.worker_id) return [["worker", "EQUAL", a.worker_id]];
+  if (more && a.owner_id) return [["owner", "EQUAL", a.owner_id]];
+  const w: [string, string, any][] = [];
+  if (isDate(a.from)) w.push(["date", "GREATER_THAN_OR_EQUAL", a.from]);
+  if (isDate(a.to)) w.push(["date", "LESS_THAN_OR_EQUAL", a.to]);
+  if (!w.length && more && a.type) w.push(["type", "EQUAL", a.type]);
+  return w;
+}
 async function finNames(c: Ctx) { const { sites, people } = await names(c); return (f: any, b: Base) => ({
   id: f.id, base: b, date: f.date, type: f.type, kind: f.kind || "", amount: f.amount, site: f.site ? sites.get(f.site) || f.site : "",
   worker: f.worker ? people.get(f.worker) || f.worker : "", owner: f.owner ? people.get(f.owner) || f.owner : "", note: f.note || "",
@@ -303,7 +325,7 @@ const EXTRA: Tool[] = [
     description: "Розрахунки з людьми (як у застосунку): скільки нараховано, виплачено і хто кому винен. Без worker_id — список усіх з ненульовим боргом/авансом; з worker_id — підсумок і останні записи цієї людини. debt > 0 — ми винні людині, debt < 0 — людина має аванс.",
     inputSchema: { type: "object", properties: { worker_id: { type: "string" }, last: { type: "number", default: 20 } } },
     run: async (a, c) => {
-      const { people, rows } = await workerLedger(c); const t = totals(rows, people);
+      const { people, rows } = await workerLedger(c, a.worker_id || undefined); const t = totals(rows, people);
       if (!a.worker_id) return Object.entries(t).map(([id, x]) => ({ worker_id: id, name: people.get(id)?.name || id, accrued: r2(x.acc), paid: r2(x.paid), debt: r2(x.acc - x.paid) }))
         .filter(x => Math.round(x.debt) !== 0).sort((x, y) => y.debt - x.debt);
       const p = await needPerson(c, a.worker_id); const x = t[a.worker_id] || { acc: 0, paid: 0 }; const fn = await finNames(c);
@@ -320,8 +342,10 @@ const EXTRA: Tool[] = [
     run: async (a, c) => {
       const fn = await finNames(c); const out: any[] = [];
       for (const b of bases(c, a.base)) {
-        const w: [string, string, any][] = []; if (a.site_id) w.push(["site", "EQUAL", a.site_id]); else if (a.worker_id) w.push(["worker", "EQUAL", a.worker_id]); else if (a.owner_id) w.push(["owner", "EQUAL", a.owner_id]); else if (a.type) w.push(["type", "EQUAL", a.type]);
-        for (const f of await c.fs.query(col(c, "fin", b), w, 30000)) {
+        const w = finWhere(a, true);
+        // без жодного фільтра — лише найновіші записи, а не весь журнал
+        const rows = w.length ? await c.fs.query(col(c, "fin", b), w, 30000) : await c.fs.query(col(c, "fin", b), [], Math.min(2000, Math.max(200, (+a.limit || 50) * 4)), ["date", "DESCENDING"]);
+        for (const f of rows) {
           if ((a.from && !(f.date >= a.from)) || (a.to && !(f.date <= a.to)) || (a.worker_id && f.worker !== a.worker_id) || (a.owner_id && f.owner !== a.owner_id) || (a.type && f.type !== a.type) || (a.kind && f.kind !== a.kind)) continue;
           out.push({ ...fn(f, b), _c: +f.createdAt || 0 });
         }
@@ -340,7 +364,7 @@ const EXTRA: Tool[] = [
       const b = one(c, a.base); const p = await needPerson(c, a.worker_id, "worker"); let amount = amountOk(a.amount); const date = dateOr(a.date);
       if (a.site_id) await needSite(c, b, a.site_id);
       const neg = !!a.advance_given; if (neg) amount = -amount;
-      if (!neg) { const { people, rows } = await workerLedger(c); const x = totals(rows, people)[p.id]; const debt = x ? Math.round(x.acc - x.paid) : 0;
+      if (!neg) { const { people, rows } = await workerLedger(c, p.id); const x = totals(rows, people)[p.id]; const debt = x ? Math.round(x.acc - x.paid) : 0;
         if (debt > 0 && !a.confirm_debt) return { ok: false, needs_confirm: true, message: `${p.name}: уже винні ${debt} грн. Це нова робота (борг зросте до ${debt + amount}${a.pay_now ? ", а нову суму виплачено одразу" : ""})? Якщо ж ви віддаєте гроші за вже нараховане — це виплата (oblik_add_payment).` }; }
       const now = Date.now(); const w = await who(c); const note = String(a.note || "").trim();
       const base = { date, amount, note, updatedAt: now, ...w };
@@ -553,7 +577,7 @@ const EXTRA: Tool[] = [
       if (a.members !== undefined) { if (!Array.isArray(a.members)) throw new Error("members — список id"); for (const m of a.members) await needPerson(c, m, "worker"); up.members = a.members; }
       if (!a.person_id) {
         if (!up.name) throw new Error("Вкажіть ім'я");
-        const dup = (await c.fs.query("people", [], 2000)).find(p => String(p.name || "").trim().toLowerCase() === up.name.toLowerCase());
+        const dup = (await c.fs.all("people")).find(p => String(p.name || "").trim().toLowerCase() === up.name.toLowerCase());
         if (dup) throw new Error(`«${dup.name}» уже є (id ${dup.id}) — змініть цю картку через person_id`);
         const d = { name: up.name, phone: up.phone || "", role: "worker", since: todayKyiv(), phones: [], crew: !!up.crew, helper: !!up.helper, test: !!up.test, members: up.members || [], active: up.active !== false, ...(up.note ? { note: up.note } : {}), ...(await who(c)), createdAt: Date.now() };
         return { ok: true, id: await addDoc(c, "trio", "people", d) };
@@ -581,7 +605,7 @@ const EXTRA: Tool[] = [
       up.updatedAt = Date.now();
       if (!a.partner_id) {
         if (!up.name) throw new Error("Вкажіть назву");
-        const dup = (await c.fs.query("partners", [], 2000)).find(p => String(p.name || "").trim().toLowerCase() === up.name.toLowerCase());
+        const dup = (await c.fs.all("partners")).find(p => String(p.name || "").trim().toLowerCase() === up.name.toLowerCase());
         if (dup) throw new Error(`«${dup.name}» уже є (id ${dup.id})`);
         const d = { type: "oth", tags: [], contacts: [], contact: "", phone: "", address: "", link: "", note: "", fav: false, active: true, ...up, createdAt: Date.now(), by: "claude", viaClaude: true };
         const id = await c.fs.add("partners", d); await audit(c, "trio", "add partner", id, d); return { ok: true, id };
@@ -597,7 +621,7 @@ const EXTRA: Tool[] = [
     run: async (a, c) => {
       const { sites, people } = await names(c); const q = String(a.query || "").toLowerCase();
       const w: [string, string, any][] = a.holder_id ? [["holder", "EQUAL", a.holder_id]] : a.site_id ? [["site", "EQUAL", a.site_id]] : [];
-      return (await c.fs.query("tools", w, 5000)).filter(t => !q || `${t.name} ${t.brand || ""} ${t.model || ""} ${t.inv || ""}`.toLowerCase().includes(q))
+      return (w.length ? await c.fs.query("tools", w, 5000) : await c.fs.all("tools")).filter(t => !q || `${t.name} ${t.brand || ""} ${t.model || ""} ${t.inv || ""}`.toLowerCase().includes(q))
         .slice(0, Math.min(300, +a.limit || 50)).map(t => ({ id: t.id, name: t.name, brand: t.brand || "", inv: t.inv || "", qty: Math.max(1, +t.qty || 1), status: t.status || "ok",
           holder: t.holder ? people.get(t.holder) || t.holder : "", site: t.site ? sites.get(t.site) || "🤝" : "" }));
     },
@@ -656,7 +680,7 @@ const TG_TOOLS: Tool[] = [
       const e: any = c.env;
       if (!e.TELEGRAM_BOT_TOKEN) return { bot: null, note: "Бот ще не під'єднаний: потрібен секрет TELEGRAM_BOT_TOKEN у Cloudflare." };
       const me = await tgApi(e, "getMe"); const hook = await ensureWebhook(e, e.ORIGIN || "");
-      const people = new Map((await c.fs.query("people", [], 2000)).map(p => [p.id, p]));
+      const people = new Map((await c.fs.all("people")).map(p => [p.id, p]));
       const linked = (await c.fs.query("tg_chats", [], 500)).map(x => ({ person_id: x.id, name: people.get(x.id)?.name || x.name, telegram: x.username ? "@" + x.username : x.tg_name || "", since: x.linkedAt }));
       return { bot: "@" + me.username, webhook: hook.ok, linked };
     },
@@ -685,7 +709,7 @@ const TG_TOOLS: Tool[] = [
       if (!link?.chat_id) throw new Error(`${p.name} ще не під'єднаний до бота. Створіть посилання oblik_tg_link і перешліть йому.`);
       const duoTo = isDuoPerson(p, e);
       if (!duoTo && c.props.duo) { // общак на двох не йде людям поза общаком (Дмитро, працівники)
-        const hit = (await c.fs.query(col(c, "sites", "duo"), [], 2000)).map(s => String(s.name || "").trim()).filter(n => n.length >= 4).find(n => text.toLowerCase().includes(n.toLowerCase()));
+        const hit = (await c.fs.all(col(c, "sites", "duo"))).map(s => String(s.name || "").trim()).filter(n => n.length >= 4).find(n => text.toLowerCase().includes(n.toLowerCase()));
         if (hit) throw new Error(`У тексті є об'єкт з общаку на двох («${hit}») — ${p.name} цього бачити не може. Приберіть його з тексту.`);
       }
       if (a.confirmed !== true) return { preview: true, to: p.name, telegram: link.username ? "@" + link.username : link.tg_name || "", text, note: "Ще НЕ надіслано. Покажіть текст і отримувача користувачу; після його «так» викличте з confirmed: true." };
