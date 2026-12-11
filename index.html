@@ -878,13 +878,16 @@ function pzSetup(){ const raw="https://github.com/konsull1987-lab/oblik/blob/mai
     try{ const j=await (await fetch(u)).json(); if(!j.ok&&!j.hint) throw new Error(j.error||"незрозуміла відповідь");
       await loadCfg(); const c={...S.cfg,pzProxy:u}; if(await write(db=>db.doc("meta/config").set(c))){ S.cfg=c; closeSheet(); toast("✅ Підключено — шукаю тендери"); tzScan({force:true}); renderTenders() } }
     catch(e){ b.disabled=false; b.textContent="Зберегти й перевірити"; toast("Не відповідає: "+String(e?.message||e).slice(0,60)+". Перевірте «Доступ: Усі»") } } }
-async function loadSugg(force){ if(S.tzs&&!force) return; try{ const a=await S.db.collection("tzsugg").get(); S.tzs=new Map(a.docs.map(d=>[d.id,{id:d.id,...d.data()}])) }catch(_){ S.tzs=S.tzs||new Map() } }
+// 📉 для показу потрібні лише нові пропозиції (state=="new"); увесь список (з відхиленими) — тільки для пошуку нових тендерів
+async function loadSugg(force,full){ if(S.tzs&&!force&&!(full&&S.tzsPart)) return; try{ const c=S.db.collection("tzsugg"); const a=await (full?c:c.where("state","==","new")).get(); S.tzs=new Map(a.docs.map(d=>[d.id,{id:d.id,...d.data()}])); S.tzsPart=!full }catch(_){ S.tzs=S.tzs||new Map() } }
 const suggNew=()=>[...(S.tzs||new Map()).values()].filter(x=>x.state==="new"&&(!x.tEnd||tzDays(x.tEnd)>=0));
 async function tzScan(opts){ opts=opts||{}; if(S.tzScanning) return; if(!S.canWrite) return;
   try{ const lk=+localStorage.getItem("tzScanLock")||0; if(!opts.force&&Date.now()-lk<5*60e3) return; localStorage.setItem("tzScanLock",String(Date.now())) }catch(_){}
   S.tzScanning={pages:0,found:0,checked:0}; const upd=()=>{ if(S.tab==="sites"&&S.sitesMode==="tz"&&S.tzMode==="sugg") renderTenders() };
-  try{ await Promise.all([loadTenders(),loadSugg()]); let meta={}; try{ const x=await S.db.doc("meta/tzscan").get(); if(x.exists) meta=x.data() }catch(_){}
+  try{ let meta={}; try{ const x=await S.db.doc("meta/tzscan").get(); if(x.exists) meta=x.data() }catch(_){}
+    // 📉 спершу дивимось, чи пора шукати (раз на 3 год), і лише тоді читаємо тендери й усі пропозиції
     if(!opts.force&&meta.at&&Date.now()-meta.at<3*3600e3){ S.tzScanning=null; return }
+    await Promise.all([loadTenders(),loadSugg(false,true)]);
     let offset=meta.offset||String(Math.floor(Date.now()/1000-3*86400)); const t0=Date.now(), cand=new Map(), full=new Map();
     await loadCfg(); if(!S.cfg.pzProxy){ S.tzScanning=null; if(opts.force) pzSetup(); render(); return }
     if(S.cfg.pzProxy){ const j=await (await fetch(`${S.cfg.pzProxy}?a=scan&offset=${encodeURIComponent(offset)}`)).json(); if(j.error) throw new Error(j.error);
@@ -6103,7 +6106,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v347"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v348"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6949,7 +6952,7 @@ async function apSaveAsDoc(s,o){ const ap=s.approved; if(!ap||!o) return; const 
 function siteDocsHTML(s){ return `<div id="sDocs"><div class="empty">Завантажую документи…</div></div>` }
 function loadSiteDocs(s){
   const box=$("#sDocs"); if(!box) return;
-  S.db.collection(R("offers")).get().then(sn=>{ const off=sn.docs.map(d=>({id:d.id,...d.data()})).filter(o=>o.site===s.id).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  S.db.collection(R("offers")).where("site","==",s.id).get().then(sn=>{ const off=sn.docs.map(d=>({id:d.id,...d.data()})).filter(o=>o.site===s.id).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
     const docs=[...S.docs.values()].filter(d=>d.site===s.id).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
     const cts=[...S.contracts.values()].filter(c=>c.site===s.id).sort((a,b)=>(b.date||"").localeCompare(a.date||"")), bls=(s.bills||[]).slice().sort((a,b)=>(b.date||"").localeCompare(a.date||""));
     const row=(ic,t,sub,amt,attr,del)=>`<div class="card" ${attr} style="cursor:pointer"><div class="main"><div class="t">${ic} ${t}</div><div class="m">${sub}</div></div><span class="amt">${amt}</span>${S.canWrite?`<button class="btn ghost sm" ${del} title="Видалити" style="margin-left:6px">✕</button>`:""}</div>`;
