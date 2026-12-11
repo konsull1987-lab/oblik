@@ -21,6 +21,7 @@ const db = { tasks: { t1: { title: "Купити цемент", date: "2026-12-1
   people: { p1: { name: "Іван", role: "worker" }, h1: { name: "Підсобник Коля", role: "worker", helper: true }, andriy: { name: "Андрій", role: "owner", email: "andriy@x.com, a2@x.com" }, serhiy: { name: "Сергій", role: "owner", email: "serhiy@x.com" }, dmytro: { name: "Дмитро", role: "owner", email: "dima@x.com" } },
   tools: { k1: { name: "Болгарка", brand: "Makita", qty: 3, holder: "p1", site: "" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
 const log = [];
+const TG_TOKEN = "123:ABC"; const tgCalls = []; let tgHook = "", tgHookSecret = "";
 const enc = v => v === null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === "string" ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
 const dec = v => "stringValue" in v ? v.stringValue : "integerValue" in v ? +v.integerValue : "doubleValue" in v ? v.doubleValue : "booleanValue" in v ? v.booleanValue : "nullValue" in v ? null
@@ -37,6 +38,13 @@ globalThis.fetch = async (input, init = {}) => {
     const { createVerify, createPublicKey } = await import("node:crypto"); const ok = createVerify("RSA-SHA256").update(h + "." + c).verify(createPublicKey(privateKey), Buffer.from(s, "base64url"));
     if (!ok) return J({ error: "bad sig" }, 400); return J({ access_token: "fstok", expires_in: 3600 }); }
   if (u.host === "openidconnect.googleapis.com") return J(googleUser);
+  if (u.host === "api.telegram.org") { const [, bot, method] = u.pathname.split("/"); const b = body ? JSON.parse(body) : {}; tgCalls.push({ method, ...b });
+    if (bot !== "bot" + TG_TOKEN) return J({ ok: false, description: "Unauthorized" }, 401);
+    if (method === "getMe") return J({ ok: true, result: { id: 1, is_bot: true, username: "detal_firm_bot", first_name: "Деталь" } });
+    if (method === "getWebhookInfo") return J({ ok: true, result: { url: tgHook } });
+    if (method === "setWebhook") { tgHook = b.url; tgHookSecret = b.secret_token; return J({ ok: true, result: true }); }
+    if (method === "sendMessage") { if (b.chat_id === "999") return J({ ok: false, description: "Forbidden: bot was blocked by the user" }, 403); return J({ ok: true, result: { message_id: 77 } }); }
+    return J({ ok: false, description: "unknown" }, 400); }
   if (u.host === "firestore.googleapis.com") {
     if (req.headers.get("Authorization") !== "Bearer fstok") return J({}, 401);
     const path = decodeURIComponent(u.pathname).split("/documents")[1] || "";
@@ -84,7 +92,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 29, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 33, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -148,6 +156,37 @@ const ur = await tool(L.token, "oblik_update_record", { collection: "fin", id: "
 const ur2 = await tool(L.token, "oblik_update_record", { collection: "tools", id: "k1", fields: { email: "x" } }); assert(ur2.err, "заборонені поля");
 const dt = await tool(L.token, "oblik_delete_task", { task_id: "t4" }); assert(!dt.err && !db.tasks.t4, "видалення справи");
 
+// Telegram-бот
+const tst0 = await tool(L.token, "oblik_tg_status", {}); assert(!tst0.err && tst0.data.bot === null, "бот без токена — підказка");
+const tsn0 = await tool(L.token, "oblik_tg_send", { person_id: "p1", text: "привіт" }); assert(tsn0.err, "без токена надсилання не йде");
+env.TELEGRAM_BOT_TOKEN = TG_TOKEN;
+const tln = await tool(L.token, "oblik_tg_link", { person_id: "p1" });
+assert(!tln.err && /^https:\/\/t\.me\/detal_firm_bot\?start=[\w-]{16}$/.test(tln.data.link) && tgHook === ORIGIN + "/tg" && tgHookSecret.length >= 32, "посилання для Івана і вебхук");
+const code = tln.data.link.split("start=")[1];
+const hook = (u, secret = tgHookSecret) => call("/tg", { method: "POST", headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret }, body: JSON.stringify(u) });
+const msg = (chat, text, extra = {}) => ({ update_id: 1, message: { message_id: 5, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false, first_name: "Іван", username: "ivan_b" }, text, ...extra } });
+assert((await hook(msg(555, "/start " + code), "wrong")).status === 403, "вебхук з чужим секретом — відмова");
+const nsBefore = tgCalls.filter(x => x.method === "sendMessage").length;
+const tsn1 = await tool(L.token, "oblik_tg_send", { person_id: "p1", text: "привіт" }); assert(tsn1.err && /посилання/.test(tsn1.text), "не під'єднаному не надіслати");
+assert((await hook(msg(555, "/start " + code))).status === 200 && db.tg_chats?.p1?.chat_id === "555" && db.tg_chats.p1.username === "ivan_b", "Іван натиснув Старт — прив'язано");
+await hook(msg(666, "/start " + code)); assert(!Object.values(db.tg_chats).some(x => x.chat_id === "666"), "посилання одноразове");
+const inb0 = Object.keys(db.inbox).length;
+await hook(msg(555, "Плитку поклав 12 м2")); const im = Object.values(db.inbox).find(m => m.src === "telegram");
+assert(im && im.text === "Плитку поклав 12 м2" && im.from === "Іван" && im.pid === "p1" && im.kind === "other" && im.status === "new", "відповідь Івана — у «Від працівників»");
+await hook(msg(777, "хто це?")); assert(Object.keys(db.inbox).length === inb0 + 1, "від чужих у inbox нічого");
+const pv = await tool(L.token, "oblik_tg_send", { person_id: "p1", text: "Іване, за тиждень 7789,80 грн" });
+assert(!pv.err && pv.data.preview === true && pv.data.to === "Іван" && tgCalls.filter(x => x.method === "sendMessage").length === nsBefore + 4, "без confirmed — лише показ, не надсилається");
+const sn1 = await tool(L.token, "oblik_tg_send", { person_id: "p1", text: "Іване, за тиждень 7789,80 грн", confirmed: true });
+const last = tgCalls.filter(x => x.method === "sendMessage").pop();
+assert(!sn1.err && sn1.data.ok && last.chat_id === "555" && last.text === "Іване, за тиждень 7789,80 грн" && Object.values(db.claude_log || {}).some(x => x.action === "tg_send"), "надіслано Івану");
+const tdl = await tool(L.token, "oblik_tg_send", { person_id: "p1", text: "Завтра на Дача С. о 8", confirmed: true }); assert(tdl.err && /общак/.test(tdl.text), "об'єкт общаку працівнику не надіслати");
+db.tg_chats.dmytro = { chat_id: "888", name: "Дмитро" }; db.tg_chats.serhiy = { chat_id: "889", name: "Сергій" };
+const tdl2 = await tool(L.token, "oblik_tg_send", { person_id: "dmytro", text: "дача с. готова" }); assert(tdl2.err, "об'єкт общаку Дмитру не надіслати");
+const sl = await tool(L.token, "oblik_tg_send", { person_id: "serhiy", text: "Дача С. готова", confirmed: true }); assert(!sl.err && Object.values(db.duo_claude_log || {}).some(x => x.action === "tg_send"), "Сергію про общак можна, журнал — в общаку");
+db.tg_chats.h1 = { chat_id: "999", name: "Коля" }; const bl = await tool(L.token, "oblik_tg_send", { person_id: "h1", text: "x", confirmed: true }); assert(bl.err && /заблокувала/.test(bl.text), "людина заблокувала бота — зрозуміла помилка");
+const st1 = await tool(L.token, "oblik_tg_status", {}); assert(!st1.err && st1.data.bot === "@detal_firm_bot" && st1.data.linked.some(x => x.name === "Іван" && x.telegram === "@ivan_b"), "статус бота і під'єднані");
+const ul = await tool(L.token, "oblik_tg_unlink", { person_id: "h1" }); assert(!ul.err && !db.tg_chats.h1, "від'єднати людину");
+
 // Користувач без общаку (як Дмитро)
 googleUser = { email: "dima@x.com", email_verified: true }; log.length = 0;
 const D = await login(); assert(!!D.token, "вхід без общаку");
@@ -158,6 +197,7 @@ const dday = await tool(D.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!dday.err && !dday.data.tasks.some(t => t.base === "duo") && !log.some(l => /duo_/.test(l)), "без общаку: жодного запиту до duo_");
 const dd = await tool(D.token, "oblik_create_task", { title: "x", date: "2026-12-12", base: "duo" }); assert(dd.err, "без общаку: запис у общак заборонено");
 const dg = await tool(D.token, "oblik_get_site", { site_id: "ds1", base: "duo" }); assert(dg.err, "без общаку: читання об'єкта общаку заборонено");
+log.length = 0; const dts = await tool(D.token, "oblik_tg_send", { person_id: "p1", text: "привіт" }); assert(!dts.err && dts.data.preview && !log.some(l => /duo_/.test(l)), "без общаку: надсилання без запитів до duo_");
 const dsf = await tool(D.token, "oblik_find_sites", {}); assert(!dsf.err && !dsf.data.items.some(s => s.base === "duo"), "без общаку: пошук лише по спільній базі");
 // Чужий акаунт і чужий застосунок
 googleUser = { email: "stranger@x.com", email_verified: true }; const S = await login(); assert(S.status === 403, "чужий акаунт Google — відмова");

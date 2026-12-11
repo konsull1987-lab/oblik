@@ -1,0 +1,109 @@
+// Telegram-бот фірми: Claude надсилає людям повідомлення через бота, люди відповідають боту — це падає в «Від працівників» (inbox).
+// Бот може писати лише тим, хто сам натиснув «Старт» за персональним посиланням (oblik_tg_link).
+// Токен бота — лише секрет TELEGRAM_BOT_TOKEN у Cloudflare.
+import { Fs, FsEnv } from "./firestore";
+
+export interface TgEnv extends FsEnv { TELEGRAM_BOT_TOKEN?: string; OAUTH_KV: KVNamespace; DUO_EMAILS?: string }
+
+const CHATS = "tg_chats"; // id документа = id людини в people
+const LINK_TTL = 14 * 864e5;
+const list = (s?: string) => String(s || "").split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+
+export async function tgSecret(token: string) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("oblik-tg:" + token));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
+
+export async function tgApi(env: { TELEGRAM_BOT_TOKEN?: string }, method: string, body: any = {}) {
+  const token = (env.TELEGRAM_BOT_TOKEN || "").trim();
+  if (!token) throw new Error("Бот ще не під'єднаний: додайте секрет TELEGRAM_BOT_TOKEN у Cloudflare (Settings → Variables and Secrets).");
+  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let j: any = null; try { j = await r.json(); } catch (_) {}
+  if (!j?.ok) {
+    const d = String(j?.description || r.status);
+    if (r.status === 401) throw new Error("Telegram не прийняв токен бота (TELEGRAM_BOT_TOKEN). Перевірте, що вставлено весь токен від @BotFather.");
+    if (/blocked by the user|user is deactivated|chat not found/i.test(d)) throw new Error("Людина заблокувала бота або видалила чат. Потрібне нове посилання (oblik_tg_link). Telegram: " + d);
+    throw new Error("Telegram: " + d);
+  }
+  return j.result;
+}
+
+async function botInfo(env: TgEnv) {
+  const k = "tg:me:" + (await tgSecret(env.TELEGRAM_BOT_TOKEN || "")).slice(0, 12);
+  const cached = await env.OAUTH_KV.get(k);
+  if (cached) return JSON.parse(cached);
+  const me = await tgApi(env, "getMe");
+  const info = { username: me.username, name: me.first_name };
+  await env.OAUTH_KV.put(k, JSON.stringify(info), { expirationTtl: 86400 });
+  return info;
+}
+
+// адреса, на яку Telegram шле повідомлення боту: <адреса конектора>/tg
+export async function ensureWebhook(env: TgEnv, origin: string) {
+  if (!origin) return { ok: false, note: "невідома адреса конектора" };
+  const url = origin + "/tg";
+  const secret = await tgSecret(env.TELEGRAM_BOT_TOKEN || "");
+  const k = "tg:hook:" + secret.slice(0, 12);
+  if ((await env.OAUTH_KV.get(k)) === url) return { ok: true, url };
+  const info = await tgApi(env, "getWebhookInfo");
+  if (info.url !== url) await tgApi(env, "setWebhook", { url, secret_token: secret, allowed_updates: ["message"] });
+  await env.OAUTH_KV.put(k, url, { expirationTtl: 7 * 86400 });
+  return { ok: true, url };
+}
+
+const randCode = () => { const b = crypto.getRandomValues(new Uint8Array(12)); let s = ""; for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+
+export async function makeLink(env: TgEnv, origin: string, person: { id: string; name: string }) {
+  const me = await botInfo(env);
+  await ensureWebhook(env, origin);
+  const code = randCode();
+  await env.OAUTH_KV.put("tg:link:" + code, JSON.stringify({ pid: person.id, at: Date.now() }), { expirationTtl: Math.round(LINK_TTL / 1000) });
+  return { bot: "@" + me.username, link: `https://t.me/${me.username}?start=${code}`, valid_days: 14 };
+}
+
+// чи людина — власник із доступом до общаку на двох (пошта в картці є в DUO_EMAILS)
+export const isDuoPerson = (p: any, env: { DUO_EMAILS?: string }) =>
+  p?.role === "owner" && list(p.email).some(e => list(env.DUO_EMAILS).includes(e));
+
+// ---------- вхідні повідомлення від Telegram ----------
+export async function tgWebhook(request: Request, env: TgEnv): Promise<Response> {
+  const ok = () => new Response("ok");
+  if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+  const token = (env.TELEGRAM_BOT_TOKEN || "").trim();
+  if (!token) return new Response("not configured", { status: 404 });
+  if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== await tgSecret(token)) return new Response("forbidden", { status: 403 });
+  let u: any; try { u = await request.json(); } catch { return ok(); }
+  const m = u?.message; if (!m?.chat || m.chat.type !== "private" || m.from?.is_bot) return ok();
+  const chatId = String(m.chat.id); const fs = new Fs(env);
+  const say = (text: string) => tgApi(env, "sendMessage", { chat_id: chatId, text }).catch(() => {});
+  const text = String(m.text || m.caption || "").trim();
+  try {
+    const st = /^\/start(?:@\w+)?(?:\s+(\S+))?/.exec(m.text || "");
+    if (st) {
+      const code = st[1] || ""; const raw = code && await env.OAUTH_KV.get("tg:link:" + code);
+      if (!raw) {
+        const known = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
+        await say(known ? `Вітаю, ${known.name}! Ви вже під'єднані — повідомлення від фірми приходитимуть сюди.` : "Це бот будівельної фірми. Щоб отримувати повідомлення, попросіть у власника фірми персональне посилання і відкрийте його.");
+        return ok();
+      }
+      await env.OAUTH_KV.delete("tg:link:" + code);
+      const { pid } = JSON.parse(raw); const p = await fs.get("people", pid);
+      if (!p) { await say("Посилання застаріло. Попросіть нове."); return ok(); }
+      await fs.set(CHATS, pid, { chat_id: chatId, tg_user_id: String(m.from?.id || ""), username: m.from?.username || "", tg_name: [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" "),
+        name: p.name || "", linkedAt: Date.now() });
+      await say(`Готово, ${p.name}! Тепер повідомлення від фірми приходитимуть сюди. Можете відповідати тут — ми побачимо.`);
+      return ok();
+    }
+    const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
+    if (!link) { await say("Це бот будівельної фірми. Щоб писати сюди, попросіть у власника фірми персональне посилання."); return ok(); }
+    const p = await fs.get("people", link.id).catch(() => null);
+    const extra = m.photo ? "📷 Фото в Telegram" : m.document ? "📎 Файл у Telegram: " + (m.document.file_name || "") : m.voice ? "🎤 Голосове в Telegram" : "";
+    const body = [text, extra].filter(Boolean).join("\n").slice(0, 4000);
+    if (!body) return ok();
+    await fs.add("inbox", { site: "", siteName: "", kind: "other", text: body, photos: [], from: String(p?.name || link.name || "").slice(0, 80), phone: String(p?.phone || "").slice(0, 30),
+      pid: link.id, src: "telegram", tg_msg: String(m.message_id || ""), email: "", uid: "", at: Date.now(), status: "new" });
+    await say("Отримано ✅");
+  } catch (_) { /* Telegram повторює запити на помилки — відповідаємо 200 завжди */ }
+  return ok();
+}

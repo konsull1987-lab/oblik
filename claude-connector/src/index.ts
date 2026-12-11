@@ -1,6 +1,7 @@
 // Конектор «Облік» для Claude: OAuth для Claude + вхід через Google + MCP поверх Firestore.
 import OAuthProvider from "@cloudflare/workers-oauth-provider";
 import { mcpHandler } from "./mcp";
+import { tgWebhook } from "./telegram";
 
 export interface Env {
   OAUTH_KV: KVNamespace;
@@ -11,6 +12,7 @@ export interface Env {
   ALLOWED_REDIRECT_HOSTS?: string; // куди можна повертати вхід, за замовчуванням claude.ai,claude.com
   FIREBASE_PROJECT_ID: string; FIREBASE_SA_EMAIL?: string; FIREBASE_SA_KEY: string;
   OWNER_UID?: string;
+  TELEGRAM_BOT_TOKEN?: string; // токен бота фірми від @BotFather (секрет)
 }
 
 const list = (s?: string) => String(s || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
@@ -25,6 +27,7 @@ const authHandler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/") return html("Конектор «Облік» для Claude працює.");
+    if (url.pathname === "/tg") return tgWebhook(request, env as any);
 
     if (url.pathname === "/authorize") {
       const req = await env.OAUTH_PROVIDER.parseAuthRequest(request);

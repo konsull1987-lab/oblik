@@ -9,5 +9,5 @@
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "vars": { "FIREBASE_PROJECT_ID": "oblik-instrumentu" }
   // Секрети задаються в панелі Cloudflare (Settings → Variables and Secrets), НЕ тут, бо репозиторій публічний:
-  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SA_KEY (увесь JSON ключа), ALLOWED_EMAILS, DUO_EMAILS, OWNER_UID (необов'язково)
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SA_KEY (увесь JSON ключа), ALLOWED_EMAILS, DUO_EMAILS, OWNER_UID (необов'язково), TELEGRAM_BOT_TOKEN (бот фірми)
 }

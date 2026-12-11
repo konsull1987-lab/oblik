@@ -16,6 +16,7 @@
 - `oblik_save_person`, `oblik_save_partner` — люди й партнери
 - `oblik_find_tools`, `oblik_move_tool` — пошук і передача інструменту (з історією переміщень)
 - `oblik_update_record` — зміна інших записів (клієнти, ФОПи, тендери, КП, документи, повідомлення)
+- `oblik_tg_status`, `oblik_tg_link`, `oblik_tg_send`, `oblik_tg_unlink` — Telegram-бот фірми: персональне посилання для людини, надсилання (спершу показ тексту, потім `confirmed: true`), від'єднання
 
 Кожна зміна пишеться в журнал змін застосунку (`log`, для общаку `duo_log`) і в `claude_log` / `duo_claude_log`. Общак на двох доступний лише адресам з DUO_EMAILS; назви об'єктів общаку не потрапляють у спільні колекції (інструмент, переміщення).
 
@@ -39,6 +40,13 @@
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIREBASE_SA_KEY` (увесь вміст JSON-файлу ключа),
    `ALLOWED_EMAILS` (ваша пошта), `DUO_EMAILS` (пошта Андрія і Сергія), за бажанням `OWNER_UID` (щоб Claude бачив ваші приватні справи).
 5. **Claude:** Налаштування → Connectors → Add custom connector → адреса `https://oblik-claude.<ваш-піддомен>.workers.dev/mcp`.
+
+## Telegram-бот фірми
+1. У Telegram відкрийте @BotFather → `/newbot` → назва і ім'я бота (закінчується на `bot`). Скопіюйте токен.
+2. Cloudflare → Worker `oblik-claude` → Settings → Variables and Secrets → Add → тип Secret, назва `TELEGRAM_BOT_TOKEN`, значення — токен. Deploy.
+3. Перший виклик `oblik_tg_status` чи `oblik_tg_link` сам підключає бота до адреси `…/tg` (з секретним заголовком).
+4. Для кожної людини: `oblik_tg_link` → пересилаєте посилання → людина тисне «Старт». Прив'язки лежать у колекції `tg_chats`.
+5. Відповіді людей боту падають у «Від працівників» (`inbox`, `src: "telegram"`). Об'єкти общаку на двох не надсилаються людям поза общаком.
 
 ## Розробка
 ```

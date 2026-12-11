@@ -1,9 +1,10 @@
 // Дії, які Claude може виконувати в «Обліку».
 // Головне правило: общак на двох (колекції duo_*) — лише для тих, у кого props.duo === true (Андрій і Сергій).
 import { Fs } from "./firestore";
+import { tgApi, makeLink, ensureWebhook, isDuoPerson } from "./telegram";
 
 export interface Props { email: string; name?: string; duo: boolean }
-export interface ToolEnv { OWNER_UID?: string }
+export interface ToolEnv { OWNER_UID?: string; TELEGRAM_BOT_TOKEN?: string; DUO_EMAILS?: string; OAUTH_KV?: KVNamespace; ORIGIN?: string }
 type Base = "trio" | "duo";
 type Tool = { name: string; description: string; inputSchema: any; write?: boolean; run: (a: any, c: Ctx) => Promise<any> };
 interface Ctx { fs: Fs; props: Props; env: ToolEnv }
@@ -643,4 +644,65 @@ const EXTRA: Tool[] = [
   },
 ];
 
-export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA];
+
+// ================== Telegram-бот фірми ==================
+const TG_TOOLS: Tool[] = [
+  {
+    name: "oblik_tg_status",
+    description: "Telegram-бот фірми: чи під'єднаний бот, його назва, і хто з людей уже під'єднався (натиснув «Старт» за своїм посиланням) — тільки їм можна надсилати.",
+    inputSchema: { type: "object", properties: {} },
+    run: async (_a, c) => {
+      const e: any = c.env;
+      if (!e.TELEGRAM_BOT_TOKEN) return { bot: null, note: "Бот ще не під'єднаний: потрібен секрет TELEGRAM_BOT_TOKEN у Cloudflare." };
+      const me = await tgApi(e, "getMe"); const hook = await ensureWebhook(e, e.ORIGIN || "");
+      const people = new Map((await c.fs.query("people", [], 2000)).map(p => [p.id, p]));
+      const linked = (await c.fs.query("tg_chats", [], 500)).map(x => ({ person_id: x.id, name: people.get(x.id)?.name || x.name, telegram: x.username ? "@" + x.username : x.tg_name || "", since: x.linkedAt }));
+      return { bot: "@" + me.username, webhook: hook.ok, linked };
+    },
+  },
+  {
+    name: "oblik_tg_link",
+    description: "Персональне посилання на бота фірми для людини з «Обліку» (діє 14 днів, одноразове). Користувач сам пересилає його людині (Viber, SMS); людина відкриває і тисне «Старт» — після цього їй можна писати через oblik_tg_send.",
+    write: true,
+    inputSchema: { type: "object", required: ["person_id"], properties: { person_id: { type: "string" } } },
+    run: async (a, c) => {
+      const e: any = c.env; const p = await needPerson(c, a.person_id);
+      const r = await makeLink(e, e.ORIGIN || "", { id: p.id, name: p.name });
+      await audit(c, "trio", "tg_link", p.id, { name: p.name });
+      return { person: p.name, ...r, text_to_forward: `${p.name}, це бот нашої фірми в Telegram — сюди приходитимуть завдання й розрахунки. Відкрийте посилання і натисніть «Старт»: ${r.link}` };
+    },
+  },
+  {
+    name: "oblik_tg_send",
+    description: "Надіслати повідомлення людині в Telegram від бота фірми. Спершу викличте без confirmed — повернеться точний текст і отримувач; покажіть їх користувачу дослівно і лише після його «так» викличте ще раз з тим самим текстом і confirmed: true. Ніколи не включайте в текст нічого з общаку на двох для людей поза общаком.",
+    write: true,
+    inputSchema: { type: "object", required: ["person_id", "text"], properties: { person_id: { type: "string" }, text: { type: "string", description: "Звичайний текст, до 4000 символів" }, confirmed: { type: "boolean" } } },
+    run: async (a, c) => {
+      const e: any = c.env; const p = await needPerson(c, a.person_id);
+      const text = String(a.text || "").trim(); if (!text) throw new Error("Порожній текст"); if (text.length > 4000) throw new Error("Задовгий текст: до 4000 символів");
+      const link = await c.fs.get("tg_chats", p.id);
+      if (!link?.chat_id) throw new Error(`${p.name} ще не під'єднаний до бота. Створіть посилання oblik_tg_link і перешліть йому.`);
+      const duoTo = isDuoPerson(p, e);
+      if (!duoTo && c.props.duo) { // общак на двох не йде людям поза общаком (Дмитро, працівники)
+        const hit = (await c.fs.query(col(c, "sites", "duo"), [], 2000)).map(s => String(s.name || "").trim()).filter(n => n.length >= 4).find(n => text.toLowerCase().includes(n.toLowerCase()));
+        if (hit) throw new Error(`У тексті є об'єкт з общаку на двох («${hit}») — ${p.name} цього бачити не може. Приберіть його з тексту.`);
+      }
+      if (a.confirmed !== true) return { preview: true, to: p.name, telegram: link.username ? "@" + link.username : link.tg_name || "", text, note: "Ще НЕ надіслано. Покажіть текст і отримувача користувачу; після його «так» викличте з confirmed: true." };
+      const r = await tgApi(e, "sendMessage", { chat_id: link.chat_id, text });
+      await audit(c, duoTo && c.props.duo ? "duo" : "trio", "tg_send", p.id, { to: p.name, text });
+      return { ok: true, sent_to: p.name, message_id: r.message_id };
+    },
+  },
+  {
+    name: "oblik_tg_unlink",
+    description: "Від'єднати людину від бота (більше не надсилати їй повідомлень). Спершу перепитайте користувача.",
+    write: true,
+    inputSchema: { type: "object", required: ["person_id"], properties: { person_id: { type: "string" } } },
+    run: async (a, c) => {
+      const p = await needPerson(c, a.person_id); const link = await c.fs.get("tg_chats", p.id); if (!link) throw new Error(`${p.name} не під'єднаний до бота`);
+      await c.fs.delete("tg_chats", p.id); await audit(c, "trio", "tg_unlink", p.id, { name: p.name }); return { ok: true };
+    },
+  },
+];
+
+export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS];
