@@ -14,7 +14,7 @@ async function handle(msg: any, ctx: { fs: Fs; props: Props; env: ToolEnv }) {
   switch (method) {
     case "initialize": {
       const v = PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
-      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "oblik", title: "Облік", version: "0.3.0" },
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "oblik", title: "Облік", version: "0.4.0" },
         instructions: "Застосунок «Облік» будівельної фірми (Полтава). Дати YYYY-MM-DD за Києвом. base: trio — спільна база на трьох, duo — общак на двох. Перед створенням знайдіть об'єкт чи людину пошуком і перепитайте, якщо збігів кілька. Гроші (нарахування, виплати, прихід, зміни й видалення записів) записуйте лише після того, як назвали користувачу суму, людину, об'єкт і дату й отримали його згоду. Повідомлення в Telegram (oblik_tg_send) надсилайте лише після того, як показали користувачу точний текст і отримувача й отримали його «так»." });
     }
     case "ping": return ok({});

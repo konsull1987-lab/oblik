@@ -2,9 +2,10 @@
 // Головне правило: общак на двох (колекції duo_*) — лише для тих, у кого props.duo === true (Андрій і Сергій).
 import { Fs } from "./firestore";
 import { tgApi, makeLink, ensureWebhook, isDuoPerson } from "./telegram";
+import { searchContacts } from "./contacts";
 
-export interface Props { email: string; name?: string; duo: boolean }
-export interface ToolEnv { OWNER_UID?: string; TELEGRAM_BOT_TOKEN?: string; DUO_EMAILS?: string; OAUTH_KV?: KVNamespace; ORIGIN?: string }
+export interface Props { email: string; name?: string; duo: boolean; gRefresh?: string; gScopes?: string }
+export interface ToolEnv { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; OWNER_UID?: string; TELEGRAM_BOT_TOKEN?: string; DUO_EMAILS?: string; OAUTH_KV?: KVNamespace; ORIGIN?: string }
 type Base = "trio" | "duo";
 type Tool = { name: string; description: string; inputSchema: any; write?: boolean; run: (a: any, c: Ctx) => Promise<any> };
 interface Ctx { fs: Fs; props: Props; env: ToolEnv }
@@ -705,4 +706,14 @@ const TG_TOOLS: Tool[] = [
   },
 ];
 
-export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS];
+// ================== Google Контакти (лише читання) ==================
+const CONTACT_TOOLS: Tool[] = [
+  {
+    name: "oblik_contacts_search",
+    description: "Пошук номера телефону (і пошти) в Google Контактах користувача за іменем, організацією, частиною номера чи пошти. Лише читання. Кілька слів шукаються і разом, і окремо; результати впорядковані за кількістю збігів слів. source: contacts — збережені контакти, other — «Інші контакти» Google.",
+    inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string", description: "Ім'я, організація, частина номера чи пошти, напр. «міська рада»" }, limit: { type: "number", description: "до 30, за замовчуванням 10" } } },
+    run: async (a, c) => searchContacts(c.env, c.props.gRefresh, a.query, a.limit),
+  },
+];
+
+export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS];

@@ -2,6 +2,7 @@
 import OAuthProvider from "@cloudflare/workers-oauth-provider";
 import { mcpHandler } from "./mcp";
 import { tgWebhook } from "./telegram";
+import { CONTACT_SCOPES } from "./contacts";
 
 export interface Env {
   OAUTH_KV: KVNamespace;
@@ -36,7 +37,8 @@ const authHandler = {
       await env.OAUTH_KV.put("st:" + state, JSON.stringify(req), { expirationTtl: 600 });
       const g = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       g.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + "/callback", response_type: "code",
-        scope: "openid email profile", state, prompt: "select_account" }).toString();
+        scope: ["openid", "email", "profile", ...CONTACT_SCOPES].join(" "), state, prompt: "consent select_account",
+        access_type: "offline", include_granted_scopes: "true" }).toString(); // contacts: лише читання, для пошуку номерів
       return Response.redirect(g.toString(), 302);
     }
 
@@ -54,7 +56,8 @@ const authHandler = {
       const u: any = await ui.json(); const email = String(u.email || "").toLowerCase();
       if (!u.email_verified || !list(env.ALLOWED_EMAILS).includes(email)) return html("Цьому акаунту Google доступ до «Обліку» через Claude не надано.", 403);
       const req = JSON.parse(saved);
-      const props = { email, name: u.name || "", duo: list(env.DUO_EMAILS).includes(email) };
+      // токен оновлення Google (для пошуку в Контактах) зберігається в props, які бібліотека тримає зашифрованими
+      const props = { email, name: u.name || "", duo: list(env.DUO_EMAILS).includes(email), gRefresh: tok.refresh_token || undefined, gScopes: String(tok.scope || "") };
       const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({ request: req, userId: encodeURIComponent(email), metadata: { email }, scope: req.scope || [], props });
       return Response.redirect(redirectTo, 302);
     }

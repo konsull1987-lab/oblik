@@ -16,6 +16,7 @@
 - `oblik_save_person`, `oblik_save_partner` — люди й партнери
 - `oblik_find_tools`, `oblik_move_tool` — пошук і передача інструменту (з історією переміщень)
 - `oblik_update_record` — зміна інших записів (клієнти, ФОПи, тендери, КП, документи, повідомлення)
+- `oblik_contacts_search` — пошук номера телефону в Google Контактах того, хто під'єднав конектор (лише читання; і збережені, і «Інші контакти»)
 - `oblik_tg_status`, `oblik_tg_link`, `oblik_tg_send`, `oblik_tg_unlink` — Telegram-бот фірми: персональне посилання для людини, надсилання (спершу показ тексту, потім `confirmed: true`), від'єднання
 
 Кожна зміна пишеться в журнал змін застосунку (`log`, для общаку `duo_log`) і в `claude_log` / `duo_claude_log`. Общак на двох доступний лише адресам з DUO_EMAILS; назви об'єктів общаку не потрапляють у спільні колекції (інструмент, переміщення).
@@ -40,6 +41,13 @@
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIREBASE_SA_KEY` (увесь вміст JSON-файлу ключа),
    `ALLOWED_EMAILS` (ваша пошта), `DUO_EMAILS` (пошта Андрія і Сергія), за бажанням `OWNER_UID` (щоб Claude бачив ваші приватні справи).
 5. **Claude:** Налаштування → Connectors → Add custom connector → адреса `https://oblik-claude.<ваш-піддомен>.workers.dev/mcp`.
+
+## Google Контакти (пошук номерів)
+1. Google Cloud Console проєкту `oblik-instrumentu` → APIs & Services → Library → **People API** → Enable.
+2. Claude → Налаштування → Плагіни → «Облік» → від'єднати й під'єднати знову; у вікні Google поставити галочку доступу до контактів.
+   Вхід просить лише читання контактів (`contacts.readonly`, `contacts.other.readonly`) і офлайн-доступ; токен оновлення зберігається зашифрованим у сховищі входів.
+3. Якщо Google показує «Додаток не перевірено» — «Додатково» → «Перейти до …» (це ваш власний додаток).
+   Якщо OAuth-екран у режимі «Testing», Google скидає доступ до контактів раз на 7 днів — тоді краще перевести його в «In production» (Google Auth Platform → Audience → Publish app).
 
 ## Telegram-бот фірми
 1. У Telegram відкрийте @BotFather → `/newbot` → назва і ім'я бота (закінчується на `bot`). Скопіюйте токен.

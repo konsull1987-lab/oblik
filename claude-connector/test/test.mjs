@@ -27,17 +27,33 @@ const enc = v => v === null ? { nullValue: null } : typeof v === "boolean" ? { b
 const dec = v => "stringValue" in v ? v.stringValue : "integerValue" in v ? +v.integerValue : "doubleValue" in v ? v.doubleValue : "booleanValue" in v ? v.booleanValue : "nullValue" in v ? null
   : "arrayValue" in v ? (v.arrayValue.values || []).map(dec) : Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, dec(x)]));
 const docOut = (c, id) => ({ name: `projects/p/databases/(default)/documents/${c}/${id}`, fields: enc(db[c][id]).mapValue.fields });
+const contacts = [
+  { resourceName: "people/c1", names: [{ displayName: "Олександр Скороденко" }], organizations: [{ name: "Міська рада 3D" }], phoneNumbers: [{ value: "+380 50 111 22 33", formattedType: "Mobile" }] },
+  { resourceName: "people/c2", names: [{ displayName: "Міська рада приймальня" }], phoneNumbers: [{ value: "0532 56-00-00" }] },
+  { resourceName: "people/c3", names: [{ displayName: "Іван плиточник" }], phoneNumbers: [{ value: "+380671234567" }] },
+  { resourceName: "people/c4", names: [{ displayName: "Петро (3Dмськрада друк)" }], phoneNumbers: [{ value: "+380991112233" }] } ];
+const otherContacts = [{ resourceName: "otherContacts/o1", names: [{ displayName: "Міська рада бухгалтерія" }], emailAddresses: [{ value: "buh@rada.ua" }] }];
+const peopleCalls = []; let peopleOff = false;
 let googleUser = { email: "andriy@x.com", email_verified: true, name: "Андрій" };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init = {}) => {
   const req = input instanceof Request ? input : new Request(input, init); const u = new URL(req.url); const body = await req.text();
   const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json" } });
   if (u.host === "oauth2.googleapis.com") { const p = new URLSearchParams(body);
-    if (p.get("grant_type") === "authorization_code") { if (p.get("client_secret") !== "gsec") return J({}, 400); return J({ access_token: "gtok" }); }
+    if (p.get("grant_type") === "authorization_code") { if (p.get("client_secret") !== "gsec") return J({}, 400); return J({ access_token: "gtok", refresh_token: "grt", scope: "openid email https://www.googleapis.com/auth/contacts.readonly" }); }
+    if (p.get("grant_type") === "refresh_token") { log.push("refresh:" + p.get("refresh_token")); return p.get("refresh_token") === "grt" && p.get("client_secret") === "gsec" ? J({ access_token: "ptok", expires_in: 3600 }) : J({ error: "invalid_grant" }, 400); }
     const [h, c, s] = p.get("assertion").split("."); const claim = JSON.parse(Buffer.from(c, "base64url")); log.push("jwt:" + claim.iss + ":" + claim.scope);
     const { createVerify, createPublicKey } = await import("node:crypto"); const ok = createVerify("RSA-SHA256").update(h + "." + c).verify(createPublicKey(privateKey), Buffer.from(s, "base64url"));
     if (!ok) return J({ error: "bad sig" }, 400); return J({ access_token: "fstok", expires_in: 3600 }); }
   if (u.host === "openidconnect.googleapis.com") return J(googleUser);
+  if (u.host === "people.googleapis.com") { if (req.headers.get("Authorization") !== "Bearer ptok") return J({ error: { message: "bad" } }, 401);
+    if (peopleOff) return J({ error: { message: "People API has not been used in project 1 before or it is disabled." } }, 403);
+    const q = (u.searchParams.get("query") || "").toLowerCase(); peopleCalls.push(u.pathname + "?" + q);
+    const hit = list => list.filter(p => q && [p.names?.[0]?.displayName, p.organizations?.[0]?.name].join(" ").toLowerCase().split(/\s+/).join(" ").startsWith(q) || (q && [p.names?.[0]?.displayName, p.organizations?.[0]?.name].join(" ").toLowerCase().split(/\s+/).some(w => w.startsWith(q))));
+    if (u.pathname === "/v1/people:searchContacts") return J({ results: hit(contacts).map(person => ({ person })) });
+    if (u.pathname === "/v1/otherContacts:search") return J({ results: hit(otherContacts).map(person => ({ person })) });
+    if (u.pathname === "/v1/people/me/connections") return J({ connections: contacts, totalPeople: contacts.length });
+    return J({}, 404); }
   if (u.host === "api.telegram.org") { const [, bot, method] = u.pathname.split("/"); const b = body ? JSON.parse(body) : {}; tgCalls.push({ method, ...b });
     if (bot !== "bot" + TG_TOKEN) return J({ ok: false, description: "Unauthorized" }, 401);
     if (method === "getMe") return J({ ok: true, result: { id: 1, is_bot: true, username: "detal_firm_bot", first_name: "Деталь" } });
@@ -92,7 +108,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 33, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 34, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -186,6 +202,19 @@ const sl = await tool(L.token, "oblik_tg_send", { person_id: "serhiy", text: "Д
 db.tg_chats.h1 = { chat_id: "999", name: "Коля" }; const bl = await tool(L.token, "oblik_tg_send", { person_id: "h1", text: "x", confirmed: true }); assert(bl.err && /заблокувала/.test(bl.text), "людина заблокувала бота — зрозуміла помилка");
 const st1 = await tool(L.token, "oblik_tg_status", {}); assert(!st1.err && st1.data.bot === "@detal_firm_bot" && st1.data.linked.some(x => x.name === "Іван" && x.telegram === "@ivan_b"), "статус бота і під'єднані");
 const ul = await tool(L.token, "oblik_tg_unlink", { person_id: "h1" }); assert(!ul.err && !db.tg_chats.h1, "від'єднати людину");
+
+// ---- Google Контакти ----
+assert(L.google.searchParams.get("scope").includes("contacts.readonly") && L.google.searchParams.get("access_type") === "offline", "вхід просить контакти (лише читання) і офлайн-доступ");
+assert(tl.result.tools.find(t => t.name === "oblik_contacts_search")?.annotations.readOnlyHint === true, "пошук контактів — лише читання");
+const cs1 = await tool(L.token, "oblik_contacts_search", { query: "3D міська рада" });
+assert(!cs1.err && cs1.data.items[0]?.name === "Олександр Скороденко" && cs1.data.items[0].phones[0].number === "+380 50 111 22 33", "«3D міська рада» — першим повний збіг з номером");
+assert(cs1.data.items.some(x => x.source === "other" || x.name === "Міська рада приймальня"), "часткові збіги теж показано");
+assert(peopleCalls.some(x => x === "/v1/people:searchContacts?"), "розігрів пошуку порожнім запитом");
+const cs2 = await tool(L.token, "oblik_contacts_search", { query: "0671234" }); assert(!cs2.err && cs2.data.items[0]?.name === "Іван плиточник", "пошук за частиною номера");
+const cs3 = await tool(L.token, "oblik_contacts_search", { query: "мськрада" }); assert(!cs3.err && cs3.data.items[0]?.name.startsWith("Петро"), "входження всередині слова — перегляд усіх контактів");
+const cs4 = await tool(L.token, "oblik_contacts_search", { query: "Зеленський" }); assert(!cs4.err && cs4.data.total === 0 && /Нічого/.test(cs4.data.note), "нічого не знайдено — зрозуміла відповідь");
+assert(log.filter(l => l === "refresh:grt").length === 1, "токен Google оновлюється раз і кешується");
+peopleOff = true; const cs5 = await tool(L.token, "oblik_contacts_search", { query: "Іван" }); assert(cs5.err && /People API/.test(cs5.text), "вимкнений People API — підказка, що ввімкнути"); peopleOff = false;
 
 // Користувач без общаку (як Дмитро)
 googleUser = { email: "dima@x.com", email_verified: true }; log.length = 0;
