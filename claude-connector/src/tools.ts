@@ -50,7 +50,7 @@ async function names(c: Ctx) {
   return { sites, people };
 }
 
-export const TOOLS: Tool[] = [
+const BASE_TOOLS: Tool[] = [
   {
     name: "oblik_my_day",
     description: "Мій день в «Обліку»: справи на дату (за замовчуванням сьогодні, Київ) і прострочені невиконані, справи на завтра, що треба привезти на активні об'єкти, нові повідомлення від працівників.",
@@ -222,3 +222,425 @@ export const TOOLS: Tool[] = [
     },
   },
 ];
+
+// ================== Повний доступ: фінанси, справи, об'єкти, люди, партнери, інструмент ==================
+const KINDS = ["Матеріали", "Зарплата", "Субпідряд", "Підсоба", "Інструменти", "Доставка", "Відкат", "Податки", "Інше"];
+const LOGGED = new Set(["fin", "tools", "sites", "people", "docs", "contracts", "fops", "clients"]);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const baseProp = { type: "string", enum: ["trio", "duo"], default: "trio" };
+const isTestSite = (x: any) => !!x && (x.test === true || (x.test !== false && /^\s*(тест|test|пісочниця)(\s|$)/i.test(x.name || "")));
+
+// хто працює: власник, чий e-mail записано в картці (поле email може містити кілька адрес)
+async function me(c: Ctx): Promise<{ id: string; name: string }> {
+  const em = String(c.props.email || "").toLowerCase();
+  const own = (await c.fs.query("people", [["role", "EQUAL", "owner"]], 50));
+  const p = own.find(o => String(o.email || "").toLowerCase().split(/[\s,;]+/).includes(em));
+  return p ? { id: p.id, name: p.name } : { id: "", name: c.props.name || em };
+}
+const who = async (c: Ctx) => { const m = await me(c); return { by: "claude", byName: (m.name || "Claude") + " (через Claude)", viaClaude: true }; };
+
+// журнал змін застосунку («як було → як стало»), щоб дії через Claude було видно в історії
+async function logChange(c: Ctx, base: Base, coll: string, id: string, op: "add" | "edit" | "del", before: any, after: any) {
+  if (!LOGGED.has(coll)) return;
+  const lc = base === "duo" && SPLIT.has(coll) ? "duo_log" : "log";
+  const strip = (o: any) => { if (!o) return null; const { id: _i, ...r } = o; return r; };
+  try { const w = await who(c); await c.fs.add(lc, { at: Date.now(), by: "claude", byName: w.byName, op, col: coll, id, before: strip(before), after: strip(after) }); } catch (_) {}
+}
+async function addDoc(c: Ctx, b: Base, coll: string, data: any) {
+  const id = await c.fs.add(col(c, coll, b), data); await logChange(c, b, coll, id, "add", null, data); await audit(c, b, "add " + coll, id, data); return id;
+}
+async function setDoc(c: Ctx, b: Base, coll: string, id: string, data: any, before: any) {
+  await c.fs.set(col(c, coll, b), id, data); await logChange(c, b, coll, id, before ? "edit" : "add", before, data); await audit(c, b, "set " + coll, id, data);
+}
+async function updDoc(c: Ctx, b: Base, coll: string, id: string, data: any, before: any) {
+  await c.fs.update(col(c, coll, b), id, data); await logChange(c, b, coll, id, "edit", before, { ...(before || {}), ...data }); await audit(c, b, "update " + coll, id, data);
+}
+async function delDoc(c: Ctx, b: Base, coll: string, id: string, before: any) {
+  await c.fs.delete(col(c, coll, b), id); await logChange(c, b, coll, id, "del", before, null); await audit(c, b, "delete " + coll, id, before);
+}
+
+async function needSite(c: Ctx, b: Base, id: string) { const s = await c.fs.get(col(c, "sites", b), id); if (!s) throw new Error("Об'єкт не знайдено в базі " + b); return s; }
+async function needPerson(c: Ctx, id: string, role?: string) {
+  const p = await c.fs.get("people", id); if (!p) throw new Error("Людину не знайдено: " + id);
+  if (role && p.role !== role) throw new Error(`«${p.name}» — не ${role === "owner" ? "власник" : "працівник"}`); return p;
+}
+async function ownerId(c: Ctx, given?: string) {
+  if (given) return (await needPerson(c, given, "owner")).id;
+  const m = await me(c); if (!m.id) throw new Error("Не зрозуміло, з чиїх грошей: вкажіть owner_id (id власника з oblik_list_people)"); return m.id;
+}
+const amountOk = (a: any) => { const n = +a; if (!(n > 0) || n > 1e8) throw new Error("Сума має бути більшою за 0"); return r2(n); };
+const dateOr = (d: any) => { if (d === undefined || d === "") return todayKyiv(); if (!isDate(d)) throw new Error("Дата у форматі YYYY-MM-DD"); return d; };
+
+// записи по людях за правилами застосунку: нарахування мінус виплати; підсобникам — завжди нуль
+async function workerLedger(c: Ctx) {
+  const people = new Map<string, any>(); for (const p of await c.fs.query("people", [], 2000)) people.set(p.id, p);
+  const rows: any[] = [];
+  for (const b of bases(c)) {
+    const test = new Set((await c.fs.query(col(c, "sites", b), [], 2000)).filter(isTestSite).map(s => s.id));
+    for (const f of await c.fs.query(col(c, "fin", b), [], 30000)) if (f.worker) rows.push({ ...f, base: b, _test: test.has(f.site) || people.get(f.worker)?.test === true });
+  }
+  return { people, rows };
+}
+const isHelperPay = (f: any, people: Map<string, any>) => f.type === "out" && (f.kind === "Підсоба" || !!people.get(f.worker)?.helper);
+function totals(rows: any[], people: Map<string, any>) {
+  const t: Record<string, { acc: number; paid: number }> = {};
+  for (const f of rows) { if (f._test) continue; const x = t[f.worker] ||= { acc: 0, paid: 0 }; const v = +f.amount || 0;
+    if (f.type === "accrual") { if (v < 0) x.paid -= v; else x.acc += v; } else if (f.type === "out") { x.paid += v; if (isHelperPay(f, people)) x.acc += v; } }
+  for (const [id, x] of Object.entries(t)) if (people.get(id)?.helper) x.acc = x.paid;
+  return t;
+}
+
+async function finNames(c: Ctx) { const { sites, people } = await names(c); return (f: any, b: Base) => ({
+  id: f.id, base: b, date: f.date, type: f.type, kind: f.kind || "", amount: f.amount, site: f.site ? sites.get(f.site) || f.site : "",
+  worker: f.worker ? people.get(f.worker) || f.worker : "", owner: f.owner ? people.get(f.owner) || f.owner : "", note: f.note || "",
+  ...(f.pair ? { pair: f.pair } : {}), ...(f.taxOf ? { taxOf: f.taxOf } : {}), byName: f.byName || "" }); }
+
+const EXTRA: Tool[] = [
+  {
+    name: "oblik_worker_balance",
+    description: "Розрахунки з людьми (як у застосунку): скільки нараховано, виплачено і хто кому винен. Без worker_id — список усіх з ненульовим боргом/авансом; з worker_id — підсумок і останні записи цієї людини. debt > 0 — ми винні людині, debt < 0 — людина має аванс.",
+    inputSchema: { type: "object", properties: { worker_id: { type: "string" }, last: { type: "number", default: 20 } } },
+    run: async (a, c) => {
+      const { people, rows } = await workerLedger(c); const t = totals(rows, people);
+      if (!a.worker_id) return Object.entries(t).map(([id, x]) => ({ worker_id: id, name: people.get(id)?.name || id, accrued: r2(x.acc), paid: r2(x.paid), debt: r2(x.acc - x.paid) }))
+        .filter(x => Math.round(x.debt) !== 0).sort((x, y) => y.debt - x.debt);
+      const p = await needPerson(c, a.worker_id); const x = t[a.worker_id] || { acc: 0, paid: 0 }; const fn = await finNames(c);
+      const mine = rows.filter(f => f.worker === a.worker_id).sort((x, y) => (y.date || "").localeCompare(x.date || "") || (+y.createdAt || 0) - (+x.createdAt || 0));
+      return { worker_id: p.id, name: p.name, helper: !!p.helper, test: !!p.test, accrued: r2(x.acc), paid: r2(x.paid), debt: r2(x.acc - x.paid),
+        records: mine.slice(0, Math.min(200, +a.last || 20)).map(f => fn(f, f.base)) };
+    },
+  },
+  {
+    name: "oblik_list_fin",
+    description: "Список фінансових записів з id (для перевірки, виправлення чи видалення). Фільтри: період, об'єкт, людина, власник, тип (accrual — нарахування, out — виплата/витрата, in — прихід), стаття.",
+    inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, site_id: { type: "string" }, worker_id: { type: "string" }, owner_id: { type: "string" },
+      type: { type: "string", enum: ["accrual", "out", "in"] }, kind: { type: "string" }, limit: { type: "number", default: 50 }, base: { type: "string", enum: ["trio", "duo"] } } },
+    run: async (a, c) => {
+      const fn = await finNames(c); const out: any[] = [];
+      for (const b of bases(c, a.base)) {
+        const w: [string, string, any][] = []; if (a.site_id) w.push(["site", "EQUAL", a.site_id]); else if (a.worker_id) w.push(["worker", "EQUAL", a.worker_id]); else if (a.owner_id) w.push(["owner", "EQUAL", a.owner_id]); else if (a.type) w.push(["type", "EQUAL", a.type]);
+        for (const f of await c.fs.query(col(c, "fin", b), w, 30000)) {
+          if ((a.from && !(f.date >= a.from)) || (a.to && !(f.date <= a.to)) || (a.worker_id && f.worker !== a.worker_id) || (a.owner_id && f.owner !== a.owner_id) || (a.type && f.type !== a.type) || (a.kind && f.kind !== a.kind)) continue;
+          out.push({ ...fn(f, b), _c: +f.createdAt || 0 });
+        }
+      }
+      return out.sort((x, y) => (y.date || "").localeCompare(x.date || "") || y._c - x._c).slice(0, Math.min(500, +a.limit || 50)).map(({ _c, ...x }) => x);
+    },
+  },
+  {
+    name: "oblik_add_accrual",
+    description: "Нарахувати людині за роботу (як «Нарахування» в застосунку). pay_now — одразу й виплатити (запис «Зарплата · виплата одразу» з грошей pay_owner_id, за замовчуванням ваших). advance_given — записати аванс, виданий раніше (мінусове нарахування). Якщо людині вже винні, дія поверне попередження: перепитайте користувача, чи це НОВА робота, і повторіть з confirm_debt: true; якщо він просто віддає борг — використайте oblik_add_payment. Перед записом назвіть користувачу людину, суму, об'єкт і дату.",
+    write: true,
+    inputSchema: { type: "object", required: ["worker_id", "amount"], properties: {
+      worker_id: { type: "string" }, amount: { type: "number" }, date: { type: "string" }, site_id: { type: "string" }, note: { type: "string" },
+      pay_now: { type: "boolean" }, pay_owner_id: { type: "string" }, advance_given: { type: "boolean" }, confirm_debt: { type: "boolean" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const p = await needPerson(c, a.worker_id, "worker"); let amount = amountOk(a.amount); const date = dateOr(a.date);
+      if (a.site_id) await needSite(c, b, a.site_id);
+      const neg = !!a.advance_given; if (neg) amount = -amount;
+      if (!neg) { const { people, rows } = await workerLedger(c); const x = totals(rows, people)[p.id]; const debt = x ? Math.round(x.acc - x.paid) : 0;
+        if (debt > 0 && !a.confirm_debt) return { ok: false, needs_confirm: true, message: `${p.name}: уже винні ${debt} грн. Це нова робота (борг зросте до ${debt + amount}${a.pay_now ? ", а нову суму виплачено одразу" : ""})? Якщо ж ви віддаєте гроші за вже нараховане — це виплата (oblik_add_payment).` }; }
+      const now = Date.now(); const w = await who(c); const note = String(a.note || "").trim();
+      const base = { date, amount, note, updatedAt: now, ...w };
+      const data = { ...base, type: "accrual", owner: "", site: a.site_id || "", kind: "", worker: p.id, createdAt: now };
+      const id = await addDoc(c, b, "fin", data); const res: any = { ok: true, id, base: b, worker: p.name, amount };
+      if (a.pay_now && !neg && !p.helper) {
+        const own = await ownerId(c, a.pay_owner_id);
+        const pay = { ...base, type: "out", owner: own, site: a.site_id || "", kind: "Зарплата", worker: p.id, note: (note ? note + " · " : "") + "виплата одразу", createdAt: now + 1 };
+        res.payment_id = await addDoc(c, b, "fin", pay);
+      }
+      return res;
+    },
+  },
+  {
+    name: "oblik_add_payment",
+    description: `Записати виплату чи витрату (як «Виплата / витрата» в застосунку): виплата людині (kind «Зарплата», worker_id), підсобнику («Підсоба»), матеріали, доставка тощо. kind: ${KINDS.join(", ")}. owner_id — з чиїх грошей (за замовчуванням ваших). partner_id — магазин/субпідрядник з партнерів. Перед записом назвіть користувачу суму, кому, статтю, об'єкт і дату.`,
+    write: true,
+    inputSchema: { type: "object", required: ["amount", "kind"], properties: {
+      amount: { type: "number" }, kind: { type: "string", enum: KINDS }, worker_id: { type: "string" }, site_id: { type: "string" }, owner_id: { type: "string" },
+      partner_id: { type: "string" }, date: { type: "string" }, note: { type: "string" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const amount = amountOk(a.amount); const date = dateOr(a.date);
+      if (!KINDS.includes(a.kind)) throw new Error("Стаття: " + KINDS.join(", "));
+      if ((a.kind === "Зарплата" || a.kind === "Підсоба") && !a.worker_id) throw new Error("Для статті «" + a.kind + "» вкажіть worker_id");
+      if (a.worker_id) await needPerson(c, a.worker_id, "worker"); if (a.site_id) await needSite(c, b, a.site_id);
+      if (a.partner_id && !(await c.fs.get("partners", a.partner_id))) throw new Error("Партнера не знайдено");
+      const own = await ownerId(c, a.owner_id); const now = Date.now();
+      const data: any = { date, amount, note: String(a.note || "").trim(), updatedAt: now, ...(await who(c)), type: "out", owner: own, site: a.site_id || "", kind: a.kind,
+        worker: a.kind !== "Матеріали" ? (a.worker_id || "") : "", ...(a.partner_id ? { partner: a.partner_id } : {}), createdAt: now };
+      const id = await addDoc(c, b, "fin", data); return { ok: true, id, base: b, amount, kind: a.kind };
+    },
+  },
+  {
+    name: "oblik_add_income",
+    description: "Записати прихід грошей від замовника (як «Прихід» у застосунку). tax_rate — податок ЄП у відсотках (у застосунку зазвичай 7); 0 або без нього — без податку. close_site: true — закрити об'єкт і поділити прибуток (лише коли користувач прямо попросив). owner_id — хто отримав гроші (за замовчуванням ви). Перед записом назвіть суму, об'єкт, податок і дату.",
+    write: true,
+    inputSchema: { type: "object", required: ["amount"], properties: {
+      amount: { type: "number" }, site_id: { type: "string" }, owner_id: { type: "string" }, date: { type: "string" }, note: { type: "string" },
+      tax_rate: { type: "number" }, close_site: { type: "boolean" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const amount = amountOk(a.amount); const date = dateOr(a.date); if (a.site_id) await needSite(c, b, a.site_id);
+      if (a.close_site && !a.site_id) throw new Error("Щоб закрити об'єкт, вкажіть site_id");
+      const own = await ownerId(c, a.owner_id); const now = Date.now(); const w = await who(c);
+      const data = { date, amount, note: String(a.note || "").trim(), updatedAt: now, ...w, type: "in", owner: own, site: a.site_id || "", kind: "", worker: "", createdAt: now };
+      const id = await addDoc(c, b, "fin", data); const res: any = { ok: true, id, base: b, amount };
+      const rate = +a.tax_rate || 0;
+      if (rate > 0 && rate < 50) { const ta = Math.round(amount * rate) / 100;
+        const tx = { date, amount: ta, note: `ЄП ${rate}% від ${amount} грн`, updatedAt: now, by: w.by, byName: w.byName, viaClaude: true, type: "out", owner: own, site: a.site_id || "", kind: "Податки", worker: "", taxOf: id, taxRate: rate, createdAt: now };
+        await setDoc(c, b, "fin", id + "_tax", tx, null); res.tax = ta; }
+      if (a.close_site) { const s = await needSite(c, b, a.site_id); await updDoc(c, b, "sites", a.site_id, { active: false, split: true, updatedAt: now }, s); res.site_closed = true; }
+      return res;
+    },
+  },
+  {
+    name: "oblik_add_transfer",
+    description: "Взаємозалік між власниками: один віддав гроші іншому (два пов'язані записи, як у застосунку).",
+    write: true,
+    inputSchema: { type: "object", required: ["from_owner_id", "to_owner_id", "amount"], properties: {
+      from_owner_id: { type: "string" }, to_owner_id: { type: "string" }, amount: { type: "number" }, date: { type: "string" }, note: { type: "string" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const amount = amountOk(a.amount); const date = dateOr(a.date);
+      if (a.from_owner_id === a.to_owner_id) throw new Error("Виберіть різних людей");
+      await needPerson(c, a.from_owner_id, "owner"); await needPerson(c, a.to_owner_id, "owner");
+      if (b === "duo" && ![a.from_owner_id, a.to_owner_id].every(x => ["andriy", "serhiy"].includes(x))) throw new Error("В общаку на двох — лише Андрій і Сергій");
+      const now = Date.now(); const pid = "x" + now;
+      const x = { date, amount, note: String(a.note || "").trim(), updatedAt: now, ...(await who(c)), site: "", kind: "Взаємозалік", worker: "", pair: pid, xfrom: a.from_owner_id, xto: a.to_owner_id, createdAt: now };
+      const outId = await addDoc(c, b, "fin", { ...x, type: "out", owner: a.from_owner_id });
+      const inId = await addDoc(c, b, "fin", { ...x, type: "in", owner: a.to_owner_id });
+      return { ok: true, ids: [outId, inId], base: b, amount };
+    },
+  },
+  {
+    name: "oblik_edit_fin",
+    description: "Виправити фінансовий запис (сума, дата, примітка, об'єкт, людина, власник, стаття, партнер). Для приходу з податком податок перерахується; для взаємозаліку змінюються обидві частини. Спершу знайдіть запис через oblik_list_fin і покажіть користувачу, що саме зміниться.",
+    write: true,
+    inputSchema: { type: "object", required: ["fin_id"], properties: {
+      fin_id: { type: "string" }, amount: { type: "number" }, date: { type: "string" }, note: { type: "string" }, site_id: { type: "string" }, worker_id: { type: "string" },
+      owner_id: { type: "string" }, kind: { type: "string", enum: KINDS }, partner_id: { type: "string" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const cn = col(c, "fin", b); const f = await c.fs.get(cn, a.fin_id); if (!f) throw new Error("Запис не знайдено в базі " + b);
+      if (f.taxOf) throw new Error("Це автоматичний податок — змініть сам прихід");
+      const up: any = {};
+      if (a.amount !== undefined) { const v = +a.amount; if (!v || Math.abs(v) > 1e8) throw new Error("Невірна сума"); if (v < 0 && f.type !== "accrual") throw new Error("Мінусова сума — лише для нарахування"); up.amount = r2(v); }
+      if (a.date !== undefined) up.date = dateOr(a.date);
+      if (a.note !== undefined) up.note = String(a.note).trim();
+      if (a.site_id !== undefined) { if (a.site_id) await needSite(c, b, a.site_id); up.site = a.site_id; }
+      if (a.worker_id !== undefined) { if (a.worker_id) await needPerson(c, a.worker_id, "worker"); up.worker = a.worker_id; }
+      if (a.owner_id !== undefined) { if (f.type === "accrual") throw new Error("У нарахування немає власника"); await needPerson(c, a.owner_id, "owner"); up.owner = a.owner_id; }
+      if (a.kind !== undefined) { if (f.type !== "out") throw new Error("Стаття — лише для виплат/витрат"); up.kind = a.kind; }
+      if (a.partner_id !== undefined) up.partner = a.partner_id;
+      if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
+      Object.assign(up, { updatedAt: Date.now() });
+      await updDoc(c, b, "fin", f.id, up, f); const res: any = { ok: true, id: f.id };
+      if (f.pair) { const pp = (await c.fs.query(cn, [["pair", "EQUAL", f.pair]], 5)).filter(x => x.id !== f.id);
+        for (const x of pp) { const u: any = { updatedAt: up.updatedAt }; for (const k of ["amount", "date", "note"]) if (k in up) u[k] = up[k]; await updDoc(c, b, "fin", x.id, u, x); res.pair_updated = x.id; } }
+      const tx = f.type === "in" ? await c.fs.get(cn, f.id + "_tax") : null;
+      if (tx) { const amt = up.amount ?? f.amount, rate = +tx.taxRate || 0; const u: any = { updatedAt: up.updatedAt, date: up.date ?? f.date, site: up.site ?? f.site, owner: up.owner ?? f.owner };
+        if (rate) { u.amount = Math.round(amt * rate) / 100; u.note = `ЄП ${rate}% від ${amt} грн`; } await updDoc(c, b, "fin", tx.id, u, tx); res.tax_updated = u.amount; }
+      return res;
+    },
+  },
+  {
+    name: "oblik_delete_fin",
+    description: "Видалити фінансовий запис (разом з другою частиною взаємозаліку й автоматичним податком). Незворотно: перед викликом покажіть користувачу запис (дата, сума, кому) і отримайте його «так».",
+    write: true,
+    inputSchema: { type: "object", required: ["fin_id"], properties: { fin_id: { type: "string" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const cn = col(c, "fin", b); const f = await c.fs.get(cn, a.fin_id); if (!f) throw new Error("Запис не знайдено в базі " + b);
+      if (f.taxOf) throw new Error("Це автоматичний податок — видаліть сам прихід або змініть його");
+      const list = [f]; if (f.pair) list.push(...(await c.fs.query(cn, [["pair", "EQUAL", f.pair]], 5)).filter(x => x.id !== f.id));
+      const tx = await c.fs.get(cn, f.id + "_tax"); const now = Date.now(); const del = col(c, "del", b);
+      if (tx) { await delDoc(c, b, "fin", tx.id, tx); await c.fs.set(del, tx.id, { at: now, fromSheet: false, amount: tx.amount, date: tx.date || "" }); }
+      for (const x of list) { await delDoc(c, b, "fin", x.id, x); await c.fs.set(del, x.id, { at: now, fromSheet: (+x.createdAt || 0) < 1e12, amount: x.amount, date: x.date || "" }); }
+      return { ok: true, deleted: list.map(x => x.id).concat(tx ? [tx.id] : []) };
+    },
+  },
+  {
+    name: "oblik_edit_task",
+    description: "Змінити справу: назву, дату, час, об'єкт, виконавця. Порожній рядок прибирає поле.",
+    write: true,
+    inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "string" }, title: { type: "string" }, date: { type: "string" }, time_from: { type: "string" }, time_to: { type: "string" },
+      site_id: { type: "string" }, who_person_id: { type: "string" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const cn = col(c, "tasks", b); const t = await c.fs.get(cn, a.task_id); if (!t || !visible(t, c)) throw new Error("Справу не знайдено в базі " + b);
+      const up: any = {};
+      if (a.title !== undefined) { if (!String(a.title).trim()) throw new Error("Назва не може бути порожньою"); up.title = String(a.title).trim().slice(0, 2000); }
+      if (a.date !== undefined) { if (!isDate(a.date)) throw new Error("Дата YYYY-MM-DD"); up.date = a.date; }
+      if (a.time_from !== undefined) { if (!isTime(a.time_from)) throw new Error("Час HH:MM"); up.from = a.time_from; }
+      if (a.time_to !== undefined) { if (!isTime(a.time_to)) throw new Error("Час HH:MM"); up.to = a.time_to; }
+      if (a.site_id !== undefined) { if (a.site_id) await needSite(c, b, a.site_id); up.site = a.site_id; }
+      if (a.who_person_id !== undefined) { if (a.who_person_id) await needPerson(c, a.who_person_id); up.who = a.who_person_id; }
+      if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
+      up.updatedAt = Date.now(); await c.fs.update(cn, t.id, up); await audit(c, b, "edit_task", t.id, up);
+      return { ok: true, id: t.id, note: (t.tools || t.mats) && "site" in up ? "У справі є інструмент/матеріали — список «Потрібно» на об'єкті застосунок оновить сам, коли відкриють справу." : undefined };
+    },
+  },
+  {
+    name: "oblik_delete_task",
+    description: "Видалити справу. Незворотно: спершу назвіть користувачу справу (дата, назва) і отримайте «так». Якщо справу просто зроблено — краще oblik_set_task_done.",
+    write: true,
+    inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "string" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const cn = col(c, "tasks", b); const t = await c.fs.get(cn, a.task_id); if (!t || !visible(t, c)) throw new Error("Справу не знайдено в базі " + b);
+      await c.fs.delete(cn, t.id); await audit(c, b, "delete_task", t.id, t);
+      if ((t.tools || t.mats) && t.site) { const sc = col(c, "sites", b); const s = await c.fs.get(sc, t.site);
+        if (s && (s.needs || []).some((n: any) => n.tid === t.id && !n.done)) await updDoc(c, b, "sites", s.id, { needs: (s.needs || []).filter((n: any) => n.tid !== t.id || n.done) }, s); }
+      return { ok: true };
+    },
+  },
+  {
+    name: "oblik_edit_site",
+    description: "Змінити картку об'єкта: назва, адреса/примітка, замовник, телефон замовника, сума договору, тестовий. active: false — перенести в архів без поділу прибутку; щоб закрити з поділом прибутку, використайте oblik_add_income з close_site або split: true.",
+    write: true,
+    inputSchema: { type: "object", required: ["site_id"], properties: { site_id: { type: "string" }, name: { type: "string" }, note: { type: "string" }, customer: { type: "string" }, customer_phone: { type: "string" },
+      contract: { type: "number" }, active: { type: "boolean" }, split: { type: "boolean" }, test: { type: "boolean" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const s = await needSite(c, b, a.site_id); const up: any = {};
+      if (a.name !== undefined) { const n = String(a.name).trim(); if (!n) throw new Error("Назва не може бути порожньою"); up.name = n; }
+      for (const [k, f] of [["note", "note"], ["customer", "customer"], ["customer_phone", "custPhone"]]) if (a[k] !== undefined) up[f] = String(a[k]).trim();
+      if (a.contract !== undefined) up.contract = +a.contract || 0;
+      for (const k of ["active", "split", "test"]) if (a[k] !== undefined) up[k] = !!a[k];
+      if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
+      up.updatedAt = Date.now(); await updDoc(c, b, "sites", s.id, up, s); return { ok: true, id: s.id };
+    },
+  },
+  {
+    name: "oblik_add_needs",
+    description: "Додати в «Потрібно» на об'єкт, що привезти: інструмент (kind tool) або матеріали (kind material) з кількістю.",
+    write: true,
+    inputSchema: { type: "object", required: ["site_id", "items"], properties: { site_id: { type: "string" }, base: baseProp,
+      items: { type: "array", items: { type: "object", required: ["name"], properties: { name: { type: "string" }, qty: { type: "number" }, unit: { type: "string" }, kind: { type: "string", enum: ["tool", "material"] } } } } } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const s = await needSite(c, b, a.site_id);
+      if (!Array.isArray(a.items) || !a.items.length || a.items.length > 100) throw new Error("Передайте від 1 до 100 позицій");
+      const add = a.items.map((r: any) => { const name = String(r.name || "").trim().slice(0, 200); if (!name) throw new Error("Порожня назва позиції");
+        return r.kind === "material" ? { name, qty: +r.qty || 1, unit: String(r.unit || "шт").trim(), kind: "material", byClaude: true } : { name, qty: +r.qty || 1, kind: "tool", byClaude: true }; });
+      const needs = [...(s.needs || []), ...add]; await updDoc(c, b, "sites", s.id, { needs, updatedAt: Date.now() }, s);
+      return { ok: true, added: add.length };
+    },
+  },
+  {
+    name: "oblik_set_need",
+    description: "Позначити позицію з «Потрібно» на об'єкті: done — привезли, ordered — замовлено; або remove — прибрати зі списку. Позицію шукає за назвою (частина назви, без регістру); якщо збігів кілька — поверне їх для уточнення.",
+    write: true,
+    inputSchema: { type: "object", required: ["site_id", "name"], properties: { site_id: { type: "string" }, name: { type: "string" }, done: { type: "boolean" }, ordered: { type: "boolean" }, remove: { type: "boolean" }, base: baseProp } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const s = await needSite(c, b, a.site_id); const q = String(a.name || "").toLowerCase().trim(); if (!q) throw new Error("Вкажіть назву позиції");
+      const l = (s.needs || []).map((n: any) => ({ ...n })); let hits = l.map((n: any, i: number) => [n, i] as [any, number]).filter(([n]) => String(n.name || "").toLowerCase() === q);
+      if (!hits.length) hits = l.map((n: any, i: number) => [n, i] as [any, number]).filter(([n]) => String(n.name || "").toLowerCase().includes(q));
+      if (!hits.length) throw new Error("Такої позиції немає в «Потрібно»"); if (hits.length > 1) return { ok: false, many: hits.map(([n]) => ({ name: n.name, qty: n.qty, done: !!n.done, ordered: !!n.ordered })) };
+      const [n, i] = hits[0]; let needs = l;
+      if (a.remove) needs = l.filter((_: any, k: number) => k !== i);
+      else { if (a.done !== undefined) { n.done = !!a.done; if (n.done) n.got = n.got || n.qty; } if (a.ordered !== undefined) n.ordered = !!a.ordered; needs[i] = n; }
+      await updDoc(c, b, "sites", s.id, { needs, updatedAt: Date.now() }, s); return { ok: true, item: n.name };
+    },
+  },
+  {
+    name: "oblik_save_person",
+    description: "Додати нового працівника/бригаду або змінити картку людини (без person_id — нова). Поля: ім'я, телефон, бригада (crew + members — id учасників), підсобник (helper — розрахунок одразу, без боргів), тестова людина (test), активний. Власників тут не створюють.",
+    write: true,
+    inputSchema: { type: "object", properties: { person_id: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, crew: { type: "boolean" }, members: { type: "array", items: { type: "string" } },
+      helper: { type: "boolean" }, test: { type: "boolean" }, active: { type: "boolean" }, note: { type: "string" } } },
+    run: async (a, c) => {
+      const up: any = {};
+      if (a.name !== undefined) { const n = String(a.name).trim(); if (!n) throw new Error("Ім'я не може бути порожнім"); up.name = n; }
+      if (a.phone !== undefined) up.phone = String(a.phone).trim();
+      if (a.note !== undefined) up.note = String(a.note).trim();
+      for (const k of ["crew", "helper", "test", "active"]) if (a[k] !== undefined) up[k] = !!a[k];
+      if (up.crew) up.helper = false;
+      if (a.members !== undefined) { if (!Array.isArray(a.members)) throw new Error("members — список id"); for (const m of a.members) await needPerson(c, m, "worker"); up.members = a.members; }
+      if (!a.person_id) {
+        if (!up.name) throw new Error("Вкажіть ім'я");
+        const dup = (await c.fs.query("people", [], 2000)).find(p => String(p.name || "").trim().toLowerCase() === up.name.toLowerCase());
+        if (dup) throw new Error(`«${dup.name}» уже є (id ${dup.id}) — змініть цю картку через person_id`);
+        const d = { name: up.name, phone: up.phone || "", role: "worker", since: todayKyiv(), phones: [], crew: !!up.crew, helper: !!up.helper, test: !!up.test, members: up.members || [], active: up.active !== false, ...(up.note ? { note: up.note } : {}), ...(await who(c)), createdAt: Date.now() };
+        return { ok: true, id: await addDoc(c, "trio", "people", d) };
+      }
+      const p = await needPerson(c, a.person_id); if (p.role === "owner" && Object.keys(up).some(k => !["phone", "note"].includes(k))) throw new Error("У власника тут можна змінити лише телефон і примітку");
+      if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
+      up.updatedAt = Date.now(); await updDoc(c, "trio", "people", p.id, up, p); return { ok: true, id: p.id };
+    },
+  },
+  {
+    name: "oblik_save_partner",
+    description: "Додати або змінити партнера (без partner_id — новий): субпідрядник (sub), магазин/база (shop), послуги й техніка (svc), інше (oth). Контакти — список {name, tel}.",
+    write: true,
+    inputSchema: { type: "object", properties: { partner_id: { type: "string" }, name: { type: "string" }, type: { type: "string", enum: ["sub", "shop", "svc", "oth"] }, tags: { type: "array", items: { type: "string" } },
+      contacts: { type: "array", items: { type: "object", properties: { name: { type: "string" }, tel: { type: "string" } } } }, address: { type: "string" }, link: { type: "string" }, note: { type: "string" }, fav: { type: "boolean" }, active: { type: "boolean" } } },
+    run: async (a, c) => {
+      const up: any = {};
+      if (a.name !== undefined) { const n = String(a.name).trim(); if (!n) throw new Error("Вкажіть назву"); up.name = n; }
+      if (a.type !== undefined) up.type = a.type;
+      if (a.tags !== undefined) up.tags = (a.tags || []).map((x: any) => String(x).trim()).filter(Boolean);
+      if (a.contacts !== undefined) { const cs = (a.contacts || []).map((x: any) => ({ name: String(x.name || "").trim(), tel: String(x.tel || "").trim() })).filter((x: any) => x.name || x.tel);
+        Object.assign(up, { contacts: cs, contact: cs.find((x: any) => x.name)?.name || "", phone: cs.map((x: any) => x.tel).filter(Boolean).join(", ") }); }
+      for (const k of ["address", "link", "note"]) if (a[k] !== undefined) up[k] = String(a[k]).trim();
+      for (const k of ["fav", "active"]) if (a[k] !== undefined) up[k] = !!a[k];
+      up.updatedAt = Date.now();
+      if (!a.partner_id) {
+        if (!up.name) throw new Error("Вкажіть назву");
+        const dup = (await c.fs.query("partners", [], 2000)).find(p => String(p.name || "").trim().toLowerCase() === up.name.toLowerCase());
+        if (dup) throw new Error(`«${dup.name}» уже є (id ${dup.id})`);
+        const d = { type: "oth", tags: [], contacts: [], contact: "", phone: "", address: "", link: "", note: "", fav: false, active: true, ...up, createdAt: Date.now(), by: "claude", viaClaude: true };
+        const id = await c.fs.add("partners", d); await audit(c, "trio", "add partner", id, d); return { ok: true, id };
+      }
+      const p = await c.fs.get("partners", a.partner_id); if (!p) throw new Error("Партнера не знайдено");
+      await c.fs.update("partners", p.id, up); await audit(c, "trio", "update partner", p.id, up); return { ok: true, id: p.id };
+    },
+  },
+  {
+    name: "oblik_find_tools",
+    description: "Знайти інструмент за назвою, маркою чи інвентарним номером; можна лише в людини (holder_id) або на об'єкті (site_id). Повертає id, кількість, у кого й де.",
+    inputSchema: { type: "object", properties: { query: { type: "string" }, holder_id: { type: "string" }, site_id: { type: "string" }, limit: { type: "number", default: 50 } } },
+    run: async (a, c) => {
+      const { sites, people } = await names(c); const q = String(a.query || "").toLowerCase();
+      const w: [string, string, any][] = a.holder_id ? [["holder", "EQUAL", a.holder_id]] : a.site_id ? [["site", "EQUAL", a.site_id]] : [];
+      return (await c.fs.query("tools", w, 5000)).filter(t => !q || `${t.name} ${t.brand || ""} ${t.model || ""} ${t.inv || ""}`.toLowerCase().includes(q))
+        .slice(0, Math.min(300, +a.limit || 50)).map(t => ({ id: t.id, name: t.name, brand: t.brand || "", inv: t.inv || "", qty: Math.max(1, +t.qty || 1), status: t.status || "ok",
+          holder: t.holder ? people.get(t.holder) || t.holder : "", site: t.site ? sites.get(t.site) || "🤝" : "" }));
+    },
+  },
+  {
+    name: "oblik_move_tool",
+    description: "Передати інструмент: кому (to_person_id — хто відповідає) і на який об'єкт (to_site_id, можна без об'єкта). qty — скільки штук (за замовчуванням усі). Запис потрапить в історію переміщень.",
+    write: true,
+    inputSchema: { type: "object", required: ["tool_id"], properties: { tool_id: { type: "string" }, to_person_id: { type: "string" }, to_site_id: { type: "string" }, qty: { type: "number" }, note: { type: "string" } } },
+    run: async (a, c) => {
+      const t = await c.fs.get("tools", a.tool_id); if (!t) throw new Error("Інструмент не знайдено");
+      const holder = a.to_person_id || t.holder || ""; if (a.to_person_id) await needPerson(c, a.to_person_id);
+      // об'єкт шукаємо в доступних базах; об'єкти общаку в спільний журнал не називаємо
+      let siteId = a.to_site_id === undefined ? (t.site || "") : a.to_site_id; let destDuo = false;
+      if (a.to_site_id) { let found = false; for (const b of bases(c)) if (await c.fs.get(col(c, "sites", b), a.to_site_id)) { found = true; if (b === "duo" && !(await c.fs.get("sites", a.to_site_id))) destDuo = true; } if (!found) throw new Error("Об'єкт не знайдено"); }
+      const srcDuo = !!t.site && !(await c.fs.get("sites", t.site));
+      const all = Math.max(1, +t.qty || 1); const qty = Math.min(Math.max(1, Math.floor(+a.qty || all)), all); const now = Date.now();
+      const namesM: any = {}; for (const pid of [t.holder, holder]) if (pid) { const p = await c.fs.get("people", pid); if (p) namesM[pid] = p.name; }
+      for (const sid of [t.site, siteId]) if (sid) { const s = await c.fs.get("sites", sid); if (s) namesM[sid] = s.name; }
+      let note = String(a.note || "").trim(); if (srcDuo || destDuo) note = "🤝";
+      let toolRef = t.id;
+      if (qty >= all) await updDoc(c, "trio", "tools", t.id, { holder, site: siteId || "", updatedAt: now, movedAt: now, checkMiss: false }, t);
+      else { await updDoc(c, "trio", "tools", t.id, { qty: all - qty, updatedAt: now }, t); const { id: _i, ...cp } = t;
+        toolRef = await addDoc(c, "trio", "tools", { ...cp, qty, holder, site: siteId || "", inv: "", createdAt: now, updatedAt: now, movedAt: now, checkMiss: false, ackAt: 0 }); }
+      const w = await who(c);
+      await c.fs.add("moves", { tool: toolRef, toolName: t.name, toolInv: t.inv || "", qty, fromHolder: t.holder || "", toHolder: holder, fromSite: t.site || "", toSite: siteId || "", note, at: now, by: "claude", byName: w.byName, names: namesM });
+      return { ok: true, moved: qty, tool_id: toolRef };
+    },
+  },
+  {
+    name: "oblik_update_record",
+    description: "Змінити поля будь-якого іншого запису застосунку, для якого немає окремої дії (клієнти, ФОПи, тендери, КП, документи, договори, повідомлення від працівників — напр. inbox status: \"done\", інструмент). Фінанси, справи, людей і партнерів міняйте окремими діями. Спершу прочитайте запис через oblik_query і скажіть користувачу, що зміниться.",
+    write: true,
+    inputSchema: { type: "object", required: ["collection", "id", "fields"], properties: { collection: { type: "string", enum: ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts"] },
+      id: { type: "string" }, fields: { type: "object" }, base: baseProp } },
+    run: async (a, c) => {
+      const ok = ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts"];
+      if (!ok.includes(a.collection)) throw new Error("Ця колекція змінюється окремою дією або недоступна");
+      const b = one(c, a.base); const cur = await c.fs.get(col(c, a.collection, b), a.id); if (!cur) throw new Error("Запис не знайдено в базі " + b);
+      const fields = a.fields && typeof a.fields === "object" ? a.fields : {};
+      const bad = Object.keys(fields).filter(k => ["id", "email", "wkey", "priv", "by", "createdAt", "role"].includes(k) || k.includes(".") || k.startsWith("_"));
+      if (bad.length) throw new Error("Ці поля змінювати не можна: " + bad.join(", ")); if (!Object.keys(fields).length) throw new Error("Нічого не змінюється");
+      await updDoc(c, b, a.collection, a.id, { ...fields, updatedAt: Date.now() }, cur); return { ok: true };
+    },
+  },
+];
+
+export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA];

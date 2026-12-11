@@ -9,6 +9,15 @@
 - `oblik_list_people`, `oblik_list_tasks`, `oblik_finance_summary`, `oblik_query` — читання для аналізу
 - `oblik_create_task`, `oblik_set_task_done` — справи
 - `oblik_create_site`, `oblik_add_rooms` — нові об'єкти й заміри приміщень
+- `oblik_add_accrual`, `oblik_add_payment`, `oblik_add_income`, `oblik_add_transfer` — нарахування, виплати й витрати, прихід (з податком ЄП, закриття об'єкта), взаємозалік — у тих самих форматах, що й застосунок
+- `oblik_worker_balance`, `oblik_list_fin`, `oblik_edit_fin`, `oblik_delete_fin` — борги людям, записи, виправлення й видалення (з податком, обома частинами заліку й позначками видалення)
+- `oblik_edit_task`, `oblik_delete_task` — зміна й видалення справ
+- `oblik_edit_site`, `oblik_add_needs`, `oblik_set_need` — картка об'єкта і список «Потрібно»
+- `oblik_save_person`, `oblik_save_partner` — люди й партнери
+- `oblik_find_tools`, `oblik_move_tool` — пошук і передача інструменту (з історією переміщень)
+- `oblik_update_record` — зміна інших записів (клієнти, ФОПи, тендери, КП, документи, повідомлення)
+
+Кожна зміна пишеться в журнал змін застосунку (`log`, для общаку `duo_log`) і в `claude_log` / `duo_claude_log`. Общак на двох доступний лише адресам з DUO_EMAILS; назви об'єктів общаку не потрапляють у спільні колекції (інструмент, переміщення).
 
 Видаляти Claude нічого не може. Фінансові записи — лише читання. Кожен запис Claude позначений `by: "claude"`,
 а журнал дій лежить у `claude_log` (для общаку — `duo_claude_log`).

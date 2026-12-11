@@ -112,4 +112,13 @@ export class Fs {
     if (!d) throw new Error("Документ не знайдено: " + col + "/" + id);
     return true;
   }
+  // створює або повністю перезаписує документ із заданим id
+  async set(col: string, id: string, data: Record<string, any>) {
+    await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
+    return true;
+  }
+  async delete(col: string, id: string) {
+    await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`, { method: "DELETE" });
+    return true;
+  }
 }

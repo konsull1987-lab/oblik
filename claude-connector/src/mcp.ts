@@ -14,13 +14,13 @@ async function handle(msg: any, ctx: { fs: Fs; props: Props; env: ToolEnv }) {
   switch (method) {
     case "initialize": {
       const v = PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
-      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "oblik", title: "Облік", version: "0.1.0" },
-        instructions: "Застосунок «Облік» будівельної фірми (Полтава). Дати YYYY-MM-DD за Києвом. base: trio — спільна база на трьох, duo — общак на двох. Перед створенням знайдіть об'єкт чи людину пошуком і перепитайте, якщо збігів кілька." });
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "oblik", title: "Облік", version: "0.2.0" },
+        instructions: "Застосунок «Облік» будівельної фірми (Полтава). Дати YYYY-MM-DD за Києвом. base: trio — спільна база на трьох, duo — общак на двох. Перед створенням знайдіть об'єкт чи людину пошуком і перепитайте, якщо збігів кілька. Гроші (нарахування, виплати, прихід, зміни й видалення записів) записуйте лише після того, як назвали користувачу суму, людину, об'єкт і дату й отримали його згоду." });
     }
     case "ping": return ok({});
     case "tools/list":
       return ok({ tools: TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
-        annotations: { readOnlyHint: !t.write, destructiveHint: false, openWorldHint: false } })) });
+        annotations: { readOnlyHint: !t.write, destructiveHint: /delete|edit|update/.test(t.name), openWorldHint: false } })) });
     case "tools/call": {
       const t = TOOLS.find(x => x.name === params?.name);
       if (!t) return err(-32602, "Невідома дія: " + params?.name);

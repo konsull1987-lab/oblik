@@ -18,7 +18,8 @@ const db = { tasks: { t1: { title: "Купити цемент", date: "2026-12-1
     t3: { title: "приватне чуже", date: "2026-12-11", priv: "uidS" }, t4: { title: "завтра", date: "2026-12-12" } },
   duo_tasks: { d1: { title: "общак справа", date: "2026-12-11" } },
   sites: { s1: { name: "Посад", active: true, needs: [{ name: "Болгарка", qty: 1 }], rooms: [], order: 3 } }, duo_sites: { ds1: { name: "Дача С.", active: true, order: 1 } },
-  people: { p1: { name: "Іван", role: "worker" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
+  people: { p1: { name: "Іван", role: "worker" }, h1: { name: "Підсобник Коля", role: "worker", helper: true }, andriy: { name: "Андрій", role: "owner", email: "andriy@x.com, a2@x.com" }, serhiy: { name: "Сергій", role: "owner", email: "serhiy@x.com" }, dmytro: { name: "Дмитро", role: "owner", email: "dima@x.com" } },
+  tools: { k1: { name: "Болгарка", brand: "Makita", qty: 3, holder: "p1", site: "" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
 const log = [];
 const enc = v => v === null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === "string" ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
@@ -47,11 +48,14 @@ globalThis.fetch = async (input, init = {}) => {
     const parts = path.split("/").filter(Boolean);
     if (req.method === "POST" && parts.length === 1) { const c = parts[0], id = "n" + randomBytes(3).toString("hex"); (db[c] ||= {})[id] = dec({ mapValue: JSON.parse(body) }); log.push("add:" + c + "/" + id); return J(docOut(c, id)); }
     if (req.method === "GET" && parts.length === 2) { const [c, id] = parts; return db[c]?.[id] ? J(docOut(c, id)) : J({}, 404); }
+    if (req.method === "DELETE") { const [c, id] = parts; if (db[c]) delete db[c][id]; log.push("del:" + c + "/" + id); return J({}); }
+    if (req.method === "PATCH" && !u.searchParams.get("currentDocument.exists")) { const [c, id] = parts; (db[c] ||= {})[id] = dec({ mapValue: JSON.parse(body) }); log.push("set:" + c + "/" + id); return J(docOut(c, id)); }
     if (req.method === "PATCH") { const [c, id] = parts; if (!db[c]?.[id]) return J({}, 404); Object.assign(db[c][id], dec({ mapValue: JSON.parse(body) })); log.push("patch:" + c + "/" + id + "?" + u.searchParams.getAll("updateMask.fieldPaths").join(",")); return J(docOut(c, id)); }
   }
   throw new Error("unexpected fetch " + req.url);
 };
 const call = (path, init = {}) => worker.fetch(new Request(ORIGIN + path, init), env, ctx);
+const todayKyivT = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kiev", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const assert = (c, m) => { if (!c) { console.log("❌", m); process.exitCode = 1; } else console.log("✅", m); };
 
 assert((await call("/")).status === 200, "головна сторінка");
@@ -80,7 +84,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 11, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 29, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -100,9 +104,56 @@ const fsum = await tool(L.token, "oblik_finance_summary", { site_id: "s1" }); as
 const q1 = await tool(L.token, "oblik_query", { collection: "duo_fin" }); assert(q1.err, "пряма колекція duo_ заборонена");
 const q2 = await tool(L.token, "oblik_query", { collection: "meta" }); assert(q2.err, "службові колекції недоступні");
 
+// ---- Фінанси ----
+const ac = await tool(L.token, "oblik_add_accrual", { worker_id: "p1", amount: 5000, site_id: "s1", date: "2026-12-11", note: "стяжка" });
+assert(!ac.err && db.fin[ac.data.id]?.type === "accrual" && db.fin[ac.data.id].owner === "" && db.fin[ac.data.id].worker === "p1" && /Андрій/.test(db.fin[ac.data.id].byName), "нарахування");
+assert(Object.values(db.log || {}).some(l => l.col === "fin" && l.op === "add" && l.id === ac.data.id), "нарахування видно в журналі змін застосунку");
+const ac2 = await tool(L.token, "oblik_add_accrual", { worker_id: "p1", amount: 1000 });
+assert(!ac2.err && ac2.data.needs_confirm && /5000/.test(ac2.data.message), "попередження про борг перед новим нарахуванням");
+const ac3 = await tool(L.token, "oblik_add_accrual", { worker_id: "p1", amount: 1000, confirm_debt: true, pay_now: true, site_id: "s1" });
+const pay3 = db.fin[ac3.data.payment_id]; assert(!ac3.err && pay3?.type === "out" && pay3.kind === "Зарплата" && pay3.owner === "andriy" && /виплата одразу/.test(pay3.note), "нарахування з виплатою одразу з грошей Андрія");
+const pa = await tool(L.token, "oblik_add_payment", { worker_id: "p1", amount: 2000, kind: "Зарплата", site_id: "s1" });
+assert(!pa.err && db.fin[pa.data.id].owner === "andriy" && db.fin[pa.data.id].date === todayKyivT(), "виплата людині");
+const bal = await tool(L.token, "oblik_worker_balance", { worker_id: "p1" }); assert(!bal.err && bal.data.accrued === 6000 && bal.data.paid === 3000 && bal.data.debt === 3000, "борг Івану: 6000 − 3000 = 3000");
+const adv = await tool(L.token, "oblik_add_accrual", { worker_id: "p1", amount: 500, advance_given: true }); assert(!adv.err && db.fin[adv.data.id].amount === -500, "аванс, виданий раніше");
+const bal2 = await tool(L.token, "oblik_worker_balance", {}); assert(!bal2.err && bal2.data.items.find(x => x.worker_id === "p1")?.debt === 2500, "список боргів");
+const hp = await tool(L.token, "oblik_add_payment", { worker_id: "h1", amount: 800, kind: "Підсоба" }); const hb = await tool(L.token, "oblik_worker_balance", { worker_id: "h1" });
+assert(!hp.err && hb.data.debt === 0, "підсобник завжди в нулі");
+const mt = await tool(L.token, "oblik_add_payment", { worker_id: "p1", amount: 300, kind: "Матеріали" }); assert(!mt.err && db.fin[mt.data.id].worker === "", "матеріали без людини");
+const nk = await tool(L.token, "oblik_add_payment", { amount: 300, kind: "Зарплата" }); assert(nk.err, "зарплата без людини — помилка");
+const inc = await tool(L.token, "oblik_add_income", { amount: 10000, site_id: "s1", tax_rate: 7 });
+assert(!inc.err && db.fin[inc.data.id].type === "in" && db.fin[inc.data.id + "_tax"]?.amount === 700 && db.fin[inc.data.id + "_tax"].taxOf === inc.data.id, "прихід з податком ЄП 7%");
+const ed = await tool(L.token, "oblik_edit_fin", { fin_id: inc.data.id, amount: 20000 }); assert(!ed.err && db.fin[inc.data.id].amount === 20000 && db.fin[inc.data.id + "_tax"].amount === 1400, "зміна приходу перераховує податок");
+const xf = await tool(L.token, "oblik_add_transfer", { from_owner_id: "andriy", to_owner_id: "serhiy", amount: 1500, base: "duo" });
+assert(!xf.err && xf.data.ids.every(id => db.duo_fin[id]?.pair) && db.duo_fin[xf.data.ids[0]].type === "out" && db.duo_fin[xf.data.ids[1]].owner === "serhiy", "взаємозалік у общаку");
+assert(Object.values(db.duo_log || {}).length === 2 && !Object.values(db.log || {}).some(l => xf.data.ids.includes(l.id)), "запис общаку — лише в журнал общаку");
+const xd = await tool(L.token, "oblik_add_transfer", { from_owner_id: "andriy", to_owner_id: "dmytro", amount: 1, base: "duo" }); assert(xd.err, "Дмитра в общак не додати");
+const dl = await tool(L.token, "oblik_delete_fin", { fin_id: xf.data.ids[0], base: "duo" });
+assert(!dl.err && !db.duo_fin[xf.data.ids[0]] && !db.duo_fin[xf.data.ids[1]] && db.duo_del[xf.data.ids[1]], "видалення обох частин заліку з позначками");
+const dl2 = await tool(L.token, "oblik_delete_fin", { fin_id: inc.data.id }); assert(!dl2.err && !db.fin[inc.data.id + "_tax"] && db.del[inc.data.id + "_tax"], "видалення приходу разом з податком");
+const lf = await tool(L.token, "oblik_list_fin", { worker_id: "p1" }); assert(!lf.err && lf.data.items.length >= 4 && lf.data.items[0].worker === "Іван", "список записів");
+// ---- Справи, об'єкти, люди, інструмент ----
+const et = await tool(L.token, "oblik_edit_task", { task_id: "t2", date: "2026-12-15", who_person_id: "p1" }); assert(!et.err && db.tasks.t2.date === "2026-12-15" && db.tasks.t2.who === "p1", "перенесення справи");
+const es = await tool(L.token, "oblik_edit_site", { site_id: "s1", contract: 150000, customer: "Посадова" }); assert(!es.err && db.sites.s1.contract === 150000, "зміна об'єкта");
+const an = await tool(L.token, "oblik_add_needs", { site_id: "s1", items: [{ name: "Цемент М500", qty: 20, unit: "мішок", kind: "material" }] }); assert(!an.err && db.sites.s1.needs.length === 2, "додати в «Потрібно»");
+const sn = await tool(L.token, "oblik_set_need", { site_id: "s1", name: "цемент", done: true }); assert(!sn.err && db.sites.s1.needs[1].done === true, "відмітити привезене");
+const np = await tool(L.token, "oblik_save_person", { name: "Петро Плиточник", phone: "0501112233" }); assert(!np.err && db.people[np.data.id]?.role === "worker", "нова людина");
+const op = await tool(L.token, "oblik_save_person", { person_id: "dmytro", name: "Хтось" }); assert(op.err, "власника не перейменувати");
+const pt = await tool(L.token, "oblik_save_partner", { name: "Епіцентр", type: "shop", contacts: [{ name: "Олег", tel: "0991234567" }] }); assert(!pt.err && db.partners[pt.data.id].phone === "0991234567", "новий партнер");
+const ft = await tool(L.token, "oblik_find_tools", { query: "болгар" }); assert(!ft.err && ft.data.items[0].holder === "Іван", "пошук інструменту");
+const mv = await tool(L.token, "oblik_move_tool", { tool_id: "k1", qty: 1, to_person_id: "andriy", to_site_id: "ds1" });
+const mvRec = Object.values(db.moves || {})[0];
+assert(!mv.err && db.tools.k1.qty === 2 && db.tools[mv.data.tool_id].site === "ds1" && mvRec.note === "🤝" && !mvRec.names.ds1, "переміщення на об'єкт общаку без назви в спільному журналі");
+const ur = await tool(L.token, "oblik_update_record", { collection: "fin", id: "f1", fields: { amount: 1 } }); assert(ur.err, "фінанси через загальну зміну не міняються");
+const ur2 = await tool(L.token, "oblik_update_record", { collection: "tools", id: "k1", fields: { email: "x" } }); assert(ur2.err, "заборонені поля");
+const dt = await tool(L.token, "oblik_delete_task", { task_id: "t4" }); assert(!dt.err && !db.tasks.t4, "видалення справи");
+
 // Користувач без общаку (як Дмитро)
 googleUser = { email: "dima@x.com", email_verified: true }; log.length = 0;
 const D = await login(); assert(!!D.token, "вхід без общаку");
+const dbal = await tool(D.token, "oblik_worker_balance", {}); assert(!dbal.err && !log.some(l => /duo_/.test(l)), "без общаку: борги рахуються без duo_");
+const dpay = await tool(D.token, "oblik_add_payment", { amount: 100, kind: "Доставка" }); assert(!dpay.err && db.fin[dpay.data.id].owner === "dmytro", "Дмитро платить зі своїх");
+const dmv = await tool(D.token, "oblik_move_tool", { tool_id: "k1", to_site_id: "ds1" }); assert(dmv.err, "без общаку: на об'єкт общаку не перемістити");
 const dday = await tool(D.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!dday.err && !dday.data.tasks.some(t => t.base === "duo") && !log.some(l => /duo_/.test(l)), "без общаку: жодного запиту до duo_");
 const dd = await tool(D.token, "oblik_create_task", { title: "x", date: "2026-12-12", base: "duo" }); assert(dd.err, "без общаку: запис у общак заборонено");
