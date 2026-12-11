@@ -1,0 +1,21 @@
+{
+  "name": "oblik-claude",
+  "version": "0.1.0",
+  "description": "Конектор «Облік» для Claude",
+  "scripts": {
+    "check": "tsc -p .",
+    "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --main-fields=module,main --conditions=workerd,worker,browser --external:cloudflare:* --outfile=dist/worker.js",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "type": "module"
+}

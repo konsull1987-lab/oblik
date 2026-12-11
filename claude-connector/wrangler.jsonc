@@ -1,0 +1,13 @@
+{
+  // Конектор «Облік» для Claude (Cloudflare Worker)
+  "name": "oblik-claude",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  // сховище входів; id не вказано — Cloudflare створить його сам при першому розгортанні
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "vars": { "FIREBASE_PROJECT_ID": "oblik-instrumentu" }
+  // Секрети задаються в панелі Cloudflare (Settings → Variables and Secrets), НЕ тут, бо репозиторій публічний:
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SA_EMAIL, FIREBASE_SA_KEY, ALLOWED_EMAILS, DUO_EMAILS, OWNER_UID (необов'язково)
+}

@@ -1,0 +1,103 @@
+// Firestore REST через сервісний акаунт (без firebase-admin, який не працює у Workers).
+export interface FsEnv { FIREBASE_PROJECT_ID: string; FIREBASE_SA_EMAIL: string; FIREBASE_SA_KEY: string }
+
+let cached: { token: string; exp: number } | null = null;
+
+const b64url = (buf: ArrayBuffer | Uint8Array | string) => {
+  const bytes = typeof buf === "string" ? new TextEncoder().encode(buf) : new Uint8Array(buf as ArrayBuffer);
+  let s = ""; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+async function importKey(pem: string) {
+  const body = pem.replace(/\\n/g, "\n").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(body), c => c.charCodeAt(0));
+  return crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+}
+
+export async function accessToken(env: FsEnv): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cached && cached.exp - 120 > now) return cached.token;
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = b64url(JSON.stringify({
+    iss: env.FIREBASE_SA_EMAIL, scope: "https://www.googleapis.com/auth/datastore",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  }));
+  const key = await importKey(env.FIREBASE_SA_KEY);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${claim}`));
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${claim}.${b64url(sig)}` }),
+  });
+  if (!r.ok) throw new Error("Google token " + r.status + ": " + (await r.text()).slice(0, 200));
+  const j: any = await r.json();
+  cached = { token: j.access_token, exp: now + (j.expires_in || 3600) };
+  return cached.token;
+}
+
+// ---- перетворення значень Firestore <-> JS ----
+export function fromValue(v: any): any {
+  if (!v || typeof v !== "object") return null;
+  if ("nullValue" in v) return null;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("stringValue" in v) return v.stringValue;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("referenceValue" in v) return v.referenceValue;
+  if ("geoPointValue" in v) return v.geoPointValue;
+  if ("bytesValue" in v) return "[bytes]";
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fromValue);
+  if ("mapValue" in v) return fromFields(v.mapValue.fields || {});
+  return null;
+}
+export const fromFields = (f: Record<string, any>) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fromValue(v)]));
+
+export function toValue(x: any): any {
+  if (x === null || x === undefined) return { nullValue: null };
+  if (typeof x === "boolean") return { booleanValue: x };
+  if (typeof x === "number") return Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
+  if (typeof x === "string") return { stringValue: x };
+  if (Array.isArray(x)) return { arrayValue: { values: x.map(toValue) } };
+  if (typeof x === "object") return { mapValue: { fields: toFields(x) } };
+  return { stringValue: String(x) };
+}
+export const toFields = (o: Record<string, any>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, toValue(v)]));
+
+const docId = (name: string) => name.split("/").pop()!;
+
+export class Fs {
+  constructor(private env: FsEnv) {}
+  private get base() { return `https://firestore.googleapis.com/v1/projects/${this.env.FIREBASE_PROJECT_ID}/databases/(default)/documents`; }
+  private async call(url: string, init: RequestInit = {}) {
+    const tok = await accessToken(this.env);
+    const r = await fetch(url, { ...init, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json", ...(init.headers || {}) } });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("Firestore " + r.status + ": " + (await r.text()).slice(0, 300));
+    return r.json() as Promise<any>;
+  }
+  async get(col: string, id: string): Promise<any> {
+    const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`);
+    return d ? { id: docId(d.name), ...fromFields(d.fields) } : null;
+  }
+  // запит з фільтрами (поле, оператор, значення): оператори EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
+  async query(col: string, where: [string, string, any][] = [], limit = 500): Promise<any[]> {
+    const filters = where.map(([field, op, value]) => ({ fieldFilter: { field: { fieldPath: field }, op, value: toValue(value) } }));
+    const structuredQuery: any = { from: [{ collectionId: col }], limit };
+    if (filters.length === 1) structuredQuery.where = filters[0];
+    else if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: "AND", filters } };
+    const res = await this.call(`${this.base}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery }) });
+    return (res || []).filter((x: any) => x.document).map((x: any) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+  }
+  async add(col: string, data: Record<string, any>) {
+    const d = await this.call(`${this.base}/${col}`, { method: "POST", body: JSON.stringify({ fields: toFields(data) }) });
+    return docId(d.name);
+  }
+  // оновлює лише вказані поля; документ має існувати
+  async update(col: string, id: string, data: Record<string, any>) {
+    const mask = Object.keys(data).map(k => "updateMask.fieldPaths=" + encodeURIComponent("`" + k.replace(/`/g, "") + "`")).join("&");
+    const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
+    if (!d) throw new Error("Документ не знайдено: " + col + "/" + id);
+    return true;
+  }
+}
