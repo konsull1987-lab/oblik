@@ -38,3 +38,5 @@ npm run check   # перевірка типів
 npm run build   # один файл dist/worker.js (можна вставити в редактор Cloudflare)
 node test/test.mjs  # після build: перевірка входу й дій на тестових даних (див. коментар у файлі)
 ```
+
+<!-- збірка Cloudflare: 2026-12-11 -->
