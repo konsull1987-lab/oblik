@@ -9,7 +9,7 @@ export interface Env {
   ALLOWED_EMAILS: string;   // через кому: хто може під'єднатися (зараз — лише Андрій)
   DUO_EMAILS: string;       // через кому: кому видно общак на двох (Андрій, Сергій). Дмитра тут ніколи немає.
   ALLOWED_REDIRECT_HOSTS?: string; // куди можна повертати вхід, за замовчуванням claude.ai,claude.com
-  FIREBASE_PROJECT_ID: string; FIREBASE_SA_EMAIL: string; FIREBASE_SA_KEY: string;
+  FIREBASE_PROJECT_ID: string; FIREBASE_SA_EMAIL?: string; FIREBASE_SA_KEY: string;
   OWNER_UID?: string;
 }
 

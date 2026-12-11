@@ -27,7 +27,7 @@
 3. **Ключ Firebase:** Google Cloud Console → IAM & Admin → Service accounts → Create service account (`oblik-claude`),
    роль **Cloud Datastore User** → Keys → Add key → JSON.
 4. **Секрети в Cloudflare** (Worker → Settings → Variables and Secrets, тип Secret):
-   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIREBASE_SA_EMAIL` (client_email з JSON), `FIREBASE_SA_KEY` (private_key з JSON),
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIREBASE_SA_KEY` (увесь вміст JSON-файлу ключа),
    `ALLOWED_EMAILS` (ваша пошта), `DUO_EMAILS` (пошта Андрія і Сергія), за бажанням `OWNER_UID` (щоб Claude бачив ваші приватні справи).
 5. **Claude:** Налаштування → Connectors → Add custom connector → адреса `https://oblik-claude.<ваш-піддомен>.workers.dev/mcp`.
 

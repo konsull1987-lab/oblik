@@ -1,5 +1,15 @@
 // Firestore REST через сервісний акаунт (без firebase-admin, який не працює у Workers).
-export interface FsEnv { FIREBASE_PROJECT_ID: string; FIREBASE_SA_EMAIL: string; FIREBASE_SA_KEY: string }
+export interface FsEnv { FIREBASE_PROJECT_ID: string; FIREBASE_SA_EMAIL?: string; FIREBASE_SA_KEY: string }
+
+// FIREBASE_SA_KEY може бути або весь JSON-файл ключа, або тільки private_key.
+function saCreds(env: FsEnv): { email: string; key: string } {
+  const raw = (env.FIREBASE_SA_KEY || "").trim();
+  if (raw.startsWith("{")) {
+    const j = JSON.parse(raw);
+    return { email: env.FIREBASE_SA_EMAIL || j.client_email, key: j.private_key };
+  }
+  return { email: env.FIREBASE_SA_EMAIL || "", key: raw.replace(/^"|"$/g, "") };
+}
 
 let cached: { token: string; exp: number } | null = null;
 
@@ -18,12 +28,14 @@ async function importKey(pem: string) {
 export async function accessToken(env: FsEnv): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   if (cached && cached.exp - 120 > now) return cached.token;
+  const sa = saCreds(env);
+  if (!sa.email || !sa.key) throw new Error("Немає ключа до бази: додай секрет FIREBASE_SA_KEY у Cloudflare");
   const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = b64url(JSON.stringify({
-    iss: env.FIREBASE_SA_EMAIL, scope: "https://www.googleapis.com/auth/datastore",
+    iss: sa.email, scope: "https://www.googleapis.com/auth/datastore",
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
   }));
-  const key = await importKey(env.FIREBASE_SA_KEY);
+  const key = await importKey(sa.key);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${claim}`));
   const r = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
