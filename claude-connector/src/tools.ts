@@ -715,7 +715,8 @@ const TG_TOOLS: Tool[] = [
     name: "oblik_tg_send",
     description: "Надіслати повідомлення людині в Telegram від бота фірми. Спершу викличте без confirmed — повернеться точний текст і отримувач; покажіть їх користувачу дослівно і лише після його «так» викличте ще раз з тим самим текстом і confirmed: true. Ніколи не включайте в текст нічого з общаку на двох для людей поза общаком.",
     write: true,
-    inputSchema: { type: "object", required: ["person_id", "text"], properties: { person_id: { type: "string", description: "id людини або recipient_id (ext_…) з oblik_tg_link" }, text: { type: "string", description: "Звичайний текст, до 4000 символів" }, confirmed: { type: "boolean" } } },
+    inputSchema: { type: "object", required: ["person_id", "text"], properties: { person_id: { type: "string", description: "id людини або recipient_id (ext_…) з oblik_tg_link" }, text: { type: "string", description: "Звичайний текст, до 4000 символів" }, confirmed: { type: "boolean" },
+      answers: { type: "array", items: { type: "string" }, description: "id отриманих від цієї людини повідомлень (з oblik_tg_history), на які це відповідь — після надсилання позначаються «відповіли»" } } },
     run: async (a, c) => {
       const e: any = c.env; const p = await tgRecipient(c, a.person_id);
       const text = String(a.text || "").trim(); if (!text) throw new Error("Порожній текст"); if (text.length > 4000) throw new Error("Задовгий текст: до 4000 символів");
@@ -729,7 +730,28 @@ const TG_TOOLS: Tool[] = [
       if (a.confirmed !== true) return { preview: true, to: p.name, telegram: link.username ? "@" + link.username : link.tg_name || "", text, note: "Ще НЕ надіслано. Покажіть текст і отримувача користувачу; після його «так» викличте з confirmed: true." };
       const r = await tgApi(e, "sendMessage", { chat_id: link.chat_id, text });
       await audit(c, duoTo && c.props.duo ? "duo" : "trio", "tg_send", p.id, { to: p.name, text });
-      return { ok: true, sent_to: p.name, message_id: r.message_id };
+      const answered: string[] = [];
+      for (const qid of (Array.isArray(a.answers) ? a.answers : []).map(String).slice(0, 50)) {
+        const qc = p.ext && p.duo ? "duo_tg_inbox" : "inbox"; const q = await c.fs.get(qc, qid).catch(() => null);
+        if (q && (q.rid || q.pid) === p.id) { await c.fs.update(qc, qid, qc === "inbox" ? { status: "done" } : { status: "answered", answeredAt: Date.now() }); answered.push(qid); }
+      }
+      return { ok: true, sent_to: p.name, message_id: r.message_id, ...(answered.length ? { answered } : {}) };
+    },
+  },
+  {
+    name: "oblik_tg_history",
+    description: "Листування з людиною через бота фірми: що їй надіслано (дослівно) і що вона написала боту, від старших до новіших. only_new: true — лише її повідомлення без відповіді (для отримувачів общаку, напр. Віри, це її питання). Щоб відповісти — oblik_tg_send з answers: [id питань] після «так» користувача.",
+    inputSchema: { type: "object", required: ["person_id"], properties: { person_id: { type: "string", description: "id людини або recipient_id (ext_…)" }, only_new: { type: "boolean" }, limit: { type: "number", default: 20 } } },
+    run: async (a, c) => {
+      const p = await tgRecipient(c, a.person_id); const n = Math.min(100, Math.max(1, +a.limit || 20));
+      const inc = p.ext && p.duo
+        ? (await c.fs.query("duo_tg_inbox", [["rid", "EQUAL", p.id]], 300)).map(q => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status }))
+        : (await c.fs.query("inbox", [["pid", "EQUAL", p.id]], 300)).filter(q => q.src === "telegram").map(q => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status === "new" ? "new" : "answered" }));
+      if (a.only_new) { const rows = inc.filter(x => x.status === "new").sort((x, y) => x.at - y.at); return { person: p.name, new_messages: rows.slice(-n) }; }
+      const logs = [...(c.props.duo ? [await c.fs.query("duo_claude_log", [["ref", "EQUAL", p.id]], 300)] : []), await c.fs.query("claude_log", [["ref", "EQUAL", p.id]], 300)].flat();
+      const out = logs.filter(l => l.action === "tg_send").map(l => { let d: any = {}; try { d = JSON.parse(l.data || "{}"); } catch (_) {} return { dir: "out", at: l.at, text: String(d.text || "") }; });
+      const rows = [...out, ...inc].sort((x, y) => x.at - y.at).slice(-n);
+      return { person: p.name, messages: rows.map(r => ({ ...r, when: new Date(r.at).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) })) };
     },
   },
   {

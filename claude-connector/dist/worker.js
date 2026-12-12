@@ -5486,14 +5486,15 @@ async function tgWebhook(request, env) {
       await say("\u0426\u0435 \u0431\u043E\u0442 \u0431\u0443\u0434\u0456\u0432\u0435\u043B\u044C\u043D\u043E\u0457 \u0444\u0456\u0440\u043C\u0438. \u0429\u043E\u0431 \u043F\u0438\u0441\u0430\u0442\u0438 \u0441\u044E\u0434\u0438, \u043F\u043E\u043F\u0440\u043E\u0441\u0456\u0442\u044C \u0443 \u0432\u043B\u0430\u0441\u043D\u0438\u043A\u0430 \u0444\u0456\u0440\u043C\u0438 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u0435 \u043F\u043E\u0441\u0438\u043B\u0430\u043D\u043D\u044F.");
       return ok2();
     }
-    if (link.ext && link.duo) {
-      await say("\u0426\u0435\u0439 \u0431\u043E\u0442 \u043B\u0438\u0448\u0435 \u043D\u0430\u0434\u0441\u0438\u043B\u0430\u0454 \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F. \u0417 \u043F\u0438\u0442\u0430\u043D\u043D\u044F\u043C\u0438 \u043F\u0438\u0448\u0456\u0442\u044C \u0432\u043B\u0430\u0441\u043D\u0438\u043A\u0443 \u0444\u0456\u0440\u043C\u0438 \u043D\u0430\u043F\u0440\u044F\u043C\u0443.");
-      return ok2();
-    }
-    const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
     const extra = m.photo ? "\u{1F4F7} \u0424\u043E\u0442\u043E \u0432 Telegram" : m.document ? "\u{1F4CE} \u0424\u0430\u0439\u043B \u0443 Telegram: " + (m.document.file_name || "") : m.voice ? "\u{1F3A4} \u0413\u043E\u043B\u043E\u0441\u043E\u0432\u0435 \u0432 Telegram" : "";
     const body = [text, extra].filter(Boolean).join("\n").slice(0, 4e3);
     if (!body) return ok2();
+    if (link.ext && link.duo) {
+      await fs.add("duo_tg_inbox", { rid: link.id, from: String(link.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: "new" });
+      await say("\u041E\u0442\u0440\u0438\u043C\u0430\u043D\u043E \u2705 \u0412\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u044C \u043D\u0430\u0434\u0456\u0439\u0434\u0435 \u0442\u0440\u043E\u0445\u0438 \u0437\u0433\u043E\u0434\u043E\u043C.");
+      return ok2();
+    }
+    const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
     await fs.add("inbox", {
       site: "",
       siteName: "",
@@ -6762,7 +6763,12 @@ var TG_TOOLS = [
     name: "oblik_tg_send",
     description: "\u041D\u0430\u0434\u0456\u0441\u043B\u0430\u0442\u0438 \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F \u043B\u044E\u0434\u0438\u043D\u0456 \u0432 Telegram \u0432\u0456\u0434 \u0431\u043E\u0442\u0430 \u0444\u0456\u0440\u043C\u0438. \u0421\u043F\u0435\u0440\u0448\u0443 \u0432\u0438\u043A\u043B\u0438\u0447\u0442\u0435 \u0431\u0435\u0437 confirmed \u2014 \u043F\u043E\u0432\u0435\u0440\u043D\u0435\u0442\u044C\u0441\u044F \u0442\u043E\u0447\u043D\u0438\u0439 \u0442\u0435\u043A\u0441\u0442 \u0456 \u043E\u0442\u0440\u0438\u043C\u0443\u0432\u0430\u0447; \u043F\u043E\u043A\u0430\u0436\u0456\u0442\u044C \u0457\u0445 \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0443 \u0434\u043E\u0441\u043B\u0456\u0432\u043D\u043E \u0456 \u043B\u0438\u0448\u0435 \u043F\u0456\u0441\u043B\u044F \u0439\u043E\u0433\u043E \xAB\u0442\u0430\u043A\xBB \u0432\u0438\u043A\u043B\u0438\u0447\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437 \u0437 \u0442\u0438\u043C \u0441\u0430\u043C\u0438\u043C \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u0456 confirmed: true. \u041D\u0456\u043A\u043E\u043B\u0438 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0430\u0439\u0442\u0435 \u0432 \u0442\u0435\u043A\u0441\u0442 \u043D\u0456\u0447\u043E\u0433\u043E \u0437 \u043E\u0431\u0449\u0430\u043A\u0443 \u043D\u0430 \u0434\u0432\u043E\u0445 \u0434\u043B\u044F \u043B\u044E\u0434\u0435\u0439 \u043F\u043E\u0437\u0430 \u043E\u0431\u0449\u0430\u043A\u043E\u043C.",
     write: true,
-    inputSchema: { type: "object", required: ["person_id", "text"], properties: { person_id: { type: "string", description: "id \u043B\u044E\u0434\u0438\u043D\u0438 \u0430\u0431\u043E recipient_id (ext_\u2026) \u0437 oblik_tg_link" }, text: { type: "string", description: "\u0417\u0432\u0438\u0447\u0430\u0439\u043D\u0438\u0439 \u0442\u0435\u043A\u0441\u0442, \u0434\u043E 4000 \u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432" }, confirmed: { type: "boolean" } } },
+    inputSchema: { type: "object", required: ["person_id", "text"], properties: {
+      person_id: { type: "string", description: "id \u043B\u044E\u0434\u0438\u043D\u0438 \u0430\u0431\u043E recipient_id (ext_\u2026) \u0437 oblik_tg_link" },
+      text: { type: "string", description: "\u0417\u0432\u0438\u0447\u0430\u0439\u043D\u0438\u0439 \u0442\u0435\u043A\u0441\u0442, \u0434\u043E 4000 \u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432" },
+      confirmed: { type: "boolean" },
+      answers: { type: "array", items: { type: "string" }, description: "id \u043E\u0442\u0440\u0438\u043C\u0430\u043D\u0438\u0445 \u0432\u0456\u0434 \u0446\u0456\u0454\u0457 \u043B\u044E\u0434\u0438\u043D\u0438 \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u044C (\u0437 oblik_tg_history), \u043D\u0430 \u044F\u043A\u0456 \u0446\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u044C \u2014 \u043F\u0456\u0441\u043B\u044F \u043D\u0430\u0434\u0441\u0438\u043B\u0430\u043D\u043D\u044F \u043F\u043E\u0437\u043D\u0430\u0447\u0430\u044E\u0442\u044C\u0441\u044F \xAB\u0432\u0456\u0434\u043F\u043E\u0432\u0456\u043B\u0438\xBB" }
+    } },
     run: async (a, c) => {
       const e = c.env;
       const p = await tgRecipient(c, a.person_id);
@@ -6779,7 +6785,41 @@ var TG_TOOLS = [
       if (a.confirmed !== true) return { preview: true, to: p.name, telegram: link.username ? "@" + link.username : link.tg_name || "", text, note: "\u0429\u0435 \u041D\u0415 \u043D\u0430\u0434\u0456\u0441\u043B\u0430\u043D\u043E. \u041F\u043E\u043A\u0430\u0436\u0456\u0442\u044C \u0442\u0435\u043A\u0441\u0442 \u0456 \u043E\u0442\u0440\u0438\u043C\u0443\u0432\u0430\u0447\u0430 \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0443; \u043F\u0456\u0441\u043B\u044F \u0439\u043E\u0433\u043E \xAB\u0442\u0430\u043A\xBB \u0432\u0438\u043A\u043B\u0438\u0447\u0442\u0435 \u0437 confirmed: true." };
       const r = await tgApi(e, "sendMessage", { chat_id: link.chat_id, text });
       await audit(c, duoTo && c.props.duo ? "duo" : "trio", "tg_send", p.id, { to: p.name, text });
-      return { ok: true, sent_to: p.name, message_id: r.message_id };
+      const answered = [];
+      for (const qid of (Array.isArray(a.answers) ? a.answers : []).map(String).slice(0, 50)) {
+        const qc = p.ext && p.duo ? "duo_tg_inbox" : "inbox";
+        const q = await c.fs.get(qc, qid).catch(() => null);
+        if (q && (q.rid || q.pid) === p.id) {
+          await c.fs.update(qc, qid, qc === "inbox" ? { status: "done" } : { status: "answered", answeredAt: Date.now() });
+          answered.push(qid);
+        }
+      }
+      return { ok: true, sent_to: p.name, message_id: r.message_id, ...answered.length ? { answered } : {} };
+    }
+  },
+  {
+    name: "oblik_tg_history",
+    description: "\u041B\u0438\u0441\u0442\u0443\u0432\u0430\u043D\u043D\u044F \u0437 \u043B\u044E\u0434\u0438\u043D\u043E\u044E \u0447\u0435\u0440\u0435\u0437 \u0431\u043E\u0442\u0430 \u0444\u0456\u0440\u043C\u0438: \u0449\u043E \u0457\u0439 \u043D\u0430\u0434\u0456\u0441\u043B\u0430\u043D\u043E (\u0434\u043E\u0441\u043B\u0456\u0432\u043D\u043E) \u0456 \u0449\u043E \u0432\u043E\u043D\u0430 \u043D\u0430\u043F\u0438\u0441\u0430\u043B\u0430 \u0431\u043E\u0442\u0443, \u0432\u0456\u0434 \u0441\u0442\u0430\u0440\u0448\u0438\u0445 \u0434\u043E \u043D\u043E\u0432\u0456\u0448\u0438\u0445. only_new: true \u2014 \u043B\u0438\u0448\u0435 \u0457\u0457 \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F \u0431\u0435\u0437 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0456 (\u0434\u043B\u044F \u043E\u0442\u0440\u0438\u043C\u0443\u0432\u0430\u0447\u0456\u0432 \u043E\u0431\u0449\u0430\u043A\u0443, \u043D\u0430\u043F\u0440. \u0412\u0456\u0440\u0438, \u0446\u0435 \u0457\u0457 \u043F\u0438\u0442\u0430\u043D\u043D\u044F). \u0429\u043E\u0431 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u0438 \u2014 oblik_tg_send \u0437 answers: [id \u043F\u0438\u0442\u0430\u043D\u044C] \u043F\u0456\u0441\u043B\u044F \xAB\u0442\u0430\u043A\xBB \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0430.",
+    inputSchema: { type: "object", required: ["person_id"], properties: { person_id: { type: "string", description: "id \u043B\u044E\u0434\u0438\u043D\u0438 \u0430\u0431\u043E recipient_id (ext_\u2026)" }, only_new: { type: "boolean" }, limit: { type: "number", default: 20 } } },
+    run: async (a, c) => {
+      const p = await tgRecipient(c, a.person_id);
+      const n = Math.min(100, Math.max(1, +a.limit || 20));
+      const inc = p.ext && p.duo ? (await c.fs.query("duo_tg_inbox", [["rid", "EQUAL", p.id]], 300)).map((q) => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status })) : (await c.fs.query("inbox", [["pid", "EQUAL", p.id]], 300)).filter((q) => q.src === "telegram").map((q) => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status === "new" ? "new" : "answered" }));
+      if (a.only_new) {
+        const rows2 = inc.filter((x) => x.status === "new").sort((x, y) => x.at - y.at);
+        return { person: p.name, new_messages: rows2.slice(-n) };
+      }
+      const logs = [...c.props.duo ? [await c.fs.query("duo_claude_log", [["ref", "EQUAL", p.id]], 300)] : [], await c.fs.query("claude_log", [["ref", "EQUAL", p.id]], 300)].flat();
+      const out = logs.filter((l) => l.action === "tg_send").map((l) => {
+        let d = {};
+        try {
+          d = JSON.parse(l.data || "{}");
+        } catch (_) {
+        }
+        return { dir: "out", at: l.at, text: String(d.text || "") };
+      });
+      const rows = [...out, ...inc].sort((x, y) => x.at - y.at).slice(-n);
+      return { person: p.name, messages: rows.map((r) => ({ ...r, when: new Date(r.at).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) })) };
     }
   },
   {

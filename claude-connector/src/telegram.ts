@@ -1,4 +1,5 @@
-// Telegram-бот фірми: Claude надсилає людям повідомлення через бота, люди відповідають боту — це падає в «Від працівників» (inbox).
+// Telegram-бот фірми: Claude надсилає людям повідомлення через бота, люди відповідають боту — це падає в «Від працівників» (inbox),
+// а відповіді отримувачів общаку на двох (Віра) — у duo_tg_inbox.
 // Бот може писати лише тим, хто сам натиснув «Старт» за персональним посиланням (oblik_tg_link).
 // Токен бота — лише секрет TELEGRAM_BOT_TOKEN у Cloudflare.
 import { Fs, FsEnv } from "./firestore";
@@ -100,12 +101,16 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
     }
     const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
     if (!link) { await say("Це бот будівельної фірми. Щоб писати сюди, попросіть у власника фірми персональне посилання."); return ok(); }
-    // отримувач з общаку на двох (не з картки): його відповіді не йдуть у спільні «Від працівників»
-    if (link.ext && link.duo) { await say("Цей бот лише надсилає повідомлення. З питаннями пишіть власнику фірми напряму."); return ok(); }
-    const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
     const extra = m.photo ? "📷 Фото в Telegram" : m.document ? "📎 Файл у Telegram: " + (m.document.file_name || "") : m.voice ? "🎤 Голосове в Telegram" : "";
     const body = [text, extra].filter(Boolean).join("\n").slice(0, 4000);
     if (!body) return ok();
+    // отримувач з общаку на двох (не з картки, напр. Віра): питання лише в duo_tg_inbox — їх бачать тільки власники общаку
+    if (link.ext && link.duo) {
+      await fs.add("duo_tg_inbox", { rid: link.id, from: String(link.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: "new" });
+      await say("Отримано ✅ Відповідь надійде трохи згодом.");
+      return ok();
+    }
+    const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
     await fs.add("inbox", { site: "", siteName: "", kind: "other", text: body, photos: [], from: String(p?.name || link.name || "").slice(0, 80), phone: String(p?.phone || "").slice(0, 30),
       pid: link.id, src: "telegram", tg_msg: String(m.message_id || ""), email: "", uid: "", at: Date.now(), status: "new" });
     await say("Отримано ✅");
