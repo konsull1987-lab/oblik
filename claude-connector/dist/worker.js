@@ -5372,10 +5372,178 @@ var Fs = class {
   }
 };
 
+// src/ownerbot.ts
+var list = (s) => String(s || "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+var fold = (s) => String(s || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[’'`ʼ]/g, "").replace(/[іїы]/g, "\u0438").replace(/[єэ]/g, "\u0435").replace(/ґ/g, "\u0433").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+var wm = (q, w) => q.length >= 3 && w.length >= 3 && (q.length < 4 || w.length < 4 ? w.startsWith(q) || q.startsWith(w) : q.slice(0, 4) === w.slice(0, 4));
+var score = (tokens2, name) => {
+  const ws = fold(name).split(" ");
+  return tokens2.filter((t) => ws.some((w) => wm(t, w))).length;
+};
+var money = (n) => {
+  const r = Math.round((+n || 0) * 100) / 100;
+  const [i, d] = Math.abs(r).toFixed(2).split(".");
+  return (r < 0 ? "\u2212" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (d !== "00" ? "," + d : "") + " \u0433\u0440\u043D";
+};
+var OWNER_HELP = `\u042F \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u044E \u043E\u0434\u0440\u0430\u0437\u0443 \u043D\u0430 \u0442\u0430\u043A\u0456 \u043F\u0438\u0442\u0430\u043D\u043D\u044F:
+\u2022 \u043C\u0456\u0439 \u0434\u0435\u043D\u044C \u2014 \u0441\u043F\u0440\u0430\u0432\u0438 \u043D\u0430 \u0441\u044C\u043E\u0433\u043E\u0434\u043D\u0456 \u0439 \u043F\u0440\u043E\u0441\u0442\u0440\u043E\u0447\u0435\u043D\u0456
+\u2022 \u0437\u0430\u0432\u0442\u0440\u0430 \u2014 \u0441\u043F\u0440\u0430\u0432\u0438 \u043D\u0430 \u0437\u0430\u0432\u0442\u0440\u0430
+\u2022 \u0431\u043E\u0440\u0433\u0438 \u2014 \u043A\u043E\u043C\u0443 \u043C\u0438 \u0432\u0438\u043D\u043D\u0456
+\u2022 \u0431\u043E\u0440\u0433 \u0416\u0435\u043D\u044F \u2014 \u0440\u043E\u0437\u0440\u0430\u0445\u0443\u043D\u043E\u043A \u0437 \u043B\u044E\u0434\u0438\u043D\u043E\u044E (\u043C\u043E\u0436\u043D\u0430 \u0437 \u043E\u0431'\u0454\u043A\u0442\u043E\u043C: \u0431\u043E\u0440\u0433 \u0416\u0435\u043D\u044F \u041C\u0435\u0434\u0438\u043E\u043D)
+\u2022 \u0434\u0435 \u0431\u043E\u043B\u0433\u0430\u0440\u043A\u0430 \u2014 \u0443 \u043A\u043E\u0433\u043E \u0456\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442
+\u2022 \u043E\u0431'\u0454\u043A\u0442 \u041F\u043E\u0441\u0430\u0434 \u2014 \u043A\u0430\u0440\u0442\u043A\u0430 \u043E\u0431'\u0454\u043A\u0442\u0430
+\u2022 \u0446\u0456\u043D\u0438 \u041F\u043E\u0441\u0430\u0434 \u2014 \u043F\u043E\u0433\u043E\u0434\u0436\u0435\u043D\u0456 \u0446\u0456\u043D\u0438 \u043F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443
+\u2022 \u0434\u043E\u0433\u043E\u0432\u0456\u0440 \u041F\u043E\u0441\u0430\u0434 \u2014 \u0434\u043E\u0433\u043E\u0432\u0456\u0440 \u043F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443
+\u0423\u0441\u0435 \u0456\u043D\u0448\u0435 \u044F \u0437\u0430\u043F\u0438\u0441\u0443\u044E, \u0456 Claude \u0440\u043E\u0437\u0431\u0435\u0440\u0435 \u0439 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u044C.`;
+var run = (name, a, c) => {
+  const t = TOOLS.find((x) => x.name === name);
+  if (!t) throw new Error(name);
+  return t.run(a, c);
+};
+async function findSite(c, q) {
+  const toks = fold(q).split(" ").filter(Boolean);
+  let all = await run("oblik_find_sites", { active_only: false }, c);
+  all = all.filter((s) => !s.test).map((s) => ({ ...s, sc: score(toks, s.name + " " + (s.customer || "")) })).filter((s) => s.sc > 0);
+  if (!all.length) return {};
+  const best = Math.max(...all.map((s) => s.sc));
+  let top = all.filter((s) => s.sc === best);
+  if (top.length > 1) {
+    const act = top.filter((s) => s.active);
+    if (act.length) top = act;
+  }
+  if (top.length > 1) {
+    const exact = top.filter((s) => fold(s.name) === fold(q));
+    if (exact.length === 1) top = exact;
+  }
+  return top.length === 1 ? { one: top[0] } : { many: top.slice(0, 8) };
+}
+var pickList = (what, xs) => `\u0417\u043D\u0430\u0439\u0448\u043E\u0432 \u043A\u0456\u043B\u044C\u043A\u0430 ${what}, \u0443\u0442\u043E\u0447\u043D\u0438 \u043D\u0430\u0437\u0432\u0443:
+` + xs.map((x) => "\u2022 " + x.name).join("\n");
+async function day(c, me2, tomorrow) {
+  const td = todayKyiv(tomorrow ? 1 : 0);
+  const d = await run("oblik_my_day", { date: td }, c);
+  const rows = d.tasks.filter((t) => !t.done);
+  const line = (t) => `\u2022 ${t.date < td ? "\u23F0 " + t.date.slice(8, 10) + "." + t.date.slice(5, 7) + " " : ""}${t.time ? t.time + " " : ""}${t.title}${t.site ? " \u2014 " + t.site : ""}${t.who ? " (" + t.who + ")" : ""}`;
+  const mine = rows.filter((t) => t.who === me2), other = rows.filter((t) => t.who !== me2);
+  const sort = (a) => a.sort((x, y) => (x.date || "").localeCompare(y.date || "") || (x.time || "").localeCompare(y.time || ""));
+  let out = `${tomorrow ? "\u0417\u0430\u0432\u0442\u0440\u0430" : "\u0421\u044C\u043E\u0433\u043E\u0434\u043D\u0456"}, ${td.slice(8, 10)}.${td.slice(5, 7)}:`;
+  if (!rows.length) out += "\n\u041D\u0435\u0432\u0438\u043A\u043E\u043D\u0430\u043D\u0438\u0445 \u0441\u043F\u0440\u0430\u0432 \u043D\u0435\u043C\u0430\u0454.";
+  if (mine.length) out += "\n\u0422\u0432\u043E\u0457:\n" + sort(mine).slice(0, 15).map(line).join("\n");
+  if (other.length) out += "\n\u0406\u043D\u0448\u0456:\n" + sort(other).slice(0, 15).map(line).join("\n") + (other.length > 15 ? `
+\u2026\u0456 \u0449\u0435 ${other.length - 15}` : "");
+  if (!tomorrow && d.deliver?.length) out += "\n\u0422\u0440\u0435\u0431\u0430 \u043F\u0440\u0438\u0432\u0435\u0437\u0442\u0438: " + d.deliver.slice(0, 6).map((x) => `${x.site} (${x.items.length})`).join(", ");
+  return out;
+}
+async function debts(c) {
+  const rows = (await run("oblik_worker_balance", {}, c)).filter((x) => x.debt > 0.5);
+  if (!rows.length) return "\u0411\u043E\u0440\u0433\u0456\u0432 \u043F\u0435\u0440\u0435\u0434 \u043B\u044E\u0434\u044C\u043C\u0438 \u043D\u0435\u043C\u0430\u0454.";
+  const sum = rows.reduce((s, x) => s + x.debt, 0);
+  return "\u041C\u0438 \u0432\u0438\u043D\u043D\u0456:\n" + rows.slice(0, 25).map((x) => `\u2022 ${x.name} \u2014 ${money(x.debt)}`).join("\n") + `
+\u0420\u0430\u0437\u043E\u043C: ${money(sum)}`;
+}
+async function debt(c, q) {
+  const toks = fold(q).split(" ").filter(Boolean);
+  const people = (await c.fs.all("people")).filter((p2) => p2.role !== "owner" && !p2.test).map((p2) => ({ ...p2, sc: score(toks, p2.name) })).filter((p2) => p2.sc > 0);
+  if (!people.length) return `\u041D\u0435 \u0437\u043D\u0430\u0439\u0448\u043E\u0432 \u043B\u044E\u0434\u0438\u043D\u0443 \xAB${q}\xBB. \u041D\u0430\u043F\u0438\u0448\u0438 \u0456\u043C'\u044F, \u044F\u043A \u0443 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB.`;
+  const best = Math.max(...people.map((p2) => p2.sc));
+  const top = people.filter((p2) => p2.sc === best);
+  if (top.length > 1) return pickList("\u043B\u044E\u0434\u0435\u0439", top);
+  const p = top[0];
+  const nameWords = fold(p.name).split(" ");
+  const rest = toks.filter((t) => !nameWords.some((w) => wm(t, w)));
+  const b = await run("oblik_worker_balance", { worker_id: p.id, last: 200 }, c);
+  let out = `${p.name}: \u043D\u0430\u0440\u0430\u0445\u043E\u0432\u0430\u043D\u043E ${money(b.accrued)}, \u0432\u0438\u043F\u043B\u0430\u0447\u0435\u043D\u043E ${money(b.paid)}. ` + (b.debt > 0.5 ? `\u041C\u0438 \u0432\u0438\u043D\u043D\u0456 ${money(b.debt)}.` : b.debt < -0.5 ? `\u041C\u0430\u0454 \u0430\u0432\u0430\u043D\u0441 ${money(-b.debt)}.` : "\u0411\u043E\u0440\u0433\u0443 \u043D\u0435\u043C\u0430\u0454.");
+  if (rest.length) {
+    const s = await findSite(c, rest.join(" "));
+    if (s.many) return out + "\n" + pickList("\u043E\u0431'\u0454\u043A\u0442\u0456\u0432", s.many);
+    if (s.one) {
+      let acc = 0, paid = 0;
+      for (const f of b.records) if (f.site === s.one.name) {
+        const v = +f.amount || 0;
+        if (f.type === "accrual") {
+          if (v < 0) paid -= v;
+          else acc += v;
+        } else if (f.type === "out") paid += v;
+      }
+      out += `
+\u041F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443 ${s.one.name}: \u043D\u0430\u0440\u0430\u0445\u043E\u0432\u0430\u043D\u043E ${money(acc)}, \u0432\u0438\u043F\u043B\u0430\u0447\u0435\u043D\u043E ${money(paid)}, \u0440\u0456\u0437\u043D\u0438\u0446\u044F ${money(acc - paid)}.`;
+    }
+  }
+  return out;
+}
+async function tools(c, q) {
+  const all = await run("oblik_find_tools", { limit: 300 }, c);
+  const toks = fold(q).split(" ").filter(Boolean);
+  const hit = all.map((t) => ({ ...t, sc: score(toks, `${t.name} ${t.brand} ${t.inv}`) })).filter((t) => t.sc === toks.length || toks.length > 2 && t.sc >= toks.length - 1);
+  if (!hit.length) return `\u0406\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442 \xAB${q}\xBB \u043D\u0435 \u0437\u043D\u0430\u0439\u0448\u043E\u0432.`;
+  return hit.slice(0, 12).map((t) => `\u2022 ${t.name}${t.brand ? " " + t.brand : ""}${t.qty > 1 ? " (" + t.qty + " \u0448\u0442)" : ""} \u2014 ${t.holder || "\u0431\u0435\u0437 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u043B\u044C\u043D\u043E\u0433\u043E"}${t.site ? ", " + (t.site === "\u{1F91D}" ? "\u043E\u0431'\u0454\u043A\u0442 \u0456\u043D\u0448\u043E\u0457 \u0431\u0430\u0437\u0438" : t.site) : ""}${t.status && t.status !== "ok" ? " [" + t.status + "]" : ""}`).join("\n") + (hit.length > 12 ? `
+\u2026\u0456 \u0449\u0435 ${hit.length - 12}` : "");
+}
+async function site(c, q, what) {
+  const f = await findSite(c, q);
+  if (f.many) return pickList("\u043E\u0431'\u0454\u043A\u0442\u0456\u0432", f.many);
+  if (!f.one) return `\u041E\u0431'\u0454\u043A\u0442 \xAB${q}\xBB \u043D\u0435 \u0437\u043D\u0430\u0439\u0448\u043E\u0432.`;
+  const s = await run("oblik_get_site", { site_id: f.one.id, base: f.one.base }, c);
+  if (what === "card") {
+    const lines = [`\u{1F3D7} ${s.name}${s.active === false ? " (\u043D\u0435 \u0430\u043A\u0442\u0438\u0432\u043D\u0438\u0439)" : ""}`];
+    if (s.customer) lines.push("\u0417\u0430\u043C\u043E\u0432\u043D\u0438\u043A: " + s.customer + (s.custPhone ? ", " + s.custPhone : ""));
+    for (const k of (s.contacts || []).slice(0, 3)) lines.push("\u041A\u043E\u043D\u0442\u0430\u043A\u0442: " + [k.name, k.phone].filter(Boolean).join(", "));
+    if (+s.contract) lines.push("\u0421\u0443\u043C\u0430 \u0437\u0430 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u043E\u043C: " + money(s.contract));
+    if (s.open_tasks?.length) lines.push("\u0412\u0456\u0434\u043A\u0440\u0438\u0442\u0456 \u0441\u043F\u0440\u0430\u0432\u0438:\n" + s.open_tasks.slice(0, 8).map((t) => `\u2022 ${t.date ? t.date.slice(8, 10) + "." + t.date.slice(5, 7) + " " : ""}${t.title}${t.who ? " (" + t.who + ")" : ""}`).join("\n"));
+    const need = (s.needs || []).filter((n) => !n.done);
+    if (need.length) lines.push("\u0422\u0440\u0435\u0431\u0430 \u043F\u0440\u0438\u0432\u0435\u0437\u0442\u0438: " + need.slice(0, 10).map((n) => `${n.name}${n.qty ? " " + n.qty + (n.unit ? " " + n.unit : "") : ""}`).join(", "));
+    return lines.join("\n");
+  }
+  const contracts = await run("oblik_query", { collection: "contracts", field: "site", equals: s.id, base: f.one.base, limit: 10 }, c) || [];
+  if (what === "prices") {
+    const items = s.approved?.items?.length ? s.approved.items : contracts.flatMap((k) => k.items || []);
+    if (!items.length) return `\u041F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443 ${s.name} \u043F\u043E\u0433\u043E\u0434\u0436\u0435\u043D\u0438\u0445 \u0446\u0456\u043D \u0443 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB \u043D\u0435\u043C\u0430\u0454.`;
+    const src = s.approved?.items?.length ? `\u0437\u0430 \u043F\u043E\u0433\u043E\u0434\u0436\u0435\u043D\u0438\u043C \u041A\u041F${s.approved.no ? " \u2116 " + s.approved.no : ""}` : "\u0437\u0430 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u043E\u043C";
+    return `\u0426\u0456\u043D\u0438 \u0434\u043B\u044F \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430, ${s.name}, ${src}:
+` + items.slice(0, 40).map((i) => `\u2022 ${String(i.name || "").trim()} \u2014 ${money(i.price)}/${i.unit || "\u043E\u0434"}`).join("\n") + (items.length > 40 ? `
+\u2026\u0456 \u0449\u0435 ${items.length - 40}` : "");
+  }
+  if (!contracts.length) return `\u0414\u043E\u0433\u043E\u0432\u043E\u0440\u0443 \u043F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443 ${s.name} \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB \u043D\u0435\u043C\u0430\u0454.` + (+s.contract ? ` \u0421\u0443\u043C\u0430 \u0437\u0430 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u043E\u043C: ${money(s.contract)}.` : "");
+  return contracts.slice(0, 3).map((k) => {
+    const its = k.items || [];
+    const sum = +k.total || its.reduce((a, i) => a + (+i.qty || 0) * (+i.price || 0), 0);
+    return `\u{1F4C4} \u0414\u043E\u0433\u043E\u0432\u0456\u0440 \u2116 ${k.no || "\u2014"} \u0432\u0456\u0434 ${k.date || "\u2014"}${k.until ? ", \u0434\u043E " + k.until : ""}
+${s.name}${k.addr ? ", " + k.addr : ""}
+\u0421\u0443\u043C\u0430: ${money(sum)}${k.prepay ? `, \u0430\u0432\u0430\u043D\u0441 ${k.prepay}%` : ""}${k.days ? `, \u0441\u0442\u0440\u043E\u043A ${k.days} \u0434\u043D\u0456\u0432` : ""}` + (its.length ? "\n" + its.slice(0, 15).map((i) => `\u2022 ${i.name} \u2014 ${i.qty} ${i.unit || ""} \xD7 ${money(i.price)}`).join("\n") : "") + (k.orig?.name ? `
+\u0424\u0430\u0439\u043B \u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443: ${k.orig.name}` : "");
+  }).join("\n\n");
+}
+async function ownerAnswer(text, c, me2) {
+  const t = fold(text);
+  if (!t) return null;
+  if (/^(start|help|допомога|помощь|команди|команды|меню|що (ти )?вмие(ш)?|что (ты )?умееш(ь)?|що вмие бот|что умеет бот)$/.test(t) || text.trim() === "?") return OWNER_HELP;
+  if (/^(мий|мои|мой|моя) (день|справи|дела)$|^(справи|дела|задачи|сьогодни|сегодня)$/.test(t)) return day(c, me2, false);
+  if (/^(завтра|справи на завтра|дела на завтра)$/.test(t)) return day(c, me2, true);
+  if (/^(борги|долги|хто винен|кому (ми )?винни|кому (мы )?должны)$/.test(t)) return debts(c);
+  let m = /^(борг|долг|скильки (ми )?винни|сколько (мы )?должны|розрахунок|расчет)\s+(.+)$/.exec(t);
+  if (m) return debt(c, m[m.length - 1]);
+  m = /^(де|где|инструмент)\s+(.+)$/.exec(t);
+  if (m) return tools(c, m[2]);
+  m = /^(обект|объект)\s+(.+)$/.exec(t);
+  if (m) return site(c, m[2], "card");
+  m = /^(цини|цина|цены|цена|прайс)\s+(.+)$/.exec(t);
+  if (m) return site(c, m[2], "prices");
+  m = /^(договир|договор)\s+(.+)$/.exec(t);
+  if (m) return site(c, m[2], "contract");
+  return null;
+}
+function ownerCtx(fs, p, env) {
+  const emails = list(p.email);
+  const first = list(env.ALLOWED_EMAILS)[0];
+  const e = { ...env };
+  if (!(first && emails.includes(first))) delete e.OWNER_UID;
+  return { fs, props: { email: emails[0] || "", name: p.name || "", duo: isDuoPerson(p, env) }, env: e };
+}
+
 // src/telegram.ts
 var CHATS = "tg_chats";
 var LINK_TTL = 14 * 864e5;
-var list = (s) => String(s || "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+var list2 = (s) => String(s || "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
 async function tgSecret(token) {
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("oblik-tg:" + token));
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
@@ -5431,7 +5599,7 @@ async function makeLink(env, origin, person) {
   await env.OAUTH_KV.put("tg:link:" + code, JSON.stringify({ pid: person.id, at: Date.now(), ...person.ext ? { ext: true, name: person.name, duo: !!person.duo } : {} }), { expirationTtl: Math.round(LINK_TTL / 1e3) });
   return { bot: "@" + me2.username, link: `https://t.me/${me2.username}?start=${code}`, valid_days: 14 };
 }
-var isDuoPerson = (p, env) => p?.role === "owner" && list(p.email).some((e) => list(env.DUO_EMAILS).includes(e));
+var isDuoPerson = (p, env) => p?.role === "owner" && list2(p.email).some((e) => list2(env.DUO_EMAILS).includes(e));
 async function tgWebhook(request, env) {
   const ok2 = () => new Response("ok");
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
@@ -5479,6 +5647,7 @@ async function tgWebhook(request, env) {
         ...L.ext ? { ext: true, duo: !!L.duo } : {}
       });
       await say(`\u0413\u043E\u0442\u043E\u0432\u043E, ${p2.name}! \u0422\u0435\u043F\u0435\u0440 \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F \u0432\u0456\u0434 \u0444\u0456\u0440\u043C\u0438 \u043F\u0440\u0438\u0445\u043E\u0434\u0438\u0442\u0438\u043C\u0443\u0442\u044C \u0441\u044E\u0434\u0438. \u041C\u043E\u0436\u0435\u0442\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u0442\u0443\u0442 \u2014 \u043C\u0438 \u043F\u043E\u0431\u0430\u0447\u0438\u043C\u043E.`);
+      if (!L.ext && p2.role === "owner") await say(OWNER_HELP);
       return ok2();
     }
     const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
@@ -5495,6 +5664,21 @@ async function tgWebhook(request, env) {
       return ok2();
     }
     const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
+    if (p?.role === "owner") {
+      const c = ownerCtx(fs, p, env);
+      const coll = c.props.duo ? "duo_owner_msgs" : "owner_msgs";
+      let ans = null;
+      if (text && !m.photo && !m.document && !m.voice) {
+        try {
+          ans = await ownerAnswer(text, c, String(p.name || ""));
+        } catch (e) {
+          ans = "\u041D\u0435 \u0432\u0438\u0439\u0448\u043B\u043E \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u0438: " + String(e?.message || e).slice(0, 200);
+        }
+      }
+      await fs.add(coll, { pid: link.id, from: String(p.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: ans ? "auto" : "new", ...ans ? { answer: ans.slice(0, 1500) } : {} });
+      await say(ans ? ans.slice(0, 4e3) : "\u0417\u0430\u043F\u0438\u0441\u0430\u0432 \u2705 Claude \u0440\u043E\u0437\u0431\u0435\u0440\u0435 \u0439 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u044C. \u0429\u043E \u044F \u0432\u043C\u0456\u044E \u043E\u0434\u0440\u0430\u0437\u0443 \u2014 \u043D\u0430\u043F\u0438\u0448\u0438 \xAB\u0434\u043E\u043F\u043E\u043C\u043E\u0433\u0430\xBB.");
+      return ok2();
+    }
     await fs.add("inbox", {
       site: "",
       siteName: "",
@@ -5568,7 +5752,7 @@ function slim(p, source) {
 function hay(c) {
   return low([c.name, c.org, c.nick, ...c.emails, ...c.phones.map((p) => p.number)].join(" "));
 }
-function score(c, words, qd) {
+function score2(c, words, qd) {
   const h = hay(c);
   let s = words.filter((w) => h.includes(w)).length;
   if (qd.length >= 5 && c.phones.some((p) => digits(p.number).includes(qd))) s += 10;
@@ -5581,8 +5765,8 @@ async function searchContacts(env, refresh, query, limit = 10) {
   const words = low(q).split(/[\s,.;:«»"'()]+/).filter((w) => w.length >= 2);
   const qd = digits(q);
   const found = /* @__PURE__ */ new Map();
-  const add = (list3, src) => {
-    for (const r of list3 || []) {
+  const add = (list4, src) => {
+    for (const r of list4 || []) {
       const p = r.person || r;
       if (p?.resourceName && !found.has(p.resourceName)) found.set(p.resourceName, slim(p, src));
     }
@@ -5599,7 +5783,7 @@ async function searchContacts(env, refresh, query, limit = 10) {
   if (words.length > 1) for (const w of words.filter((w2) => w2.length >= 3).slice(0, 4))
     add((await gget(tok, "people:searchContacts", { query: w, readMask: MASK, pageSize: "30" })).results, "contacts");
   let scanned = false;
-  if (![...found.values()].some((c) => score(c, words, qd) > 0)) {
+  if (![...found.values()].some((c) => score2(c, words, qd) > 0)) {
     scanned = true;
     let page = "";
     for (let i = 0; i < 2; i++) {
@@ -5609,7 +5793,7 @@ async function searchContacts(env, refresh, query, limit = 10) {
       if (!page) break;
     }
   }
-  const rows = [...found.values()].map((c) => ({ c, s: score(c, words, qd) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (a.c.source === "contacts" ? -1 : 1) - (b.c.source === "contacts" ? -1 : 1) || a.c.name.localeCompare(b.c.name, "uk"));
+  const rows = [...found.values()].map((c) => ({ c, s: score2(c, words, qd) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (a.c.source === "contacts" ? -1 : 1) - (b.c.source === "contacts" ? -1 : 1) || a.c.name.localeCompare(b.c.name, "uk"));
   const best = rows.length ? rows[0].s : 0;
   const lim = Math.max(1, Math.min(Number(limit) || 10, 30));
   return {
@@ -6135,8 +6319,8 @@ var EXTRA = [
       if (!neg) {
         const { people, rows } = await workerLedger(c, p.id);
         const x = totals(rows, people)[p.id];
-        const debt = x ? Math.round(x.acc - x.paid) : 0;
-        if (debt > 0 && !a.confirm_debt) return { ok: false, needs_confirm: true, message: `${p.name}: \u0443\u0436\u0435 \u0432\u0438\u043D\u043D\u0456 ${debt} \u0433\u0440\u043D. \u0426\u0435 \u043D\u043E\u0432\u0430 \u0440\u043E\u0431\u043E\u0442\u0430 (\u0431\u043E\u0440\u0433 \u0437\u0440\u043E\u0441\u0442\u0435 \u0434\u043E ${debt + amount}${a.pay_now ? ", \u0430 \u043D\u043E\u0432\u0443 \u0441\u0443\u043C\u0443 \u0432\u0438\u043F\u043B\u0430\u0447\u0435\u043D\u043E \u043E\u0434\u0440\u0430\u0437\u0443" : ""})? \u042F\u043A\u0449\u043E \u0436 \u0432\u0438 \u0432\u0456\u0434\u0434\u0430\u0454\u0442\u0435 \u0433\u0440\u043E\u0448\u0456 \u0437\u0430 \u0432\u0436\u0435 \u043D\u0430\u0440\u0430\u0445\u043E\u0432\u0430\u043D\u0435 \u2014 \u0446\u0435 \u0432\u0438\u043F\u043B\u0430\u0442\u0430 (oblik_add_payment).` };
+        const debt2 = x ? Math.round(x.acc - x.paid) : 0;
+        if (debt2 > 0 && !a.confirm_debt) return { ok: false, needs_confirm: true, message: `${p.name}: \u0443\u0436\u0435 \u0432\u0438\u043D\u043D\u0456 ${debt2} \u0433\u0440\u043D. \u0426\u0435 \u043D\u043E\u0432\u0430 \u0440\u043E\u0431\u043E\u0442\u0430 (\u0431\u043E\u0440\u0433 \u0437\u0440\u043E\u0441\u0442\u0435 \u0434\u043E ${debt2 + amount}${a.pay_now ? ", \u0430 \u043D\u043E\u0432\u0443 \u0441\u0443\u043C\u0443 \u0432\u0438\u043F\u043B\u0430\u0447\u0435\u043D\u043E \u043E\u0434\u0440\u0430\u0437\u0443" : ""})? \u042F\u043A\u0449\u043E \u0436 \u0432\u0438 \u0432\u0456\u0434\u0434\u0430\u0454\u0442\u0435 \u0433\u0440\u043E\u0448\u0456 \u0437\u0430 \u0432\u0436\u0435 \u043D\u0430\u0440\u0430\u0445\u043E\u0432\u0430\u043D\u0435 \u2014 \u0446\u0435 \u0432\u0438\u043F\u043B\u0430\u0442\u0430 (oblik_add_payment).` };
       }
       const now = Date.now();
       const w = await who(c);
@@ -6353,8 +6537,8 @@ var EXTRA = [
       const f = await c.fs.get(cn, a.fin_id);
       if (!f) throw new Error("\u0417\u0430\u043F\u0438\u0441 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E \u0432 \u0431\u0430\u0437\u0456 " + b);
       if (f.taxOf) throw new Error("\u0426\u0435 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u043D\u0438\u0439 \u043F\u043E\u0434\u0430\u0442\u043E\u043A \u2014 \u0432\u0438\u0434\u0430\u043B\u0456\u0442\u044C \u0441\u0430\u043C \u043F\u0440\u0438\u0445\u0456\u0434 \u0430\u0431\u043E \u0437\u043C\u0456\u043D\u0456\u0442\u044C \u0439\u043E\u0433\u043E");
-      const list3 = [f];
-      if (f.pair) list3.push(...(await c.fs.query(cn, [["pair", "EQUAL", f.pair]], 5)).filter((x) => x.id !== f.id));
+      const list4 = [f];
+      if (f.pair) list4.push(...(await c.fs.query(cn, [["pair", "EQUAL", f.pair]], 5)).filter((x) => x.id !== f.id));
       const tx = await c.fs.get(cn, f.id + "_tax");
       const now = Date.now();
       const del = col(c, "del", b);
@@ -6362,11 +6546,11 @@ var EXTRA = [
         await delDoc(c, b, "fin", tx.id, tx);
         await c.fs.set(del, tx.id, { at: now, fromSheet: false, amount: tx.amount, date: tx.date || "" });
       }
-      for (const x of list3) {
+      for (const x of list4) {
         await delDoc(c, b, "fin", x.id, x);
         await c.fs.set(del, x.id, { at: now, fromSheet: (+x.createdAt || 0) < 1e12, amount: x.amount, date: x.date || "" });
       }
-      return { ok: true, deleted: list3.map((x) => x.id).concat(tx ? [tx.id] : []) };
+      return { ok: true, deleted: list4.map((x) => x.id).concat(tx ? [tx.id] : []) };
     }
   },
   {
@@ -6787,11 +6971,14 @@ var TG_TOOLS = [
       await audit(c, duoTo && c.props.duo ? "duo" : "trio", "tg_send", p.id, { to: p.name, text });
       const answered = [];
       for (const qid of (Array.isArray(a.answers) ? a.answers : []).map(String).slice(0, 50)) {
-        const qc = p.ext && p.duo ? "duo_tg_inbox" : "inbox";
-        const q = await c.fs.get(qc, qid).catch(() => null);
-        if (q && (q.rid || q.pid) === p.id) {
-          await c.fs.update(qc, qid, qc === "inbox" ? { status: "done" } : { status: "answered", answeredAt: Date.now() });
-          answered.push(qid);
+        const cols = p.ext && p.duo ? ["duo_tg_inbox"] : ["inbox", "owner_msgs", ...c.props.duo ? ["duo_owner_msgs"] : []];
+        for (const qc of cols) {
+          const q = await c.fs.get(qc, qid).catch(() => null);
+          if (q && (q.rid || q.pid) === p.id) {
+            await c.fs.update(qc, qid, qc === "inbox" ? { status: "done" } : { status: "answered", answeredAt: Date.now() });
+            answered.push(qid);
+            break;
+          }
         }
       }
       return { ok: true, sent_to: p.name, message_id: r.message_id, ...answered.length ? { answered } : {} };
@@ -6804,7 +6991,11 @@ var TG_TOOLS = [
     run: async (a, c) => {
       const p = await tgRecipient(c, a.person_id);
       const n = Math.min(100, Math.max(1, +a.limit || 20));
-      const inc = p.ext && p.duo ? (await c.fs.query("duo_tg_inbox", [["rid", "EQUAL", p.id]], 300)).map((q) => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status })) : (await c.fs.query("inbox", [["pid", "EQUAL", p.id]], 300)).filter((q) => q.src === "telegram").map((q) => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status === "new" ? "new" : "answered" }));
+      const inc = p.ext && p.duo ? (await c.fs.query("duo_tg_inbox", [["rid", "EQUAL", p.id]], 300)).map((q) => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status })) : [
+        ...(await c.fs.query("inbox", [["pid", "EQUAL", p.id]], 300)).filter((q) => q.src === "telegram"),
+        ...await c.fs.query("owner_msgs", [["pid", "EQUAL", p.id]], 300),
+        ...c.props.duo ? await c.fs.query("duo_owner_msgs", [["pid", "EQUAL", p.id]], 300) : []
+      ].map((q) => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status === "new" ? "new" : q.status === "auto" ? "auto" : "answered", ...q.answer ? { bot_answer: q.answer } : {} }));
       if (a.only_new) {
         const rows2 = inc.filter((x) => x.status === "new").sort((x, y) => x.at - y.at);
         return { person: p.name, new_messages: rows2.slice(-n) };
@@ -6820,6 +7011,18 @@ var TG_TOOLS = [
       });
       const rows = [...out, ...inc].sort((x, y) => x.at - y.at).slice(-n);
       return { person: p.name, messages: rows.map((r) => ({ ...r, when: new Date(r.at).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) })) };
+    }
+  },
+  {
+    name: "oblik_owner_msgs",
+    description: "\u041F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F \u0432\u043B\u0430\u0441\u043D\u0438\u043A\u0456\u0432 (\u0410\u043D\u0434\u0440\u0456\u0439, \u0421\u0435\u0440\u0433\u0456\u0439, \u0414\u043C\u0438\u0442\u0440\u043E) \u0431\u043E\u0442\u0443 \u0444\u0456\u0440\u043C\u0438 \u2014 \u043E\u043A\u0440\u0435\u043C\u0430 \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0456\u044F, \u043D\u0435 \xAB\u0412\u0456\u0434 \u043F\u0440\u0430\u0446\u0456\u0432\u043D\u0438\u043A\u0456\u0432\xBB. \u041F\u0440\u043E\u0441\u0442\u0456 \u043F\u0438\u0442\u0430\u043D\u043D\u044F \u0431\u043E\u0442 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0454 \u0441\u0430\u043C (status auto, answer \u2014 \u0439\u043E\u0433\u043E \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u044C); status new \u2014 \u0447\u0435\u043A\u0430\u0454 \u043D\u0430 Claude. \u0429\u043E\u0431 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u0438 \u2014 oblik_tg_send \u0442\u043E\u043C\u0443 \u0432\u043B\u0430\u0441\u043D\u0438\u043A\u0443 \u0437 answers: [id] (\u0410\u043D\u0434\u0440\u0456\u044E \u2014 \u0446\u0435 \u0439\u043E\u0433\u043E \u0432\u043B\u0430\u0441\u043D\u0430 \u0440\u043E\u0437\u043C\u043E\u0432\u0430; \u0456\u043D\u0448\u0438\u043C \u2014 \u043F\u0456\u0441\u043B\u044F \xAB\u0442\u0430\u043A\xBB \u0410\u043D\u0434\u0440\u0456\u044F).",
+    inputSchema: { type: "object", properties: { only_new: { type: "boolean", default: true }, limit: { type: "number", default: 30 } } },
+    run: async (a, c) => {
+      const n = Math.min(100, Math.max(1, +a.limit || 30));
+      const rows = [];
+      for (const [b, coll] of [["trio", "owner_msgs"], ...c.props.duo ? [["duo", "duo_owner_msgs"]] : []])
+        for (const q of await c.fs.query(coll, a.only_new === false ? [] : [["status", "EQUAL", "new"]], 300)) rows.push({ id: q.id, base: b, person_id: q.pid, from: q.from, text: q.text, status: q.status, at: q.at, ...q.answer ? { bot_answer: q.answer } : {} });
+      return rows.sort((x, y) => x.at - y.at).slice(-n).map((r) => ({ ...r, when: new Date(r.at).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) }));
     }
   },
   {
@@ -6913,12 +7116,12 @@ var mcpHandler = {
 };
 
 // src/index.ts
-var list2 = (s) => String(s || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+var list3 = (s) => String(s || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
 var html = (t, status = 200) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:16px system-ui;padding:24px">${t}</body>`, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 function redirectAllowed(uri, env) {
   try {
     const h = new URL(uri).hostname;
-    const ok2 = list2(env.ALLOWED_REDIRECT_HOSTS).length ? list2(env.ALLOWED_REDIRECT_HOSTS) : ["claude.ai", "claude.com"];
+    const ok2 = list3(env.ALLOWED_REDIRECT_HOSTS).length ? list3(env.ALLOWED_REDIRECT_HOSTS) : ["claude.ai", "claude.com"];
     return new URL(uri).protocol === "https:" && ok2.some((d) => h === d || h.endsWith("." + d));
   } catch {
     return false;
@@ -6964,9 +7167,9 @@ var authHandler = {
       if (!ui.ok) return html("\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043E\u0442\u0440\u0438\u043C\u0430\u0442\u0438 \u0434\u0430\u043D\u0456 \u0430\u043A\u0430\u0443\u043D\u0442\u0430 Google.", 400);
       const u = await ui.json();
       const email = String(u.email || "").toLowerCase();
-      if (!u.email_verified || !list2(env.ALLOWED_EMAILS).includes(email)) return html("\u0426\u044C\u043E\u043C\u0443 \u0430\u043A\u0430\u0443\u043D\u0442\u0443 Google \u0434\u043E\u0441\u0442\u0443\u043F \u0434\u043E \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB \u0447\u0435\u0440\u0435\u0437 Claude \u043D\u0435 \u043D\u0430\u0434\u0430\u043D\u043E.", 403);
+      if (!u.email_verified || !list3(env.ALLOWED_EMAILS).includes(email)) return html("\u0426\u044C\u043E\u043C\u0443 \u0430\u043A\u0430\u0443\u043D\u0442\u0443 Google \u0434\u043E\u0441\u0442\u0443\u043F \u0434\u043E \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB \u0447\u0435\u0440\u0435\u0437 Claude \u043D\u0435 \u043D\u0430\u0434\u0430\u043D\u043E.", 403);
       const req = JSON.parse(saved);
-      const props = { email, name: u.name || "", duo: list2(env.DUO_EMAILS).includes(email), gRefresh: tok.refresh_token || void 0, gScopes: String(tok.scope || "") };
+      const props = { email, name: u.name || "", duo: list3(env.DUO_EMAILS).includes(email), gRefresh: tok.refresh_token || void 0, gScopes: String(tok.scope || "") };
       const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({ request: req, userId: encodeURIComponent(email), metadata: { email }, scope: req.scope || [], props });
       return Response.redirect(redirectTo, 302);
     }
