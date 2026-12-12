@@ -563,12 +563,13 @@ const EXTRA: Tool[] = [
   },
   {
     name: "oblik_save_person",
-    description: "Додати нового працівника/бригаду або змінити картку людини (без person_id — нова). Поля: ім'я, телефон, бригада (crew + members — id учасників), підсобник (helper — розрахунок одразу, без боргів), тестова людина (test), активний. Власників тут не створюють.",
+    description: "Додати нового працівника/бригаду або змінити картку людини (без person_id — нова). Поля: ім'я, телефон, бригада (crew + members — id учасників), підсобник (helper — розрахунок одразу, без боргів), тестова людина (test), активний. Власників тут не створюють; у власника можна змінити телефон, примітку і пошту (email — з неї бот фірми впізнає власника; лише якщо користувач сам її назвав).",
     write: true,
     inputSchema: { type: "object", properties: { person_id: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, crew: { type: "boolean" }, members: { type: "array", items: { type: "string" } },
-      helper: { type: "boolean" }, test: { type: "boolean" }, active: { type: "boolean" }, note: { type: "string" } } },
+      helper: { type: "boolean" }, test: { type: "boolean" }, active: { type: "boolean" }, note: { type: "string" }, email: { type: "string", description: "лише для власника" } } },
     run: async (a, c) => {
       const up: any = {};
+      if (a.email !== undefined) { const e = String(a.email).trim().toLowerCase(); if (!/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/.test(e)) throw new Error("Пошта у форматі name@example.com"); up.email = e; }
       if (a.name !== undefined) { const n = String(a.name).trim(); if (!n) throw new Error("Ім'я не може бути порожнім"); up.name = n; }
       if (a.phone !== undefined) up.phone = String(a.phone).trim();
       if (a.note !== undefined) up.note = String(a.note).trim();
@@ -582,7 +583,12 @@ const EXTRA: Tool[] = [
         const d = { name: up.name, phone: up.phone || "", role: "worker", since: todayKyiv(), phones: [], crew: !!up.crew, helper: !!up.helper, test: !!up.test, members: up.members || [], active: up.active !== false, ...(up.note ? { note: up.note } : {}), ...(await who(c)), createdAt: Date.now() };
         return { ok: true, id: await addDoc(c, "trio", "people", d) };
       }
-      const p = await needPerson(c, a.person_id); if (p.role === "owner" && Object.keys(up).some(k => !["phone", "note"].includes(k))) throw new Error("У власника тут можна змінити лише телефон і примітку");
+      const p = await needPerson(c, a.person_id); if (p.role === "owner" && Object.keys(up).some(k => !["phone", "note", "email"].includes(k))) throw new Error("У власника тут можна змінити лише телефон, примітку і пошту");
+      if (up.email !== undefined) {
+        if (p.role !== "owner") throw new Error("Пошту тут можна вказати лише власнику");
+        if (!c.props.duo) throw new Error("Пошту власника може змінити лише власник общаку");
+        const taken = (await c.fs.all("people")).find(o => o.id !== p.id && String(o.email || "").toLowerCase().split(/[\s,;]+/).includes(up.email)); if (taken) throw new Error(`Ця пошта вже в картці «${taken.name}»`);
+      }
       if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
       up.updatedAt = Date.now(); await updDoc(c, "trio", "people", p.id, up, p); return { ok: true, id: p.id };
     },

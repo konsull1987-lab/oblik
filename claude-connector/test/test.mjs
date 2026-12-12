@@ -257,6 +257,11 @@ const vul = await tool(L.token, "oblik_tg_unlink", { person_id: vxt.data.recipie
   const ans = await tool(L.token, "oblik_tg_send", { person_id: "dmytro", text: "Цемент замовлю завтра", confirmed: true, answers: [dq[0]] });
   assert(!ans.err && db.owner_msgs[dq[0]].status === "answered", "відповідь Дмитру позначає його повідомлення");
   globalThis.__ownerDq = dq[0];
+  delete db.people.serhiy.email; await hook(msg(889, "об'єкт дача")); assert(/не знайшов/.test(tgCalls.filter(x => x.method === "sendMessage" && x.chat_id === "889").pop().text), "Сергій без пошти в картці — общаку не бачить");
+  const se = await tool(L.token, "oblik_save_person", { person_id: "serhiy", email: "Serhiy@x.com" }); assert(!se.err && db.people.serhiy.email === "serhiy@x.com", "пошта власнику");
+  await hook(msg(889, "об'єкт дача")); assert(/Дача С\./.test(tgCalls.filter(x => x.method === "sendMessage" && x.chat_id === "889").pop().text), "Сергій з поштою — бачить общак");
+  const se2 = await tool(L.token, "oblik_save_person", { person_id: "dmytro", email: "andriy@x.com" }); assert(se2.err && /вже в картці/.test(se2.text), "чужу пошту власнику не вписати");
+  const se3 = await tool(L.token, "oblik_save_person", { person_id: "p1", email: "i@x.com" }); assert(se3.err, "пошта лише власникам");
 }
 
 // ---- Google Контакти ----
@@ -324,7 +329,8 @@ log.length = 0; const dts = await tool(D.token, "oblik_tg_send", { person_id: "p
 const dv = await tool(D.token, "oblik_tg_send", { person_id: vid, text: "x" }); const dvs = await tool(D.token, "oblik_tg_status", {});
 assert(dv.err && !dvs.err && !dvs.data.linked.some(x => x.name === "Віра"), "без общаку: Віри (общак) не видно і не написати");
 { const dh = await tool(D.token, "oblik_tg_history", { person_id: vid }); assert(dh.err, "без общаку: листування з Вірою не прочитати"); }
-{ const dom = await tool(D.token, "oblik_owner_msgs", { only_new: false }); assert(!dom.err && dom.data.items.length && dom.data.items.every(x => x.base === "trio" && x.from === "Дмитро"), "без общаку: лише повідомлення власників зі спільної бази"); }
+{ const dom = await tool(D.token, "oblik_owner_msgs", { only_new: false }); assert(!dom.err && dom.data.items.length && dom.data.items.every(x => x.base === "trio" && x.from !== "Андрій") && dom.data.items.some(x => x.from === "Дмитро"), "без общаку: лише повідомлення власників зі спільної бази"); }
+{ const dse = await tool(D.token, "oblik_save_person", { person_id: "dmytro", email: "serhiy@x.com" }); assert(dse.err, "без общаку: пошту власника не змінити"); }
 const dvl = await tool(D.token, "oblik_tg_link", { name: "Х", duo_ok: true }); assert(dvl.err, "без общаку: отримувача для общаку не створити");
 const dsf = await tool(D.token, "oblik_find_sites", {}); assert(!dsf.err && !dsf.data.items.some(s => s.base === "duo"), "без общаку: пошук лише по спільній базі");
 // Чужий акаунт і чужий застосунок
