@@ -5,7 +5,7 @@ import { Fs, FsEnv } from "./firestore";
 
 export interface TgEnv extends FsEnv { TELEGRAM_BOT_TOKEN?: string; OAUTH_KV: KVNamespace; DUO_EMAILS?: string }
 
-const CHATS = "tg_chats"; // id документа = id людини в people
+const CHATS = "tg_chats"; // id документа = id людини в people, або ext_… для отримувача без картки (напр. Віра)
 const LINK_TTL = 14 * 864e5;
 const list = (s?: string) => String(s || "").split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 
@@ -54,11 +54,13 @@ export async function ensureWebhook(env: TgEnv, origin: string) {
 const randCode = () => { const b = crypto.getRandomValues(new Uint8Array(12)); let s = ""; for (const x of b) s += String.fromCharCode(x);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 
-export async function makeLink(env: TgEnv, origin: string, person: { id: string; name: string }) {
+export const isExt = (id: string) => /^ext_[a-z0-9]{6,}$/.test(String(id || ""));
+
+export async function makeLink(env: TgEnv, origin: string, person: { id: string; name: string; ext?: boolean; duo?: boolean }) {
   const me = await botInfo(env);
   await ensureWebhook(env, origin);
   const code = randCode();
-  await env.OAUTH_KV.put("tg:link:" + code, JSON.stringify({ pid: person.id, at: Date.now() }), { expirationTtl: Math.round(LINK_TTL / 1000) });
+  await env.OAUTH_KV.put("tg:link:" + code, JSON.stringify({ pid: person.id, at: Date.now(), ...(person.ext ? { ext: true, name: person.name, duo: !!person.duo } : {}) }), { expirationTtl: Math.round(LINK_TTL / 1000) });
   return { bot: "@" + me.username, link: `https://t.me/${me.username}?start=${code}`, valid_days: 14 };
 }
 
@@ -88,16 +90,19 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
         return ok();
       }
       await env.OAUTH_KV.delete("tg:link:" + code);
-      const { pid } = JSON.parse(raw); const p = await fs.get("people", pid);
+      const L = JSON.parse(raw); const pid = String(L.pid || "");
+      const p = L.ext && isExt(pid) ? { name: String(L.name || "") } : await fs.get("people", pid);
       if (!p) { await say("Посилання застаріло. Попросіть нове."); return ok(); }
       await fs.set(CHATS, pid, { chat_id: chatId, tg_user_id: String(m.from?.id || ""), username: m.from?.username || "", tg_name: [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" "),
-        name: p.name || "", linkedAt: Date.now() });
+        name: p.name || "", linkedAt: Date.now(), ...(L.ext ? { ext: true, duo: !!L.duo } : {}) });
       await say(`Готово, ${p.name}! Тепер повідомлення від фірми приходитимуть сюди. Можете відповідати тут — ми побачимо.`);
       return ok();
     }
     const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
     if (!link) { await say("Це бот будівельної фірми. Щоб писати сюди, попросіть у власника фірми персональне посилання."); return ok(); }
-    const p = await fs.get("people", link.id).catch(() => null);
+    // отримувач з общаку на двох (не з картки): його відповіді не йдуть у спільні «Від працівників»
+    if (link.ext && link.duo) { await say("Цей бот лише надсилає повідомлення. З питаннями пишіть власнику фірми напряму."); return ok(); }
+    const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
     const extra = m.photo ? "📷 Фото в Telegram" : m.document ? "📎 Файл у Telegram: " + (m.document.file_name || "") : m.voice ? "🎤 Голосове в Telegram" : "";
     const body = [text, extra].filter(Boolean).join("\n").slice(0, 4000);
     if (!body) return ok();
