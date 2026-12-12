@@ -64,6 +64,8 @@ globalThis.fetch = async (input, init = {}) => {
   if (u.host === "firestore.googleapis.com") {
     if (req.headers.get("Authorization") !== "Bearer fstok") return J({}, 401);
     const path = decodeURIComponent(u.pathname).split("/documents")[1] || "";
+    if (u.pathname.endsWith(":commit")) { for (const w of JSON.parse(body).writes) { const nm = (w.delete || w.update.name).split("/documents/")[1].split("/"), [c, id] = nm;
+        if (w.delete) { if (db[c]) delete db[c][id]; log.push("del:" + c + "/" + id); } else { (db[c] ||= {})[id] = dec({ mapValue: { fields: w.update.fields } }); log.push("set:" + c + "/" + id); } } return J({ writeResults: [] }); }
     if (u.pathname.endsWith(":runQuery")) { const q = JSON.parse(body).structuredQuery; const c = q.from[0].collectionId; log.push("query:" + c);
       const fs = !q.where ? [] : q.where.fieldFilter ? [q.where.fieldFilter] : q.where.compositeFilter.filters.map(f => f.fieldFilter);
       let rows = Object.keys(db[c] || {}).filter(id => fs.every(f => { const v = db[c][id][f.field.fieldPath], w = dec(f.value);
@@ -240,6 +242,22 @@ peopleOff = true; const cs5 = await tool(L.token, "oblik_contacts_search", { que
   for (let i = 0; i < 30; i++) delete db.fin["z" + i]; delete db.tasks.old1; delete db.tasks.old2;
 }
 
+// Лише зміни: конектор позначає час зміни (_u) і лишає позначку видалення (tomb), а назовні _u не показує
+{
+  const ct = await tool(L.token, "oblik_create_task", { title: "Перевірка _u", date: "2026-12-12" });
+  const tid = ct.data?.id || Object.keys(db.tasks).find(k => db.tasks[k].title === "Перевірка _u");
+  assert(tid && typeof db.tasks[tid]._u === "number", "нова справа має час зміни _u");
+  const u0 = db.tasks[tid]._u; await new Promise(r => setTimeout(r, 5));
+  await tool(L.token, "oblik_set_task_done", { task_id: tid, done: true });
+  assert(db.tasks[tid]._u > u0, "зміна справи оновлює _u");
+  const lt = await tool(L.token, "oblik_list_tasks", { from: "2026-12-01", to: "2026-12-31" });
+  assert(!lt.err && !/"_u"/.test(JSON.stringify(lt.data ?? lt)), "назовні _u не показується");
+  await tool(L.token, "oblik_delete_task", { task_id: tid });
+  assert(!db.tasks[tid] && db.tomb?.["tasks__" + tid]?.col === "tasks", "видалення лишає позначку tomb");
+  const before = Object.keys(db.duo_tomb || {}).length, k = "dz1"; db.duo_fin[k] = { type: "out", amount: 10, date: "2026-12-12", owner: "andriy" };
+  const dd = await tool(L.token, "oblik_delete_fin", { fin_id: k, base: "duo" });
+  assert(!dd.err && !db.duo_fin[k] && Object.keys(db.duo_tomb || {}).length > before, "видалення в общаку — позначка в duo_tomb");
+}
 // Користувач без общаку (як Дмитро)
 googleUser = { email: "dima@x.com", email_verified: true }; log.length = 0;
 const D = await login(); assert(!!D.token, "вхід без общаку");

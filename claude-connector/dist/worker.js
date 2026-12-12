@@ -5275,6 +5275,12 @@ var docId = (name) => name.split("/").pop();
 var DICT = /* @__PURE__ */ new Set(["people", "sites", "duo_sites", "partners", "tools"]);
 var DICT_TTL = 6e4;
 var shared = /* @__PURE__ */ new Map();
+var DELTA = /* @__PURE__ */ new Set(["tools", "people", "partners", "sites", "fin", "fops", "clients", "docs", "contracts", "tasks", "inbox", "moves", "duo_sites", "duo_fin", "duo_docs", "duo_contracts", "duo_tasks"]);
+var stamp = (col2, d) => DELTA.has(col2) ? { ...d, _u: Date.now() } : d;
+var unstamp = (x) => {
+  if (x && "_u" in x) delete x._u;
+  return x;
+};
 var Fs = class {
   constructor(env) {
     this.env = env;
@@ -5295,7 +5301,7 @@ var Fs = class {
   async get(col2, id) {
     const d = await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}`);
     this.reads++;
-    return d ? { id: docId(d.name), ...fromFields(d.fields) } : null;
+    return d ? unstamp({ id: docId(d.name), ...fromFields(d.fields) }) : null;
   }
   // запит з фільтрами (поле, оператор, значення): оператори EQUAL, NOT_EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
   // orderBy — [поле, "DESCENDING" | "ASCENDING"]. Firestore рахує читання за кожен повернутий документ, тож фільтруємо на сервері.
@@ -5306,7 +5312,7 @@ var Fs = class {
     else if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: "AND", filters } };
     if (orderBy) structuredQuery.orderBy = [{ field: { fieldPath: orderBy[0] }, direction: orderBy[1] }];
     const res = await this.call(`${this.base}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery }) });
-    const rows = (res || []).filter((x) => x.document).map((x) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+    const rows = (res || []).filter((x) => x.document).map((x) => unstamp({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
     this.reads += Math.max(1, rows.length);
     return rows;
   }
@@ -5330,12 +5336,14 @@ var Fs = class {
   }
   async add(col2, data) {
     this.touched(col2);
+    data = stamp(col2, data);
     const d = await this.call(`${this.base}/${col2}`, { method: "POST", body: JSON.stringify({ fields: toFields(data) }) });
     return docId(d.name);
   }
   // оновлює лише вказані поля; документ має існувати
   async update(col2, id, data) {
     this.touched(col2);
+    data = stamp(col2, data);
     const mask = Object.keys(data).map((k) => "updateMask.fieldPaths=" + encodeURIComponent("`" + k.replace(/`/g, "") + "`")).join("&");
     const d = await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     if (!d) throw new Error("\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E: " + col2 + "/" + id);
@@ -5344,11 +5352,21 @@ var Fs = class {
   // створює або повністю перезаписує документ із заданим id
   async set(col2, id, data) {
     this.touched(col2);
+    data = stamp(col2, data);
     await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     return true;
   }
   async delete(col2, id) {
     this.touched(col2);
+    if (DELTA.has(col2)) {
+      const tomb = col2.startsWith("duo_") ? "duo_tomb" : "tomb";
+      const name = (c, i) => `${this.base.replace(/^https:\/\/firestore\.googleapis\.com\/v1\//, "")}/${c}/${i}`;
+      await this.call(`${this.base}:commit`, { method: "POST", body: JSON.stringify({ writes: [
+        { delete: name(col2, id) },
+        { update: { name: name(tomb, col2 + "__" + id), fields: toFields({ col: col2, id, _u: Date.now() }) } }
+      ] }) });
+      return true;
+    }
     await this.call(`${this.base}/${col2}/${encodeURIComponent(id)}`, { method: "DELETE" });
     return true;
   }
@@ -5627,7 +5645,7 @@ function todayKyiv(offsetDays = 0) {
 var isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 var isTime = (s) => s === void 0 || s === "" || typeof s === "string" && /^\d{2}:\d{2}$/.test(s);
 var visible = (t, c) => !t.priv || !!c.env.OWNER_UID && t.priv === c.env.OWNER_UID;
-var stamp = () => {
+var stamp2 = () => {
   const now = Date.now();
   return { by: "claude", byName: "Claude", viaClaude: true, createdAt: now, updatedAt: now };
 };
@@ -5763,7 +5781,7 @@ var BASE_TOOLS = [
       const b = one(c, a.base);
       if (!String(a.title || "").trim() || !isDate(a.date) || !isTime(a.time_from) || !isTime(a.time_to)) throw new Error("\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u043D\u0430\u0437\u0432\u0443, \u0434\u0430\u0442\u0443 (YYYY-MM-DD) \u0456 \u0447\u0430\u0441 (HH:MM)");
       if (a.site_id && !await c.fs.get(col(c, "sites", b), a.site_id)) throw new Error("\u041E\u0431'\u0454\u043A\u0442 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E \u0432 \u0431\u0430\u0437\u0456 " + b);
-      const d = { title: String(a.title).trim().slice(0, 2e3), date: a.date, from: a.time_from || "", to: a.time_to || "", who: a.who_person_id || "", site: a.site_id || "", done: false, ...stamp() };
+      const d = { title: String(a.title).trim().slice(0, 2e3), date: a.date, from: a.time_from || "", to: a.time_to || "", who: a.who_person_id || "", site: a.site_id || "", done: false, ...stamp2() };
       const id = await c.fs.add(col(c, "tasks", b), d);
       await audit(c, b, "create_task", id, d);
       return { ok: true, id, base: b };
@@ -5818,7 +5836,7 @@ var BASE_TOOLS = [
         contacts: [],
         contract: +a.contract || 0,
         order,
-        ...stamp()
+        ...stamp2()
       };
       const id = await c.fs.add(col(c, "sites", b), d);
       await audit(c, b, "create_site", id, d);

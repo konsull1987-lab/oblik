@@ -83,6 +83,10 @@ const DICT = new Set(["people", "sites", "duo_sites", "partners", "tools"]);
 const DICT_TTL = 60_000;
 const shared = new Map<string, { rows: any[]; exp: number }>();
 export function clearShared() { shared.clear(); }
+// «лише зміни» в застосунку: кожен запис у ці колекції отримує _u (час зміни, мс), кожне видалення — позначку в tomb / duo_tomb
+export const DELTA = new Set(["tools", "people", "partners", "sites", "fin", "fops", "clients", "docs", "contracts", "tasks", "inbox", "moves", "duo_sites", "duo_fin", "duo_docs", "duo_contracts", "duo_tasks"]);
+const stamp = (col: string, d: Record<string, any>) => DELTA.has(col) ? { ...d, _u: Date.now() } : d;
+const unstamp = (x: any) => { if (x && "_u" in x) delete x._u; return x; };
 
 export class Fs {
   reads = 0;
@@ -98,7 +102,7 @@ export class Fs {
   }
   async get(col: string, id: string): Promise<any> {
     const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`); this.reads++;
-    return d ? { id: docId(d.name), ...fromFields(d.fields) } : null;
+    return d ? unstamp({ id: docId(d.name), ...fromFields(d.fields) }) : null;
   }
   // запит з фільтрами (поле, оператор, значення): оператори EQUAL, NOT_EQUAL, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL, ...
   // orderBy — [поле, "DESCENDING" | "ASCENDING"]. Firestore рахує читання за кожен повернутий документ, тож фільтруємо на сервері.
@@ -109,7 +113,7 @@ export class Fs {
     else if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: "AND", filters } };
     if (orderBy) structuredQuery.orderBy = [{ field: { fieldPath: orderBy[0] }, direction: orderBy[1] }];
     const res = await this.call(`${this.base}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery }) });
-    const rows = (res || []).filter((x: any) => x.document).map((x: any) => ({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
+    const rows = (res || []).filter((x: any) => x.document).map((x: any) => unstamp({ id: docId(x.document.name), ...fromFields(x.document.fields) }));
     this.reads += Math.max(1, rows.length);
     return rows;
   }
@@ -124,13 +128,13 @@ export class Fs {
   }
   private touched(col: string) { this.memo.delete(col); shared.delete(col); }
   async add(col: string, data: Record<string, any>) {
-    this.touched(col);
+    this.touched(col); data = stamp(col, data);
     const d = await this.call(`${this.base}/${col}`, { method: "POST", body: JSON.stringify({ fields: toFields(data) }) });
     return docId(d.name);
   }
   // оновлює лише вказані поля; документ має існувати
   async update(col: string, id: string, data: Record<string, any>) {
-    this.touched(col);
+    this.touched(col); data = stamp(col, data);
     const mask = Object.keys(data).map(k => "updateMask.fieldPaths=" + encodeURIComponent("`" + k.replace(/`/g, "") + "`")).join("&");
     const d = await this.call(`${this.base}/${col}/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     if (!d) throw new Error("Документ не знайдено: " + col + "/" + id);
@@ -138,12 +142,22 @@ export class Fs {
   }
   // створює або повністю перезаписує документ із заданим id
   async set(col: string, id: string, data: Record<string, any>) {
-    this.touched(col);
+    this.touched(col); data = stamp(col, data);
     await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) });
     return true;
   }
   async delete(col: string, id: string) {
     this.touched(col);
+    if (DELTA.has(col)) {
+      // видалення й позначка для застосунку — одним пакетом
+      const tomb = col.startsWith("duo_") ? "duo_tomb" : "tomb";
+      const name = (c: string, i: string) => `${this.base.replace(/^https:\/\/firestore\.googleapis\.com\/v1\//, "")}/${c}/${i}`;
+      await this.call(`${this.base}:commit`, { method: "POST", body: JSON.stringify({ writes: [
+        { delete: name(col, id) },
+        { update: { name: name(tomb, col + "__" + id), fields: toFields({ col, id, _u: Date.now() }) } },
+      ] }) });
+      return true;
+    }
     await this.call(`${this.base}/${col}/${encodeURIComponent(id)}`, { method: "DELETE" });
     return true;
   }
