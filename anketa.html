@@ -195,7 +195,7 @@ $("#go").onclick=async()=>{ if(!check()) return; const b=$("#go"); b.disabled=tr
   try{ const {fs,collection,addDoc,uid}=await firebase();
     let photos=imgs.map(x=>x.d), max=1280, qual=.62; // документ до 1 МБ — стискаємо фото, поки влізе
     while(photos.join("").length>850000&&max>400){ max-=160; qual=Math.max(.4,qual-.05); photos=[]; for(const x of imgs) photos.push(await shrink(x.f,max,qual)) }
-    await addDoc(collection(fs,"inbox"),{site:"",siteName:"",kind:"lead",text:summary().slice(0,4000),photos,from:F("name").value.trim().slice(0,80),phone:F("phone").value.trim().slice(0,30),lead:lead(),src:"anketa",uid,dev:navigator.userAgent.slice(0,120),at:Date.now(),status:"new"});
+    await addDoc(collection(fs,"inbox"),{_u:Date.now(),site:"",siteName:"",kind:"lead",text:summary().slice(0,4000),photos,from:F("name").value.trim().slice(0,80),phone:F("phone").value.trim().slice(0,30),lead:lead(),src:"anketa",uid,dev:navigator.userAgent.slice(0,120),at:Date.now(),status:"new"});
     try{ localStorage.removeItem(KEY) }catch(_){}
     $("#sendBar").style.display="none";
     $("#app").innerHTML=`<header>${$("header .logo").outerHTML}</header><div class="done"><div class="ic">✓</div><h2>Дякуємо, ${F("name")?.value?.trim()||""}!</h2><p class="lead">Анкету отримали. Подивимося фото й відповіді, підготуємо орієнтовний розрахунок і зв'яжемося з вами.</p></div><footer>ДЕТАЛЬ · студія ремонту · Полтава</footer>`;

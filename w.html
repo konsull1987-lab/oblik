@@ -113,11 +113,11 @@ $("#pfOk").onclick=async()=>{ const name=$("#nm").value.trim(), phone=$("#ph").v
   const skNew=JSON.stringify(skills)!==JSON.stringify(prof.skillsSent||null);
   prof={...prof,name,phone,skills,trade:$("#tr").value.trim(),crew:$("#cr").value.trim(),exp:$("#ex").value.trim(),city:$("#ct").value.trim()};
   if(JOIN&&!prof.joined){ const b=$("#pfOk"); b.disabled=true; b.textContent="Надсилаю…";
-    try{ await addDoc(collection(fs,"inbox"),{site:"",siteName:"",kind:"join",text:"",photos:[],from:name.slice(0,80),phone:phone.slice(0,30),trade:prof.trade.slice(0,60),crew:prof.crew.slice(0,60),exp:String(prof.exp).slice(0,20),city:String(prof.city).slice(0,60),skills,email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"}); prof.joined=1; prof.skillsSent=skills;
+    try{ await addDoc(collection(fs,"inbox"),{_u:Date.now(),site:"",siteName:"",kind:"join",text:"",photos:[],from:name.slice(0,80),phone:phone.slice(0,30),trade:prof.trade.slice(0,60),crew:prof.crew.slice(0,60),exp:String(prof.exp).slice(0,20),city:String(prof.city).slice(0,60),skills,email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"}); prof.joined=1; prof.skillsSent=skills;
       $("#joinRes").innerHTML=`<div class="card ok">✅ Анкету надіслано. Тепер нижче можна надсилати, що треба привезти, обсяги робіт і фото.</div>` }
     catch(e){ b.disabled=false; b.textContent="📨 Надіслати анкету"; $("#joinRes").innerHTML=`<div class="card">❌ Не вдалося (${e.code||e.message}). Спробуйте ще раз.</div>`; return } }
   else if(skNew){ const b=$("#pfOk"); b.disabled=true; b.textContent="Надсилаю…";
-    try{ await addDoc(collection(fs,"inbox"),{site:"",siteName:"",kind:"skills",text:"🛠 Вмію: "+skills.map(k=>(SKILLS.find(x=>x[0]===k)||[,k])[1]).join(", "),photos:[],from:name.slice(0,80),phone:phone.slice(0,30),pid:String(prof.pid||"").slice(0,40),trade:String(prof.trade||"").slice(0,60),skills,email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"}); prof.skillsSent=skills }
+    try{ await addDoc(collection(fs,"inbox"),{_u:Date.now(),site:"",siteName:"",kind:"skills",text:"🛠 Вмію: "+skills.map(k=>(SKILLS.find(x=>x[0]===k)||[,k])[1]).join(", "),photos:[],from:name.slice(0,80),phone:phone.slice(0,30),pid:String(prof.pid||"").slice(0,40),trade:String(prof.trade||"").slice(0,60),skills,email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"}); prof.skillsSent=skills }
     catch(e){ alert("Вміння не надіслано ("+(e.code||e.message)+"). Спробуйте ще раз, коли буде інтернет.") }
     b.disabled=false; b.textContent="Зберегти" }
   try{ localStorage.setItem("wProf",JSON.stringify(prof)) }catch(_){} showProf() };
@@ -141,7 +141,7 @@ $("#send").onclick=async()=>{
   let photos=imgs.map(x=>x.d), max=1280, qual=.6;
   while(photos.join("").length>850000&&max>400){ max-=160; qual=Math.max(.4,qual-.05); photos=[]; for(const x of imgs) photos.push(await shrink(x.f,max,qual)) }
   try{
-    await addDoc(collection(fs,"inbox"),{site,siteName,kind,text:text.slice(0,4000),photos,from:from.slice(0,80),phone:String(prof.phone||"").slice(0,30),trade:String(prof.trade||"").slice(0,60),crew:String(prof.crew||"").slice(0,60),pid:String(prof.pid||"").slice(0,40),email:user?.email||"",uid:user?.uid||"",dev:navigator.userAgent.slice(0,120),at:Date.now(),status:"new"});
+    await addDoc(collection(fs,"inbox"),{_u:Date.now(),site,siteName,kind,text:text.slice(0,4000),photos,from:from.slice(0,80),phone:String(prof.phone||"").slice(0,30),trade:String(prof.trade||"").slice(0,60),crew:String(prof.crew||"").slice(0,60),pid:String(prof.pid||"").slice(0,40),email:user?.email||"",uid:user?.uid||"",dev:navigator.userAgent.slice(0,120),at:Date.now(),status:"new"});
     $("#res").innerHTML=`<div class="card ok">✅ Надіслано. Власники побачать це в застосунку.</div>`;
     $("#tx").value=""; imgs=[]; draw();
   }catch(e){ $("#res").innerHTML=`<div class="card">❌ Не вдалося надіслати (${e.code||e.message}). Перевірте інтернет і спробуйте ще раз.</div>` }
@@ -171,7 +171,7 @@ const D=d=>{ const x=String(d||"").split("-"); return x.length===3?x[2]+"."+x[1]
 const loc=(dt=new Date())=>new Date(dt-dt.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 let cabOff=null, sentT={}, sentA={}, rcOn=false; try{ sentT=JSON.parse(localStorage.getItem("wDoneT")||"{}"); sentA=JSON.parse(localStorage.getItem("wAckT")||"{}") }catch(_){}
 // 🧰 інструмент на мені: «Прийняв» нове і щотижнева перекличка — ідуть власникам повідомленням
-const wSend=(kind,extra,text)=>addDoc(collection(fs,"inbox"),{site:"",siteName:"",kind,text,photos:[],from:String(prof.name||"").slice(0,80),phone:String(prof.phone||"").slice(0,30),pid:String(prof.pid||"").slice(0,40),k:KEY,email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new",...extra});
+const wSend=(kind,extra,text)=>addDoc(collection(fs,"inbox"),{_u:Date.now(),site:"",siteName:"",kind,text,photos:[],from:String(prof.name||"").slice(0,80),phone:String(prof.phone||"").slice(0,30),pid:String(prof.pid||"").slice(0,40),k:KEY,email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new",...extra});
 function toolsCard(x){ const l=x.tools||[]; if(!l.length) return "";
   const nw=l.filter(t=>!t.a&&!sentA[t.id]), old=Date.now()-(+x.chk||0)>6*864e5, row=t=>`<span>${E(t.n)}${t.i?` <span class="m">#${E(t.i)}</span>`:""}${t.q>1?` <b>×${t.q}</b>`:""}${t.s?`<div class="m">🏗️ ${E(t.s)}</div>`:""}</span>`;
   if(rcOn) return `<div class="card" id="rcBox"><b>📋 Перекличка інструменту</b><div class="m" style="margin:6px 0">Торкніться всього, що є на місці. Чого не знайшли — не позначайте.</div>
@@ -250,7 +250,7 @@ function cabDraw(x){ if(!x){ $("#cab").innerHTML=`<div class="card m">📋 Ва�
   $("#cab").querySelectorAll("[data-td]").forEach(b=>b.onclick=async()=>{ const t=(x.tasks||[]).find(y=>y.id===b.dataset.td); if(!t) return;
     if(!(prof.name&&prof.phone)){ $("#pfBox").style.display="block"; alert("Спершу заповніть «Про вас» і натисніть «Зберегти»"); return }
     b.disabled=true; b.textContent="…";
-    try{ await addDoc(collection(fs,"inbox"),{site:"",siteName:t.site||"",kind:"done",text:"✅ Виконано: "+t.title.slice(0,300),photos:[],from:prof.name.slice(0,80),phone:String(prof.phone||"").slice(0,30),pid:String(prof.pid||"").slice(0,40),tid:String(t.id).slice(0,40),email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"});
+    try{ await addDoc(collection(fs,"inbox"),{_u:Date.now(),site:"",siteName:t.site||"",kind:"done",text:"✅ Виконано: "+t.title.slice(0,300),photos:[],from:prof.name.slice(0,80),phone:String(prof.phone||"").slice(0,30),pid:String(prof.pid||"").slice(0,40),tid:String(t.id).slice(0,40),email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"});
       sentT[t.id]=1; try{ localStorage.setItem("wDoneT",JSON.stringify(sentT)) }catch(_){} cabDraw(x) }
     catch(e){ b.disabled=false; b.textContent="✅ Виконав"; alert("Не вдалося ("+(e.code||e.message)+"). Перевірте інтернет.") } }) }
 // ключа немає (відкрили не особисте посилання або інший браузер) → чекаємо, поки власники видадуть його в wlink/{uid}
@@ -259,7 +259,7 @@ function cabWait(){ if(KEY||wlOff||!user) return;
   $("#cab").innerHTML=`<div class="card"><b>💰 Мій розрахунок і завдання</b><div class="m" style="margin:6px 0">Щоб бачити, скільки нараховано й виплачено, натисніть кнопку — власник підтвердить, і все з'явиться тут.</div><button class="btn ghost" id="keyReq" style="width:100%">💰 Хочу бачити свій розрахунок</button></div>`;
   $("#keyReq").onclick=async()=>{ if(!(prof.name&&prof.phone)){ $("#pfBox").style.display="block"; alert("Спершу заповніть «Про вас» і натисніть «Зберегти»"); return }
     const b=$("#keyReq"); b.disabled=true; b.textContent="Надсилаю…";
-    try{ await addDoc(collection(fs,"inbox"),{site:"",siteName:"",kind:"key",text:"💰 Прошу показати мій розрахунок і завдання",photos:[],from:prof.name.slice(0,80),phone:String(prof.phone||"").slice(0,30),pid:String(prof.pid||"").slice(0,40),email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"});
+    try{ await addDoc(collection(fs,"inbox"),{_u:Date.now(),site:"",siteName:"",kind:"key",text:"💰 Прошу показати мій розрахунок і завдання",photos:[],from:prof.name.slice(0,80),phone:String(prof.phone||"").slice(0,30),pid:String(prof.pid||"").slice(0,40),email:user?.email||"",uid:user?.uid||"",at:Date.now(),status:"new"});
       b.textContent="✅ Надіслано — з'явиться, щойно власник відкриє застосунок" }
     catch(e){ b.disabled=false; b.textContent="💰 Хочу бачити свій розрахунок"; alert("Не вдалося ("+(e.code||e.message)+")") } };
   wlOff=onSnapshot(doc(fs,"wlink",user.uid),s=>{ const k=s.exists()&&s.data().k; if(k&&!KEY){ KEY=k; try{ localStorage.setItem("wKey",k) }catch(_){} if(s.data().pid&&!prof.pid){ prof.pid=s.data().pid; try{ localStorage.setItem("wProf",JSON.stringify(prof)) }catch(_){} } try{wlOff()}catch(_){} cabStart() } },()=>{}) }

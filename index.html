@@ -339,25 +339,25 @@ async function init(){
   const timer=setTimeout(()=>{ if(!Object.values(S.loaded).every(Boolean)){ S.slow=true; render(); } },10000);
   const sub=(name,q,fn)=>q.onSnapshot(snap=>{fn(snap); if(!snap.metadata.fromCache){S.loaded[name]=true; if(Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false;S.fromCache=false}} render(); cacheSave();},
     err=>{S.loaded[name]=true; S.err=err?.code||"error"; render();});
-  sub("tools",db.collection("tools"),snap=>{S.tools=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}])); if(/^#t=/.test(location.hash)) setTimeout(hashTool,300)});
-  sub("people",db.collection("people"),snap=>{S.people=new Map(snap.docs.map(d=>{ const x={id:d.id,...d.data()}; if(x.helper===undefined&&/^\s*(підсоб|подсоб|помічник|разнораб|різнороб)/i.test(x.name||"")) x.helper=true; return [d.id,x] })); if(S.B?.trio?.sites) applyBase()});
-  sub("partners",db.collection("partners"),snap=>{S.partners=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]))});
-  sub("sites",db.collection("sites"),snap=>{S.B.trio.sites=new Map(snap.docs.map(d=>[d.id,siteN({id:d.id,...d.data()})]));applyBase()});
-  sub("fin",db.collection("fin"),snap=>{S.B.trio.finRaw=S.B.trio.fin=new Map(snap.docs.map(d=>[d.id,finN({id:d.id,...d.data()})])); S.pend.trio=new Set(snap.docs.filter(d=>d.metadata?.hasPendingWrites).map(d=>d.id)); applyBase(); notifyNew("fin",S.B.trio.finRaw,"trio"); if(!snap.metadata.fromCache) setTimeout(()=>xferRepair("trio"),2000)});
+  sub("tools",db.delta("tools"),snap=>{S.tools=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}])); if(/^#t=/.test(location.hash)) setTimeout(hashTool,300)});
+  sub("people",db.delta("people"),snap=>{S.people=new Map(snap.docs.map(d=>{ const x={id:d.id,...d.data()}; if(x.helper===undefined&&/^\s*(підсоб|подсоб|помічник|разнораб|різнороб)/i.test(x.name||"")) x.helper=true; return [d.id,x] })); if(S.B?.trio?.sites) applyBase()});
+  sub("partners",db.delta("partners"),snap=>{S.partners=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]))});
+  sub("sites",db.delta("sites"),snap=>{S.B.trio.sites=new Map(snap.docs.map(d=>[d.id,siteN({id:d.id,...d.data()})]));applyBase()});
+  sub("fin",db.delta("fin"),snap=>{S.B.trio.finRaw=S.B.trio.fin=new Map(snap.docs.map(d=>[d.id,finN({id:d.id,...d.data()})])); S.pend.trio=new Set(snap.docs.filter(d=>d.metadata?.hasPendingWrites).map(d=>d.id)); applyBase(); notifyNew("fin",S.B.trio.finRaw,"trio"); if(!snap.metadata.fromCache) setTimeout(()=>xferRepair("trio"),2000)});
   // доступ до общаку на двох вирішують правила бази: якщо читати можна — показуємо перемикач
   db.doc("duo_meta/info").get().then(()=>{ S.duoOk=true; S.duoChecked=true; if(S.inboxRaw) S.inbox=S.inboxRaw.filter(ibOk);
     const mk=c=>snap=>{S.B.duo[c]=new Map(snap.docs.map(d=>[d.id,c==="sites"?siteN({id:d.id,...d.data()}):c==="fin"?finN({id:d.id,...d.data()}):{id:d.id,...d.data()}])); if(c==="fin"){ S.B.duo.finRaw=S.B.duo.fin; S.pend.duo=new Set(snap.docs.filter(d=>d.metadata?.hasPendingWrites).map(d=>d.id)); notifyNew("fin",S.B.duo.finRaw,"duo"); if(!snap.metadata?.fromCache) setTimeout(()=>xferRepair("duo"),2000) } applyBase();render()};
     let n=0; const done=()=>{if(++n===2){S.duoLoaded=true;render()}};
     let f1=0,f2=0;
-    db.collection("duo_sites").onSnapshot(s=>{mk("sites")(s);if(!s.metadata.fromCache&&!f1++)done()},()=>{});
-    db.collection("duo_fin").onSnapshot(s=>{mk("fin")(s);if(!s.metadata.fromCache&&!f2++)done()},()=>{});
-    try{ db.collection("duo_tasks").orderBy("date","desc").limit(300).onSnapshot(s=>{ S.tasksD=s.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); render() },()=>{}) }catch(_){}
+    db.delta("duo_sites").onSnapshot(s=>{mk("sites")(s);if(!s.metadata.fromCache&&!f1++)done()},()=>{});
+    db.delta("duo_fin").onSnapshot(s=>{mk("fin")(s);if(!s.metadata.fromCache&&!f2++)done()},()=>{});
+    try{ db.delta("duo_tasks",{order:"date",limit:300}).onSnapshot(s=>{ S.tasksD=s.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); render() },()=>{}) }catch(_){}
     phSub(db,"duo_photos","duo");
-    for(const c of ["docs","contracts"]) db.collection("duo_"+c).onSnapshot(s=>{ S.B.duo[c]=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}])); applyBase(); render() },()=>{});
+    for(const c of ["docs","contracts"]) db.delta("duo_"+c).onSnapshot(s=>{ S.B.duo[c]=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}])); applyBase(); render() },()=>{});
     applyBase(); render();
   }).catch(()=>{ S.duoOk=false; S.duoChecked=true; applyBase(); render(); });
-  for(const c of ["fops","clients"]) sub(c,db.collection(c),snap=>{S[c]=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]))});
-  for(const c of ["docs","contracts"]) sub(c,db.collection(c),snap=>{S.B.trio[c]=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}])); applyBase()});
+  for(const c of ["fops","clients"]) sub(c,db.delta(c),snap=>{S[c]=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]))});
+  for(const c of ["docs","contracts"]) sub(c,db.delta(c),snap=>{S.B.trio[c]=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}])); applyBase()});
   try{ db.doc("meta/backup").get().then(x=>{S.backupAt=x.exists?+x.data().at||0:0; S.backupFullAt=x.exists&&x.data().fullAt!=null?+x.data().fullAt:null;S.backupLoaded=true;render()}).catch(()=>{}) }catch(_){}
   // 🔔 перший запуск: спитати про сповіщення (один раз)
   setTimeout(()=>{ try{ if(!S.canWrite||localStorage.getItem("notifAsked")||!window.Notification||Notification.permission!=="default"||$("#modal").children.length) return;
@@ -372,9 +372,9 @@ async function init(){
   try{ navigator.serviceWorker?.addEventListener("message",e=>{ if(e.data?.job) jobOpen(e.data.job); if(e.data?.site) sitePhotosSoon(e.data.site) }) }catch(_){}
   setTimeout(()=>{ loadSugg().then(render); if(navigator.onLine!==false) setTimeout(()=>tzScan(),8000) },6000);
   phSub(db,"photos","trio");
-  try{ db.collection("inbox").orderBy("at","desc").limit(150).onSnapshot(snap=>{ S.inboxRaw=snap.docs.map(d=>({id:d.id,...d.data()})); S.inbox=S.inboxRaw.filter(ibOk); setTimeout(()=>inboxAutoParse(),1500+Math.random()*3000); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
-  try{ db.collection("tasks").orderBy("date","desc").limit(300).onSnapshot(snap=>{ S.tasksT=snap.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); tasksNotify(); setTimeout(taskNeedsFix,1500); render() },()=>{}) }catch(_){}
-  sub("moves",db.collection("moves").orderBy("at","desc").limit(500),snap=>{S.moves=snap.docs.map(d=>({id:d.id,...d.data()})); notifyNew("moves",new Map(S.moves.map(m=>[m.id,m])),""); setTimeout(toolSiteFix,1500)});
+  try{ db.delta("inbox",{order:"at",limit:150,created:"at"}).onSnapshot(snap=>{ S.inboxRaw=snap.docs.map(d=>({id:d.id,...d.data()})); S.inbox=S.inboxRaw.filter(ibOk); setTimeout(()=>inboxAutoParse(),1500+Math.random()*3000); tasksFromInbox(); skillsFromInbox(); toolsFromInbox(); notifyNew("inbox",new Map(S.inbox.map(m=>[m.id,m])),""); render() },()=>{}) }catch(_){}
+  try{ db.delta("tasks",{order:"date",limit:300}).onSnapshot(snap=>{ S.tasksT=snap.docs.map(d=>({id:d.id,...d.data()})).filter(tkMine); tasksNotify(); setTimeout(taskNeedsFix,1500); render() },()=>{}) }catch(_){}
+  sub("moves",db.delta("moves",{order:"at",limit:500,created:"at"}),snap=>{S.moves=snap.docs.map(d=>({id:d.id,...d.data()})); notifyNew("moves",new Map(S.moves.map(m=>[m.id,m])),""); setTimeout(toolSiteFix,1500)});
 }
 function sitePhotosSoon(id,n=0){ if(site(id)||S.duoOk&&S.B.duo.sites?.has(id)){ closeSheet(); openSitePhotos(id) } else if(n<20) setTimeout(()=>sitePhotosSoon(id,n+1),500) }
 function phSub(db,col,base){ try{ db.collection(col).where("at",">",Date.now()-3*864e5).onSnapshot(s=>{ const m=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data(),base}])); (S.phRecent=S.phRecent||{})[base]=m; notifyNew("photos",m,base); if(S.tab==="today"&&!$("#modal").firstElementChild) render() },()=>{}) }catch(_){} }
@@ -6106,7 +6106,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v348"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v349"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -7102,7 +7102,7 @@ import * as CFG from "./firebase-config.js";
 const {firebaseConfig, ALLOWED}=CFG;
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, query, orderBy, limit, where, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, getDoc, getDocs} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, query, orderBy, limit, where, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, getDoc, getDocs, getCountFromServer, Timestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, reauthenticateWithPopup} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const app=initializeApp(firebaseConfig);
@@ -7111,17 +7111,89 @@ let fs; try{ fs=initializeFirestore(app,{localCache:persistentLocalCache({tabMan
 const auth=getAuth(app); auth.languageCode="uk";
 const L=document.getElementById("login"), msg=document.getElementById("loginMsg"), lo2=document.getElementById("logoutBtn2");
 
-const snapW=s=>({docs:s.docs.map(d=>({id:d.id,exists:true,data:()=>d.data(),metadata:d.metadata})),metadata:s.metadata});
+// ⚡ «Лише зміни»: великі колекції лежать на телефоні (IndexedDB), а з бази читається тільки те, що змінилось.
+// Кожен запис у ці колекції отримує _u (час зміни, мс); кожне видалення лишає позначку в tomb / duo_tomb.
+// Повністю колекція перечитується раз на добу, а також коли кількість записів на сервері не збігається з телефоном.
+const DELTA=new Set(["tools","people","partners","sites","fin","fops","clients","docs","contracts","tasks","inbox","moves","duo_sites","duo_fin","duo_docs","duo_contracts","duo_tasks"]);
+const DVER=1, DMARGIN=15*60e3, DFULL=864e5, DRESUB=20*60e3;
+const segs=p=>String(p).split("/");
+const isDeltaDoc=p=>{ const s=segs(p); return s.length===2&&DELTA.has(s[0]) };
+const isDeltaCol=p=>{ const s=segs(p); return s.length===1&&DELTA.has(s[0]) };
+const stampD=(p,d)=>isDeltaDoc(p)&&d&&typeof d==="object"?{...d,_u:Date.now()}:d;
+const tombSpace=c=>c.startsWith("duo_")?"duo_tomb":"tomb";
+const tombRef=(c,id)=>doc(fs,tombSpace(c),c+"__"+id);
+const strip=d=>{ if(!d||d._u===undefined) return d; const {_u,...r}=d; return r };
+const snapW=s=>({docs:s.docs.map(d=>({id:d.id,exists:true,data:()=>strip(d.data()),metadata:d.metadata})),metadata:s.metadata});
+// IndexedDB: та сама база «oblikData», що й миттєвий старт
+const dIDB=()=>new Promise((ok,bad)=>{ try{ const r=indexedDB.open("oblikData",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>ok(r.result); r.onerror=()=>bad(r.error) }catch(e){ bad(e) } });
+const idbGet=async k=>{ try{ const db=await dIDB(); return await new Promise(ok=>{ const q=db.transaction("kv").objectStore("kv").get(k); q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null) }) }catch(_){ return null } };
+const idbPut=async(k,v)=>{ try{ const db=await dIDB(); db.transaction("kv","readwrite").objectStore("kv").put(v,k) }catch(_){} };
+window.__deltaClear=async()=>{ try{ const db=await dIDB(); const st=db.transaction("kv","readwrite").objectStore("kv"); const q=st.getAllKeys(); await new Promise(ok=>{ q.onsuccess=()=>{ for(const k of q.result||[]) if(/^d\d+:/.test(k)) st.delete(k); ok() }; q.onerror=ok }) }catch(_){} };
+// Timestamp / GeoPoint тощо не переживають IndexedDB як класи — зберігаємо з позначкою й відновлюємо
+const enc=v=>{ if(v===null||typeof v!=="object") return v; if(v instanceof Timestamp) return {__ts:[v.seconds,v.nanoseconds]}; if(Array.isArray(v)) return v.map(enc);
+  const o={}; for(const k in v) o[k]=enc(v[k]); return o };
+const dec=v=>{ if(v===null||typeof v!=="object") return v; if(Array.isArray(v)) return v.map(dec); if(v.__ts&&Object.keys(v).length===1) return new Timestamp(v.__ts[0],v.__ts[1]);
+  const o={}; for(const k in v) o[k]=dec(v[k]); return o };
+const NOMETA={hasPendingWrites:false,fromCache:true};
+const cmpV=(a,b)=>{ const r=x=>typeof x==="number"?1:typeof x==="string"?2:3; return r(a)-r(b)||(a<b?-1:a>b?1:0) };
+// усі «живі» підписки — щоб після довгої паузи (телефон спав) перепідписатися з новою точкою відліку
+const DQ=new Set(); let dHidden=0;
+// видалення: одна підписка на tomb / duo_tomb на всі колекції
+const tombHub={};
+function tombRegister(space,st,T){ const h=tombHub[space]||(tombHub[space]={qs:new Set(),T:Infinity,unsub:null,tm:0}); h.qs.add(st);
+  if(T<h.T){ h.T=T; clearTimeout(h.tm); h.tm=setTimeout(()=>{ try{ h.unsub?.() }catch(_){} h.unsub=onSnapshot(query(collection(fs,space),where("_u",">",h.T)),s=>{ for(const x of s.docs){ const t=x.data(); for(const q of h.qs) q.tomb(t) } },()=>{}) },300) } }
+function tombReset(){ for(const h of Object.values(tombHub)){ try{ h.unsub?.() }catch(_){} h.unsub=null; h.T=Infinity; h.qs.clear() } }
+// path — колекція; opt.order + opt.limit — для «останніх N» (справи, вхідні, переміщення); opt.created — поле часу створення,
+// щоб не пропустити нове від старих версій сторінок, які ще не ставлять _u (вхідні від працівників)
+function deltaQ(path,opt={}){ return {onSnapshot:(next,err)=>{
+  const col=collection(fs,path), lim=opt.order?opt.limit:0;
+  const st={path,map:new Map(),maxU:0,maxC:0,L:0,fullAt:0,unsubs:[],checked:false,full:false,fc:true,emT:0,svT:0,dead:false};
+  const key=()=>`d${DVER}:${auth.currentUser?.uid||""}:${path}|${opt.order||""}|${lim||""}`;
+  const ord=(a,b)=>-cmpV(a.d[opt.order],b.d[opt.order])||(a.id<b.id?1:a.id>b.id?-1:0);
+  const view=()=>{ let a=[...st.map.values()]; if(lim) a=a.filter(x=>x.d[opt.order]!=null).sort(ord).slice(0,lim); return a };
+  const emit=fromCache=>{ st.fc=fromCache; const a=view(); next({docs:a.map(x=>({id:x.id,exists:true,data:()=>strip(x.d),metadata:x.m||NOMETA})),metadata:{fromCache,hasPendingWrites:a.some(x=>x.m?.hasPendingWrites)}}) };
+  const put=(id,d,m)=>{ st.map.set(id,{id,d,m}); const u=+d._u||0; if(u>st.maxU) st.maxU=u; const c=opt.created?+d[opt.created]||0:0; if(c>st.maxC) st.maxC=c };
+  const save=()=>{ clearTimeout(st.svT); st.svT=setTimeout(()=>{ if(lim&&st.map.size>lim*2){ const keep=view().slice(0,lim*2); st.map=new Map(keep.map(x=>[x.id,x])) }
+      idbPut(key(),{v:DVER,fullAt:st.fullAt,L:st.L,maxU:st.maxU,maxC:st.maxC,docs:[...st.map.values()].map(x=>[x.id,enc(x.d)])}) },3000) };
+  const stop=()=>{ for(const u of st.unsubs) try{ u() }catch(_){} st.unsubs=[] };
+  const fail=e=>err&&err({code:e.code,message:e.message});
+  st.tomb=t=>{ if(t.col!==path) return; const cur=st.map.get(t.id); if(cur&&(+cur.d._u||0)<=(+t._u||0)){ st.map.delete(t.id); save(); emit(st.fc) } };
+  const verify=async id=>{ try{ const x=await getDoc(doc(col,id)); if(x.exists()) put(id,x.data(),x.metadata); else st.map.delete(id); save(); emit(st.fc) }catch(_){} };
+  const count=async()=>{ if(lim||st.checked) return; st.checked=true; try{ const n=(await getCountFromServer(col)).data().count; if(n!==st.map.size&&!st.dead){ stop(); startFull() } }catch(_){} };
+  // повне читання (перший раз, раз на добу, або коли не зійшлась кількість)
+  const startFull=()=>{ const had=st.map.size>0; st.full=true; stop();
+    const q=lim?query(col,orderBy(opt.order,"desc"),limit(lim)):col;
+    st.unsubs.push(onSnapshot(q,{includeMetadataChanges:true},s=>{ if(had&&s.metadata.fromCache) return; // поки є своя копія — неповний кеш не показуємо
+      st.map=new Map(); st.maxU=0; st.maxC=0; for(const x of s.docs) put(x.id,x.data(),x.metadata); emit(s.metadata.fromCache);
+      if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites&&st.full){ st.full=false; st.fullAt=st.L=Date.now(); st.checked=true; save(); stop(); startDelta() } },fail)) };
+  // лише зміни після останньої синхронізації (із запасом на різницю годинників)
+  const startDelta=()=>{ stop(); const T=Math.min(st.L||Date.now(),st.maxU||0)-DMARGIN; st.T=T;
+    const onS=s=>{ for(const ch of s.docChanges()) if(ch.type==="removed") verify(ch.doc.id);
+      for(const x of s.docs) put(x.id,x.data(),x.metadata);
+      if(!s.metadata.fromCache){ st.L=Date.now(); save(); if(!s.metadata.hasPendingWrites) count() } emit(s.metadata.fromCache) };
+    st.unsubs.push(onSnapshot(query(col,where("_u",">",T)),{includeMetadataChanges:true},onS,fail));
+    if(opt.created){ const C=Math.min(st.L||Date.now(),st.maxC||0)-DMARGIN; st.unsubs.push(onSnapshot(query(col,where(opt.created,">",C)),{includeMetadataChanges:true},onS,()=>{})) }
+    tombRegister(tombSpace(path),st,T) };
+  st.resub=()=>{ if(!st.full){ startDelta() } };
+  DQ.add(st);
+  (async()=>{ const c=await idbGet(key()); if(st.dead) return;
+    if(c&&c.v===DVER&&Array.isArray(c.docs)){ for(const [id,d] of c.docs) put(id,dec(d)); st.fullAt=c.fullAt||0; st.L=c.L||0; emit(true);
+      if(Date.now()-st.fullAt>DFULL) startFull(); else startDelta() }
+    else startFull() })();
+  return ()=>{ st.dead=true; stop(); DQ.delete(st); for(const h of Object.values(tombHub)) h.qs.delete(st) } }} }
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden"){ dHidden=Date.now(); return }
+  if(dHidden&&Date.now()-dHidden>DRESUB){ dHidden=0; tombReset(); for(const st of DQ) try{ st.resub() }catch(_){} } });
 const wrapQ=q=>({ onSnapshot:(next,err)=>onSnapshot(q,{includeMetadataChanges:true},s=>next(snapW(s)),e=>err&&err({code:e.code,message:e.message})),
   orderBy:(f,d)=>wrapQ(query(q,orderBy(f,d))), limit:n=>wrapQ(query(q,limit(n))), where:(f,op,v)=>wrapQ(query(q,where(f,op,v))), get:async()=>snapW(await getDocs(q)) });
+const delDoc=async r=>{ if(!isDeltaDoc(r.path)) return deleteDoc(r); const c=segs(r.path)[0], b=writeBatch(fs); b.delete(r); b.set(tombRef(c,r.id),{col:c,id:r.id,_u:Date.now()}); await b.commit() };
 const wrapD=r=>({id:r.id,path:r.path,get:async()=>{ let x=await getDoc(r);
-    return{exists:x.exists(),data:()=>x.data()}},set:d=>setDoc(r,d),update:d=>updateDoc(r,d),delete:()=>deleteDoc(r)});
-const wrapC=c=>({...wrapQ(c),path:c.path,add:async d=>wrapD(await addDoc(c,d)),doc:id=>wrapD(id?doc(c,id):doc(c))});
-const db={collection:p=>wrapC(collection(fs,p)),doc:p=>wrapD(doc(fs,p)),newId:()=>doc(collection(fs,"x")).id,
-  batchSet:async ops=>{ const b=writeBatch(fs); for(const [p,d] of ops) b.set(doc(fs,p),d); await b.commit() }};
+    return{exists:x.exists(),data:()=>strip(x.data())}},set:d=>setDoc(r,stampD(r.path,d)),update:d=>updateDoc(r,stampD(r.path,d)),delete:()=>delDoc(r)});
+const wrapC=c=>({...wrapQ(c),path:c.path,add:async d=>wrapD(await addDoc(c,isDeltaCol(c.path)&&d&&typeof d==="object"?{...d,_u:Date.now()}:d)),doc:id=>wrapD(id?doc(c,id):doc(c))});
+const db={collection:p=>wrapC(collection(fs,p)),doc:p=>wrapD(doc(fs,p)),newId:()=>doc(collection(fs,"x")).id,delta:(p,o)=>deltaQ(p,o),
+  batchSet:async ops=>{ const b=writeBatch(fs); for(const [p,d] of ops) b.set(doc(fs,p),stampD(p,d)); await b.commit() }};
 
-window.__fbBulk=async(items,prog)=>{ for(let i=0;i<items.length;i+=400){ const b=writeBatch(fs); for(const [c,d] of items.slice(i,i+400)){const {id,...rest}=d; b.set(doc(fs,c,String(id)),rest)} await b.commit(); prog&&prog(Math.min(i+400,items.length)); } };
-window.__fbDelete=async(paths)=>{ for(let i=0;i<paths.length;i+=400){ const b=writeBatch(fs); for(const [c,id] of paths.slice(i,i+400)) b.delete(doc(fs,c,String(id))); await b.commit(); } };
+window.__fbBulk=async(items,prog)=>{ for(let i=0;i<items.length;i+=400){ const b=writeBatch(fs); for(const [c,d] of items.slice(i,i+400)){const {id,...rest}=d; b.set(doc(fs,c,String(id)),stampD(c+"/"+id,rest))} await b.commit(); prog&&prog(Math.min(i+400,items.length)); } };
+window.__fbDelete=async(paths)=>{ for(let i=0;i<paths.length;i+=200){ const b=writeBatch(fs); for(const [c,id] of paths.slice(i,i+200)){ b.delete(doc(fs,c,String(id))); if(isDeltaDoc(c+"/"+id)) b.set(tombRef(c,String(id)),{col:c,id:String(id),_u:Date.now()}) } await b.commit(); } };
 let aiMod=null, aiOk=null;
 // ШІ з пошуком у Google (для цін Епіцентру); якщо пошук недоступний — відповідь без нього з позначкою
 window.__fbAIWeb=async(prompt)=>{
@@ -7167,7 +7239,7 @@ window.__sheetsToken=async()=>{ if(shTok&&Date.now()<shExp) return shTok;
   const r=await reauthenticateWithPopup(auth.currentUser,p); const c=GoogleAuthProvider.credentialFromResult(r); if(!c?.accessToken) throw new Error("Немає доступу до Google-таблиць");
   shTok=drvTok=c.accessToken; shExp=drvExp=Date.now()+50*60e3; return shTok; };
 window.__fbList=async c=>{ const sn=await getDocs(collection(fs,c)); return sn.docs.map(d=>({id:d.id,...d.data()})) };
-window.__fbSignOut=async()=>{ try{ localStorage.removeItem("oblikSnap") }catch(_){} try{ await window.cacheClear?.() }catch(_){} await signOut(auth); location.reload(); };
+window.__fbSignOut=async()=>{ try{ localStorage.removeItem("oblikSnap") }catch(_){} try{ await window.cacheClear?.() }catch(_){} try{ await window.__deltaClear() }catch(_){} await signOut(auth); location.reload(); };
 
 document.getElementById("loginBtn").onclick=async()=>{
   const p=new GoogleAuthProvider(); p.setCustomParameters({prompt:"select_account"});
