@@ -112,7 +112,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 35, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 36, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -226,6 +226,39 @@ const bogus = await tool(L.token, "oblik_tg_send", { person_id: "ext_zzzzzzzz", 
 const vst = await tool(L.token, "oblik_tg_status", {}); assert(!vst.err && vst.data.linked.some(x => x.name === "Віра" && x.no_card), "Віра в статусі");
 const vul = await tool(L.token, "oblik_tg_unlink", { person_id: vxt.data.recipient_id }); assert(!vul.err && !db.tg_chats[vxt.data.recipient_id], "від'єднати отримувача без картки");
 
+// бот для власників: прості питання — відповідь одразу, решта — окрема категорія власників (не «Від працівників»)
+{
+  db.fin.fa1 = { type: "accrual", worker: "p1", site: "s1", amount: 5000, date: "2026-12-10" };
+  db.duo_fin ||= {}; db.duo_fin.dfa1 = { type: "accrual", worker: "p1", site: "ds1", amount: 3000, date: "2026-12-10" };
+  db.contracts = { c1: { no: "1-12", date: "2026-12-01", site: "s1", items: [{ name: "плитка", unit: "м2", qty: 10, price: 500 }] } };
+  db.tg_chats.andriy = { chat_id: "111", name: "Андрій" };
+  const lastTo = chat => tgCalls.filter(x => x.method === "sendMessage" && x.chat_id === chat).pop()?.text || "";
+  const inb = Object.keys(db.inbox).length;
+  await hook(msg(888, "Що вміє бот?")); assert(/мій день/.test(lastTo("888")) && /борг/.test(lastTo("888")), "Дмитро: «що вміє бот» — список команд");
+  log.length = 0; await hook(msg(888, "Борг Івана"));
+  const num = (t, re) => +((re.exec(t) || [])[1] || "NaN").replace(/\s/g, "").replace(",", "."); const accRe = /нараховано ([\d\s,]+) грн/;
+  const dAcc = num(lastTo("888"), accRe); assert(dAcc > 0 && !log.some(l => /duo_/.test(l)), "Дмитро: борг Івана без жодного запиту до общаку");
+  await hook(msg(888, "об'єкт дача")); assert(/не знайшов/.test(lastTo("888")), "Дмитро: об'єкта общаку не бачить");
+  await hook(msg(888, "ціни посад")); assert(/плитка — 500 грн\/м2/.test(lastTo("888")), "ціни по об'єкту з договору");
+  await hook(msg(111, "борг іван посад")); const a1 = lastTo("111");
+  assert(num(a1, accRe) - dAcc === 3000 && /По об'єкту Посад: нараховано/.test(a1), "Андрій: борг з общаком (+3000 з общаку) і по об'єкту");
+  await hook(msg(111, "долг ивану дача")); assert(/По об'єкту Дача С\.: нараховано 3 000 грн/.test(lastTo("111")), "російською і з відмінками");
+  await hook(msg(111, "де болгарка")); assert(/Болгарка Makita .*— Іван/.test(lastTo("111")), "де інструмент");
+  await hook(msg(111, "борги")); assert(/^Ми винні:\n• Іван — [\d\s]+ грн/.test(lastTo("111")) && /Разом:/.test(lastTo("111")), "список боргів");
+  await hook(msg(111, "мій день")); assert(/^Сьогодні/.test(lastTo("111")), "мій день");
+  await hook(msg(889, "договір посад")); assert(/Договір № 1-12/.test(lastTo("889")) && /Сума: 5 000 грн/.test(lastTo("889")), "Сергій: договір");
+  await hook(msg(888, "Купи цемент на Посад")); assert(/Записав/.test(lastTo("888")), "вільний текст — записано для Claude");
+  await hook(msg(111, "Подзвони Миколі щодо Дачі")); 
+  assert(Object.keys(db.inbox).length === inb, "повідомлення власників не йдуть у «Від працівників»");
+  const dq = Object.entries(db.owner_msgs || {}).find(([, q]) => q.status === "new" && /цемент/.test(q.text));
+  assert(dq && dq[1].pid === "dmytro" && Object.values(db.owner_msgs).some(q => q.status === "auto" && q.answer), "Дмитро: нове й авто-відповіді в owner_msgs");
+  assert(Object.values(db.duo_owner_msgs || {}).some(q => q.pid === "andriy" && /Миколі/.test(q.text)) && !Object.values(db.owner_msgs).some(q => q.pid === "andriy"), "Андрій (общак): у duo_owner_msgs");
+  const om = await tool(L.token, "oblik_owner_msgs", {}); assert(!om.err && om.data.items.some(x => x.from === "Дмитро") && om.data.items.some(x => x.from === "Андрій"), "Claude бачить нові повідомлення власників");
+  const ans = await tool(L.token, "oblik_tg_send", { person_id: "dmytro", text: "Цемент замовлю завтра", confirmed: true, answers: [dq[0]] });
+  assert(!ans.err && db.owner_msgs[dq[0]].status === "answered", "відповідь Дмитру позначає його повідомлення");
+  globalThis.__ownerDq = dq[0];
+}
+
 // ---- Google Контакти ----
 assert(L.google.searchParams.get("scope").includes("contacts.readonly") && L.google.searchParams.get("access_type") === "offline", "вхід просить контакти (лише читання) і офлайн-доступ");
 assert(tl.result.tools.find(t => t.name === "oblik_contacts_search")?.annotations.readOnlyHint === true, "пошук контактів — лише читання");
@@ -291,6 +324,7 @@ log.length = 0; const dts = await tool(D.token, "oblik_tg_send", { person_id: "p
 const dv = await tool(D.token, "oblik_tg_send", { person_id: vid, text: "x" }); const dvs = await tool(D.token, "oblik_tg_status", {});
 assert(dv.err && !dvs.err && !dvs.data.linked.some(x => x.name === "Віра"), "без общаку: Віри (общак) не видно і не написати");
 { const dh = await tool(D.token, "oblik_tg_history", { person_id: vid }); assert(dh.err, "без общаку: листування з Вірою не прочитати"); }
+{ const dom = await tool(D.token, "oblik_owner_msgs", { only_new: false }); assert(!dom.err && dom.data.items.length && dom.data.items.every(x => x.base === "trio" && x.from === "Дмитро"), "без общаку: лише повідомлення власників зі спільної бази"); }
 const dvl = await tool(D.token, "oblik_tg_link", { name: "Х", duo_ok: true }); assert(dvl.err, "без общаку: отримувача для общаку не створити");
 const dsf = await tool(D.token, "oblik_find_sites", {}); assert(!dsf.err && !dsf.data.items.some(s => s.base === "duo"), "без общаку: пошук лише по спільній базі");
 // Чужий акаунт і чужий застосунок

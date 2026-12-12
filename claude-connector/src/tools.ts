@@ -732,8 +732,9 @@ const TG_TOOLS: Tool[] = [
       await audit(c, duoTo && c.props.duo ? "duo" : "trio", "tg_send", p.id, { to: p.name, text });
       const answered: string[] = [];
       for (const qid of (Array.isArray(a.answers) ? a.answers : []).map(String).slice(0, 50)) {
-        const qc = p.ext && p.duo ? "duo_tg_inbox" : "inbox"; const q = await c.fs.get(qc, qid).catch(() => null);
-        if (q && (q.rid || q.pid) === p.id) { await c.fs.update(qc, qid, qc === "inbox" ? { status: "done" } : { status: "answered", answeredAt: Date.now() }); answered.push(qid); }
+        const cols = p.ext && p.duo ? ["duo_tg_inbox"] : ["inbox", "owner_msgs", ...(c.props.duo ? ["duo_owner_msgs"] : [])];
+        for (const qc of cols) { const q = await c.fs.get(qc, qid).catch(() => null);
+          if (q && (q.rid || q.pid) === p.id) { await c.fs.update(qc, qid, qc === "inbox" ? { status: "done" } : { status: "answered", answeredAt: Date.now() }); answered.push(qid); break; } }
       }
       return { ok: true, sent_to: p.name, message_id: r.message_id, ...(answered.length ? { answered } : {}) };
     },
@@ -746,12 +747,25 @@ const TG_TOOLS: Tool[] = [
       const p = await tgRecipient(c, a.person_id); const n = Math.min(100, Math.max(1, +a.limit || 20));
       const inc = p.ext && p.duo
         ? (await c.fs.query("duo_tg_inbox", [["rid", "EQUAL", p.id]], 300)).map(q => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status }))
-        : (await c.fs.query("inbox", [["pid", "EQUAL", p.id]], 300)).filter(q => q.src === "telegram").map(q => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status === "new" ? "new" : "answered" }));
+        : [...(await c.fs.query("inbox", [["pid", "EQUAL", p.id]], 300)).filter(q => q.src === "telegram"),
+            ...(await c.fs.query("owner_msgs", [["pid", "EQUAL", p.id]], 300)), ...(c.props.duo ? await c.fs.query("duo_owner_msgs", [["pid", "EQUAL", p.id]], 300) : [])]
+          .map(q => ({ dir: "in", id: q.id, at: q.at, text: q.text, status: q.status === "new" ? "new" : q.status === "auto" ? "auto" : "answered", ...(q.answer ? { bot_answer: q.answer } : {}) }));
       if (a.only_new) { const rows = inc.filter(x => x.status === "new").sort((x, y) => x.at - y.at); return { person: p.name, new_messages: rows.slice(-n) }; }
       const logs = [...(c.props.duo ? [await c.fs.query("duo_claude_log", [["ref", "EQUAL", p.id]], 300)] : []), await c.fs.query("claude_log", [["ref", "EQUAL", p.id]], 300)].flat();
       const out = logs.filter(l => l.action === "tg_send").map(l => { let d: any = {}; try { d = JSON.parse(l.data || "{}"); } catch (_) {} return { dir: "out", at: l.at, text: String(d.text || "") }; });
       const rows = [...out, ...inc].sort((x, y) => x.at - y.at).slice(-n);
       return { person: p.name, messages: rows.map(r => ({ ...r, when: new Date(r.at).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) })) };
+    },
+  },
+  {
+    name: "oblik_owner_msgs",
+    description: "Повідомлення власників (Андрій, Сергій, Дмитро) боту фірми — окрема категорія, не «Від працівників». Прості питання бот відповідає сам (status auto, answer — його відповідь); status new — чекає на Claude. Щоб відповісти — oblik_tg_send тому власнику з answers: [id] (Андрію — це його власна розмова; іншим — після «так» Андрія).",
+    inputSchema: { type: "object", properties: { only_new: { type: "boolean", default: true }, limit: { type: "number", default: 30 } } },
+    run: async (a, c) => {
+      const n = Math.min(100, Math.max(1, +a.limit || 30)); const rows: any[] = [];
+      for (const [b, coll] of [["trio", "owner_msgs"], ...(c.props.duo ? [["duo", "duo_owner_msgs"]] : [])] as [Base, string][])
+        for (const q of await c.fs.query(coll, a.only_new === false ? [] : [["status", "EQUAL", "new"]], 300)) rows.push({ id: q.id, base: b, person_id: q.pid, from: q.from, text: q.text, status: q.status, at: q.at, ...(q.answer ? { bot_answer: q.answer } : {}) });
+      return rows.sort((x, y) => x.at - y.at).slice(-n).map(r => ({ ...r, when: new Date(r.at).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) }));
     },
   },
   {

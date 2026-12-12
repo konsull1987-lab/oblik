@@ -1,8 +1,10 @@
 // Telegram-бот фірми: Claude надсилає людям повідомлення через бота, люди відповідають боту — це падає в «Від працівників» (inbox),
-// а відповіді отримувачів общаку на двох (Віра) — у duo_tg_inbox.
+// відповіді отримувачів общаку на двох (Віра) — у duo_tg_inbox, а власникам бот сам відповідає на прості питання (ownerbot.ts),
+// решта їхніх повідомлень — у owner_msgs (Дмитро) або duo_owner_msgs (власники общаку).
 // Бот може писати лише тим, хто сам натиснув «Старт» за персональним посиланням (oblik_tg_link).
 // Токен бота — лише секрет TELEGRAM_BOT_TOKEN у Cloudflare.
 import { Fs, FsEnv } from "./firestore";
+import { ownerAnswer, ownerCtx, OWNER_HELP } from "./ownerbot";
 
 export interface TgEnv extends FsEnv { TELEGRAM_BOT_TOKEN?: string; OAUTH_KV: KVNamespace; DUO_EMAILS?: string }
 
@@ -97,6 +99,7 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
       await fs.set(CHATS, pid, { chat_id: chatId, tg_user_id: String(m.from?.id || ""), username: m.from?.username || "", tg_name: [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" "),
         name: p.name || "", linkedAt: Date.now(), ...(L.ext ? { ext: true, duo: !!L.duo } : {}) });
       await say(`Готово, ${p.name}! Тепер повідомлення від фірми приходитимуть сюди. Можете відповідати тут — ми побачимо.`);
+      if (!L.ext && (p as any).role === "owner") await say(OWNER_HELP);
       return ok();
     }
     const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
@@ -111,6 +114,15 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
       return ok();
     }
     const p = link.ext ? null : await fs.get("people", link.id).catch(() => null);
+    // власники (Андрій, Сергій, Дмитро): прості питання — відповідь одразу, решта — окрема категорія для Claude, не «Від працівників»
+    if (p?.role === "owner") {
+      const c = ownerCtx(fs, p, env); const coll = c.props.duo ? "duo_owner_msgs" : "owner_msgs";
+      let ans: string | null = null;
+      if (text && !m.photo && !m.document && !m.voice) { try { ans = await ownerAnswer(text, c, String(p.name || "")); } catch (e: any) { ans = "Не вийшло відповісти: " + String(e?.message || e).slice(0, 200); } }
+      await fs.add(coll, { pid: link.id, from: String(p.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: ans ? "auto" : "new", ...(ans ? { answer: ans.slice(0, 1500) } : {}) });
+      await say(ans ? ans.slice(0, 4000) : "Записав ✅ Claude розбере й відповість. Що я вмію одразу — напиши «допомога».");
+      return ok();
+    }
     await fs.add("inbox", { site: "", siteName: "", kind: "other", text: body, photos: [], from: String(p?.name || link.name || "").slice(0, 80), phone: String(p?.phone || "").slice(0, 30),
       pid: link.id, src: "telegram", tg_msg: String(m.message_id || ""), email: "", uid: "", at: Date.now(), status: "new" });
     await say("Отримано ✅");
