@@ -112,7 +112,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 36, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 37, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -333,6 +333,32 @@ assert(dv.err && !dvs.err && !dvs.data.linked.some(x => x.name === "Віра"), 
 { const dse = await tool(D.token, "oblik_save_person", { person_id: "dmytro", email: "serhiy@x.com" }); assert(dse.err, "без общаку: пошту власника не змінити"); }
 const dvl = await tool(D.token, "oblik_tg_link", { name: "Х", duo_ok: true }); assert(dvl.err, "без общаку: отримувача для общаку не створити");
 const dsf = await tool(D.token, "oblik_find_sites", {}); assert(!dsf.err && !dsf.data.items.some(s => s.base === "duo"), "без общаку: пошук лише по спільній базі");
+// Прайс робіт і матеріалів (лише читання)
+db.meta = { price: { seedVer: 7, updatedAt: 1765000000000, items: [
+    { cat: "Сантехніка і опалення", name: "Виводи по точках (з встановленням кінцевого елементу)", unit: "точка", price: 1000, alt: "" },
+    { cat: "Сантехніка і опалення", name: "Врізка в стояк каналізації", unit: "врізка", price: 2000, alt: "" },
+    { cat: "Плиткові роботи", name: "Укладання плитки", unit: "м²", price: 650, alt: "кафель" } ] },
+  aliases: { map: { "точка водопроводу": "Виводи по точках (з встановленням кінцевого елементу)" } },
+  matcat: { sharded: 2, seedVer: 10 }, matcat_0: { items: [{ cat: "Бетон", name: "Цемент М500", unit: "мішок", price: 220, alt: "цемент" }] },
+  matcat_1: { items: [{ cat: "Сантехніка", name: "Труба каналізаційна 110", unit: "шт", price: 300, alt: "" }] },
+  matprices: { sharded: 1 }, matprices_0: { map: { "цемент м500": { price: 245, unit: "мішок", src: "магазин", at: 1765000000000 }, "фуга mapei 110": { price: 180, unit: "кг", src: "вручну" } } } };
+{ log.length = 0; const pw = await tool(L.token, "oblik_prices", { query: "точк", kind: "works" });
+  const it = pw.data?.works?.items?.[0];
+  assert(!pw.err && it && it.price === 1000 && it.crew_price === 600 && !pw.data.materials, "прайс: точка — 1000 замовнику, 600 людям");
+  assert(!log.some(l => /^(set|add|patch|del)/.test(l)), "прайс: жодного запису");
+  const pa = await tool(L.token, "oblik_prices", { query: "точка водопроводу", kind: "works" });
+  assert(!pa.err && pa.data.works.items.some(x => x.as_written === "точка водопроводу"), "прайс: навчена назва «як пишуть»");
+  const pc = await tool(L.token, "oblik_prices", { query: "плитка", kind: "works", crew_pct: 35 });
+  assert(!pc.err && pc.data.works.items[0].crew_price === 430, "прайс: інший відсоток, округлення вгору до 10");
+  const pm = await tool(L.token, "oblik_prices", { query: "цемент", kind: "materials" });
+  assert(!pm.err && pm.data.materials.items[0].price === 245 && pm.data.materials.items[0].catalog_price === 220, "прайс матеріалів: актуальна ціна замість довідника");
+  const pf = await tool(L.token, "oblik_prices", { query: "фуга", kind: "materials" });
+  assert(!pf.err && pf.data.materials.items[0].price === 180, "прайс матеріалів: ціна поза довідником");
+  const pl = await tool(L.token, "oblik_prices", {});
+  assert(!pl.err && pl.data.works.cats.length === 2 && pl.data.materials.total === 3, "прайс: без запиту — розділи");
+  const pd = await tool(D.token, "oblik_prices", { query: "каналізац" });
+  assert(!pd.err && pd.data.works.items.length === 1 && pd.data.materials.items.length === 1, "прайс: доступний і без общаку");
+}
 // Чужий акаунт і чужий застосунок
 googleUser = { email: "stranger@x.com", email_verified: true }; const S = await login(); assert(S.status === 403, "чужий акаунт Google — відмова");
 googleUser = { email: "andriy@x.com", email_verified: false }; const NV = await login(); assert(NV.status === 403, "непідтверджена пошта — відмова");

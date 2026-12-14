@@ -7060,7 +7060,129 @@ var CONTACT_TOOLS = [
     run: async (a, c) => searchContacts(c.env, c.props.gRefresh, a.query, a.limit)
   }
 ];
-var TOOLS = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS];
+var normW = (t) => String(t || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[’'`"«»().,;:!?\-–—/\\]+/g, " ").replace(/\s+/g, " ").trim();
+var normName = (s) => String(s || "").toLowerCase().replace(/[«»"'’ʼ`.,()\-–—/]/g, " ").replace(/\s+/g, " ").trim();
+var normUnitP = (u) => String(u || "").toLowerCase().replace(/\.$/, "").replace(/\s+/g, "").replace("\u043C2", "\u043C\xB2").replace("\u043C3", "\u043C\xB3").trim();
+function wordHit(text, q) {
+  const h = normW(text), ws = normW(q).split(" ").filter(Boolean), ts = h.split(" ");
+  return ws.every((w) => h.includes(w) || ts.some((t) => t.startsWith(w.slice(0, Math.min(w.length, Math.max(3, w.length - 2))))));
+}
+var wordScore = (text, q) => normW(q).split(" ").filter(Boolean).filter((w) => wordHit(text, w)).length;
+var crewOf = (price, pct) => Math.ceil(price * (1 - pct / 100) / 10 - 1e-9) * 10;
+async function sharded(c, head, field) {
+  const d = await c.fs.get("meta", head);
+  if (!d) return { head: null, parts: [] };
+  const n = +d.sharded > 0 ? Math.min(20, +d.sharded) : 0;
+  const parts = n ? await Promise.all(Array.from({ length: n }, (_, i) => c.fs.get("meta", head + "_" + i))) : [d];
+  return { head: d, parts: parts.filter(Boolean).map((x) => x[field]) };
+}
+var PRICE_TOOLS = [
+  {
+    name: "oblik_prices",
+    description: "\u041F\u0440\u0430\u0439\u0441 \u0444\u0456\u0440\u043C\u0438 \u0437 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB (\u043B\u0438\u0448\u0435 \u0447\u0438\u0442\u0430\u043D\u043D\u044F): \u0440\u043E\u0431\u043E\u0442\u0438 (\u0446\u0456\u043D\u0430 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0443 \u0456 \u0446\u0456\u043D\u0430 \u043B\u044E\u0434\u044F\u043C \u2014 \u043C\u0456\u043D\u0443\u0441 crew_pct %, \u0437\u0430 \u0437\u0430\u043C\u043E\u0432\u0447\u0443\u0432\u0430\u043D\u043D\u044F\u043C 40%, \u043E\u043A\u0440\u0443\u0433\u043B\u0435\u043D\u043E \u0432\u0433\u043E\u0440\u0443 \u0434\u043E 10 \u0433\u0440\u043D, \u044F\u043A \u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443) \u0456 \u043C\u0430\u0442\u0435\u0440\u0456\u0430\u043B\u0438 (\u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u0430 \u0446\u0456\u043D\u0430 \u0437 \u043F\u0440\u0430\u0439\u0441\u0443 \u043C\u0430\u0442\u0435\u0440\u0456\u0430\u043B\u0456\u0432, \u0456\u043D\u0430\u043A\u0448\u0435 \u043E\u0440\u0456\u0454\u043D\u0442\u043E\u0432\u043D\u0430 \u0437 \u0434\u043E\u0432\u0456\u0434\u043D\u0438\u043A\u0430). \u041F\u043E\u0448\u0443\u043A \u0437\u0430 \u0441\u043B\u043E\u0432\u0430\u043C\u0438 \u0432 \u043D\u0430\u0437\u0432\u0456, \u0441\u0438\u043D\u043E\u043D\u0456\u043C\u0430\u0445 \u0456 \u0440\u043E\u0437\u0434\u0456\u043B\u0456 (\u043A\u043E\u0436\u043D\u0435 \u0441\u043B\u043E\u0432\u043E \u2014 \u043F\u043E\u0447\u0430\u0442\u043E\u043A \u0441\u043B\u043E\u0432\u0430, \u044F\u043A \u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443; \u0443\u043A\u0440./\u0440\u043E\u0441. \u043D\u0430\u0437\u0432\u0438 \u0437 \u0441\u0438\u043D\u043E\u043D\u0456\u043C\u0456\u0432). kind: works | materials | all. \u0411\u0435\u0437 query \u2014 \u0441\u043F\u0438\u0441\u043E\u043A \u0440\u043E\u0437\u0434\u0456\u043B\u0456\u0432 \u0437 \u043A\u0456\u043B\u044C\u043A\u0456\u0441\u0442\u044E \u043F\u043E\u0437\u0438\u0446\u0456\u0439.",
+    inputSchema: { type: "object", properties: {
+      query: { type: "string", description: "\u0441\u043B\u043E\u0432\u0430 \u0437 \u043D\u0430\u0437\u0432\u0438, \u043D\u0430\u043F\u0440. \xAB\u0442\u043E\u0447\u043A\u0430 \u0432\u043E\u0434\u043E\u043F\u0440\u043E\u0432\u0456\u0434\xBB, \xAB\u043A\u0430\u043D\u0430\u043B\u0456\u0437\u0430\u0446\u0456\u044F\xBB, \xAB\u0446\u0435\u043C\u0435\u043D\u0442\xBB" },
+      kind: { type: "string", enum: ["works", "materials", "all"], default: "all" },
+      cat: { type: "string", description: "\u0440\u043E\u0437\u0434\u0456\u043B (\u0447\u0430\u0441\u0442\u0438\u043D\u0430 \u043D\u0430\u0437\u0432\u0438), \u043D\u0430\u043F\u0440. \xAB\u0421\u0430\u043D\u0442\u0435\u0445\u043D\u0456\u043A\u0430\xBB" },
+      crew_pct: { type: "number", description: "\u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u0432\u0456\u0434\u0441\u043E\u0442\u043A\u0456\u0432 \u043C\u0456\u043D\u0443\u0441 \u0434\u043B\u044F \u043B\u044E\u0434\u0435\u0439, \u0437\u0430 \u0437\u0430\u043C\u043E\u0432\u0447\u0443\u0432\u0430\u043D\u043D\u044F\u043C 40" },
+      limit: { type: "number", description: "\u0434\u043E 200, \u0437\u0430 \u0437\u0430\u043C\u043E\u0432\u0447\u0443\u0432\u0430\u043D\u043D\u044F\u043C 40" }
+    } },
+    run: async (a, c) => {
+      const kind = a.kind || "all";
+      if (!["works", "materials", "all"].includes(kind)) throw new Error("kind: works, materials \u0430\u0431\u043E all");
+      const q = String(a.query || "").trim(), cq = String(a.cat || "").trim(), lim = Math.min(200, Math.max(1, +a.limit || 40));
+      const pct = a.crew_pct === void 0 || a.crew_pct === null || a.crew_pct === "" ? 40 : +a.crew_pct;
+      if (!(pct >= 0 && pct < 100)) throw new Error("crew_pct: \u0432\u0456\u0434 0 \u0434\u043E 99");
+      const out = { crew_pct: pct };
+      const pick = (list4, text) => {
+        let l = cq ? list4.filter((x) => normW(x.cat).includes(normW(cq))) : list4;
+        if (!q) return { hits: l, loose: false };
+        const strict = l.filter((x) => wordHit(text(x), q));
+        if (strict.length) return { hits: strict, loose: false };
+        const sc = l.map((x) => [x, wordScore(text(x), q)]).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]);
+        return { hits: sc.map(([x]) => x), loose: true };
+      };
+      const cats = (l) => {
+        const m = /* @__PURE__ */ new Map();
+        for (const x of l) m.set(x.cat || "\u0406\u043D\u0448\u0435", (m.get(x.cat || "\u0406\u043D\u0448\u0435") || 0) + 1);
+        return [...m].map(([cat, n]) => ({ cat, n }));
+      };
+      if (kind !== "materials") {
+        const d = await c.fs.get("meta", "price");
+        const items = Array.isArray(d?.items) ? d.items : [];
+        let al = {};
+        if (q) {
+          const x = await c.fs.get("meta", "aliases").catch(() => null);
+          al = x && x.map || {};
+        }
+        const byName = new Map(items.map((x) => [normW(x.name), x]));
+        const viaAlias = /* @__PURE__ */ new Map();
+        if (q) for (const [k, v] of Object.entries(al)) {
+          const it = byName.get(normW(v));
+          if (it && wordHit(k, q) && !viaAlias.has(it.name)) viaAlias.set(it.name, k);
+        }
+        const { hits, loose } = pick(items, (x) => [x.name, x.alt, x.cat].join(" "));
+        const seen = new Set(hits.map((x) => x.name));
+        const extra = [...viaAlias.keys()].filter((n) => !seen.has(n)).map((n) => byName.get(normW(n)));
+        const all = [...loose ? extra : hits, ...loose ? hits : extra].filter(Boolean);
+        out.works = {
+          total: items.length,
+          updatedAt: d?.updatedAt ? (/* @__PURE__ */ new Date(+d.updatedAt)).toISOString().slice(0, 10) : void 0,
+          seedVer: d?.seedVer,
+          ...q || cq ? {
+            found: all.length,
+            loose_match: loose || void 0,
+            items: all.slice(0, lim).map((x) => ({
+              cat: x.cat,
+              name: x.name,
+              unit: x.unit,
+              price: +x.price || 0,
+              crew_price: +x.price > 0 ? crewOf(+x.price, pct) : 0,
+              alt: x.alt || void 0,
+              src: x.src || void 0,
+              as_written: viaAlias.get(x.name)
+            }))
+          } : { cats: cats(items) }
+        };
+        if (!d) out.works.note = "\u041F\u0440\u0430\u0439\u0441 \u0440\u043E\u0431\u0456\u0442 \u0443 \u0431\u0430\u0437\u0456 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E.";
+      }
+      if (kind !== "works") {
+        const [cat, mp] = await Promise.all([sharded(c, "matcat", "items"), sharded(c, "matprices", "map")]);
+        const items = cat.parts.flatMap((x) => Array.isArray(x) ? x : []);
+        const prices = Object.assign({}, ...mp.parts.map((x) => x && typeof x === "object" ? x : {}));
+        const list4 = [];
+        const have = /* @__PURE__ */ new Set();
+        for (const m of items) {
+          const k = normName(m.name);
+          have.add(k);
+          const p = prices[k];
+          const ok2 = p && +p.price > 0 && (!p.unit || !m.unit || normUnitP(p.unit) === normUnitP(m.unit));
+          list4.push({
+            cat: m.cat,
+            name: m.name,
+            unit: m.unit,
+            price: ok2 ? +p.price : +m.price || 0,
+            src: ok2 ? p.src || "\u043F\u0440\u0430\u0439\u0441 \u043C\u0430\u0442\u0435\u0440\u0456\u0430\u043B\u0456\u0432" : "\u0434\u043E\u0432\u0456\u0434\u043D\u0438\u043A (\u043E\u0440\u0456\u0454\u043D\u0442\u043E\u0432\u043D\u043E)",
+            date: ok2 && p.at ? (/* @__PURE__ */ new Date(+p.at)).toISOString().slice(0, 10) : void 0,
+            catalog_price: ok2 && +m.price > 0 && +m.price !== +p.price ? +m.price : void 0,
+            alt: m.alt || void 0
+          });
+        }
+        for (const [k, p] of Object.entries(prices)) if (!have.has(k) && +p?.price > 0)
+          list4.push({ cat: "\u0406\u043D\u0448\u0435 (\u043B\u0438\u0448\u0435 \u0432 \u0446\u0456\u043D\u0430\u0445)", name: k, unit: p.unit, price: +p.price, src: p.src || "\u043F\u0440\u0430\u0439\u0441 \u043C\u0430\u0442\u0435\u0440\u0456\u0430\u043B\u0456\u0432", date: p.at ? (/* @__PURE__ */ new Date(+p.at)).toISOString().slice(0, 10) : void 0, note: p.title || void 0 });
+        const { hits, loose } = pick(list4, (x) => [x.name, x.alt, x.cat, x.note].join(" "));
+        out.materials = {
+          total: list4.length,
+          with_actual_price: list4.filter((x) => x.src !== "\u0434\u043E\u0432\u0456\u0434\u043D\u0438\u043A (\u043E\u0440\u0456\u0454\u043D\u0442\u043E\u0432\u043D\u043E)").length,
+          ...q || cq ? { found: hits.length, loose_match: loose || void 0, items: hits.slice(0, lim) } : { cats: cats(list4) }
+        };
+        if (!cat.head && !mp.head) out.materials.note = "\u041F\u0440\u0430\u0439\u0441 \u043C\u0430\u0442\u0435\u0440\u0456\u0430\u043B\u0456\u0432 \u0443 \u0431\u0430\u0437\u0456 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E.";
+      }
+      return out;
+    }
+  }
+];
+var TOOLS = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS];
 
 // src/mcp.ts
 var PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
