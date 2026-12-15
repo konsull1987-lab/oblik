@@ -21,7 +21,7 @@ const db = { tasks: { t1: { title: "Купити цемент", date: "2026-12-1
   people: { p1: { name: "Іван", role: "worker" }, h1: { name: "Підсобник Коля", role: "worker", helper: true }, andriy: { name: "Андрій", role: "owner", email: "andriy@x.com, a2@x.com" }, serhiy: { name: "Сергій", role: "owner", email: "serhiy@x.com" }, dmytro: { name: "Дмитро", role: "owner", email: "dima@x.com" } },
   tools: { k1: { name: "Болгарка", brand: "Makita", qty: 3, holder: "p1", site: "" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
 const log = []; const stats = { queries: [] };
-const TG_TOKEN = "123:ABC"; const tgCalls = []; let tgHook = "", tgHookSecret = "";
+const TG_TOKEN = "123:ABC"; const tgCalls = []; let tgHook = "", tgHookSecret = "", tgAllowed = [];
 const enc = v => v === null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === "string" ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
 const dec = v => "stringValue" in v ? v.stringValue : "integerValue" in v ? +v.integerValue : "doubleValue" in v ? v.doubleValue : "booleanValue" in v ? v.booleanValue : "nullValue" in v ? null
@@ -57,8 +57,8 @@ globalThis.fetch = async (input, init = {}) => {
   if (u.host === "api.telegram.org") { const [, bot, method] = u.pathname.split("/"); const b = body ? JSON.parse(body) : {}; tgCalls.push({ method, ...b });
     if (bot !== "bot" + TG_TOKEN) return J({ ok: false, description: "Unauthorized" }, 401);
     if (method === "getMe") return J({ ok: true, result: { id: 1, is_bot: true, username: "detal_firm_bot", first_name: "Деталь" } });
-    if (method === "getWebhookInfo") return J({ ok: true, result: { url: tgHook } });
-    if (method === "setWebhook") { tgHook = b.url; tgHookSecret = b.secret_token; return J({ ok: true, result: true }); }
+    if (method === "getWebhookInfo") return J({ ok: true, result: { url: tgHook, allowed_updates: tgAllowed } });
+    if (method === "setWebhook") { tgHook = b.url; tgHookSecret = b.secret_token; tgAllowed = b.allowed_updates || []; return J({ ok: true, result: true }); }
     if (method === "sendMessage") { if (b.chat_id === "999") return J({ ok: false, description: "Forbidden: bot was blocked by the user" }, 403); return J({ ok: true, result: { message_id: 77 } }); }
     return J({ ok: false, description: "unknown" }, 400); }
   if (u.host === "firestore.googleapis.com") {
@@ -404,6 +404,49 @@ db.meta = { price: { seedVer: 7, updatedAt: 1765000000000, items: [
   assert(newTasks().length === before && /Записав/.test(last("888").text), "без слова «задача» — як і раніше, для Claude");
   db.tg_chats.p1 = { chat_id: "555", name: "Іван" }; await hook(msg(555, "створи задачу купити клей"));
   assert(newTasks().length === before && Object.values(db.inbox).some(x => x.pid === "p1" && /клей/.test(x.text)), "працівник задач не створює — повідомлення у «Від працівників»");
+}
+// 📍 геолокація: місце об'єкта через конектор; бот пише власнику, що відкрито на об'єкті, де він зараз (разова точка й трансляція)
+{
+  const TD = todayKyivT(); const sends = chat => tgCalls.filter(x => x.method === "sendMessage" && x.chat_id === chat);
+  const loc = (chat, lat, lon, extra = {}, edited = false) => { const m = { message_id: 9, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false, first_name: "А" }, location: { latitude: lat, longitude: lon, horizontal_accuracy: 15, ...extra } };
+    return edited ? { update_id: 2, edited_message: { ...m, edit_date: 1 } } : { update_id: 2, message: m }; };
+  // місце через конектор
+  const bad = await tool(L.token, "oblik_edit_site", { site_id: "s1", maps_link: "https://maps.app.goo.gl/xyz" }); assert(bad.err && /координати/.test(bad.text), "посилання без координат — зрозуміла помилка");
+  const e1 = await tool(L.token, "oblik_edit_site", { site_id: "s1", maps_link: "https://www.google.com/maps/place/x/@49.600000,34.550000,17z" });
+  assert(!e1.err && db.sites.s1.geo.lat === 49.6 && db.sites.s1.geo.lon === 34.55 && !db.sites.s1.geo.r && typeof db.sites.s1.geo._u === "undefined", "місце з посилання Google Maps");
+  const e2 = await tool(L.token, "oblik_edit_site", { site_id: "s1", radius_m: 100 }); assert(!e2.err && db.sites.s1.geo.r === 100 && db.sites.s1.geo.lat === 49.6, "межі 100 м, місце те саме");
+  assert((await tool(L.token, "oblik_edit_site", { site_id: "s1", radius_m: 5 })).err, "межі 5 м — відмова");
+  assert(!(await tool(L.token, "oblik_edit_site", { site_id: "ds1", base: "duo", lat: 49.7, lon: 34.6 })).err && db.duo_sites.ds1.geo.lat === 49.7, "місце об'єкта общаку");
+  db.sites.w9 = { name: "Склад гараж", type: "warehouse", active: true };
+  assert(!(await tool(L.token, "oblik_edit_site", { site_id: "w9", maps_link: "49.580000, 34.500000", radius_m: 50 })).err && db.sites.w9.geo.r === 50, "склад: місце «49.58, 34.50»");
+  const fsn = await tool(L.token, "oblik_find_sites", { query: "Посад" }); assert(fsn.data.items.find(x => x.id === "s1").has_place === true, "пошук показує, що місце є");
+  db.tasks.gt1 = { title: "Залити стяжку", date: TD, to: "17:00", site: "s1", who: "p1", done: false };
+  db.tasks.gt2 = { title: "Зроблене", date: TD, site: "s1", done: true }; db.tasks.gt3 = { title: "Особисте Сергія", date: TD, site: "s1", priv: "uidS", done: false };
+  db.duo_tasks.gd1 = { title: "Справа общаку на дачі", date: TD, site: "ds1", done: false };
+  // разова точка
+  await hook(msg(111, "мій день")); assert(tgAllowed.includes("edited_message"), "вебхук сам дописав оновлення трансляції");
+  await hook(loc(111, 49.6004, 34.55)); let t = sends("111").pop()?.text || "";
+  assert(/на об'єкті «Посад»/.test(t) && /Залити стяжку/.test(t) && /до 17:00/.test(t) && /Іван/.test(t) && !/Зроблене/.test(t) && !/Особисте/.test(t) && /Болгарка/.test(t), "точка біля Посаду: справи й потреби, без виконаних і чужих особистих");
+  await hook(loc(111, 49.6013, 34.55)); t = sends("111").pop()?.text || ""; assert(/Поруч немає/.test(t) && /Посад/.test(t) && /Я зараз на об'єкті/.test(t), "145 м при межах 100 м — не на об'єкті, найближчий і підказка");
+  await hook(loc(111, 49.5801, 34.5)); t = sends("111").pop()?.text || ""; assert(/на складі «Склад гараж»/.test(t) && /Чекають на об'єктах: Посад — 1/.test(t), "гараж: що чекають об'єкти");
+  // трансляція
+  let n0 = sends("111").length; await hook(loc(111, 49.9, 34.9, { live_period: 28800 })); assert(sends("111").length === n0 + 1 && /Бачу трансляцію/.test(sends("111").pop().text), "трансляція далеко: лише «бачу трансляцію»");
+  log.length = 0; await hook(loc(111, 49.8, 34.8, { live_period: 28800 }, true)); assert(sends("111").length === n0 + 1 && !log.some(l => /^query:tg_chats/.test(l)), "оновлення далеко — тихо, без читання бази щоразу");
+  await hook(loc(111, 49.6003, 34.5502, { live_period: 28800 }, true)); t = sends("111").pop()?.text || ""; assert(sends("111").length === n0 + 2 && /на об'єкті «Посад»/.test(t), "приїхав на Посад — бот написав");
+  await hook(loc(111, 49.6002, 34.5501, { live_period: 28800 }, true)); assert(sends("111").length === n0 + 2, "ще на Посаді — вдруге не пише");
+  await hook(loc(111, 49.62, 34.55, { live_period: 28800 }, true)); await hook(loc(111, 49.6003, 34.55, { live_period: 28800 }, true)); assert(sends("111").length === n0 + 2, "поїхав і повернувся за годину — не повторює");
+  await hook(loc(111, 49.7002, 34.6, { live_period: 28800 }, true)); t = sends("111").pop()?.text || ""; assert(/«Дача С\.»/.test(t) && /Справа общаку/.test(t), "Андрій на об'єкті общаку — бачить його справи");
+  // Дмитро общаку не бачить
+  n0 = sends("888").length; log.length = 0; await hook(loc(888, 49.7002, 34.6)); t = sends("888").pop()?.text || "";
+  assert(/Поруч немає/.test(t) && !/Дача/.test(t) && !log.some(l => /duo_/.test(l)), "Дмитро біля об'єкта общаку — нічого про нього, без запитів до общаку");
+  await hook(loc(888, 49.6004, 34.55)); assert(/«Посад»/.test(sends("888").pop().text), "Дмитро на Посаді — бачить");
+  // працівник і виправлений текст
+  const ib = Object.keys(db.inbox).length, i5 = sends("555").length; await hook(loc(555, 49.6004, 34.55));
+  assert(Object.keys(db.inbox).length === ib && sends("555").length === i5, "геопозицію працівника не беремо і нікуди не пишемо");
+  const om = Object.keys(db.duo_owner_msgs || {}).length, s1n = sends("111").length;
+  await hook({ update_id: 3, edited_message: { message_id: 5, chat: { id: 111, type: "private" }, from: { id: 111, is_bot: false }, text: "мій день", edit_date: 2 } });
+  assert(sends("111").length === s1n && Object.keys(db.duo_owner_msgs || {}).length === om, "виправлений текст не обробляється вдруге");
+  assert(!(await tool(L.token, "oblik_edit_site", { site_id: "s1", clear_place: true })).err && db.sites.s1.geo === null, "місце можна прибрати");
 }
 // Чужий акаунт і чужий застосунок
 googleUser = { email: "stranger@x.com", email_verified: true }; const S = await login(); assert(S.status === 403, "чужий акаунт Google — відмова");

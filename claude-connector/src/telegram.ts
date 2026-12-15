@@ -7,6 +7,7 @@
 import { Fs, FsEnv } from "./firestore";
 import { ownerAnswer, ownerCtx, OWNER_HELP } from "./ownerbot";
 import { ownerTask, BotReply } from "./ownertask";
+import { ownerLocation } from "./geo";
 
 export interface TgEnv extends FsEnv { TELEGRAM_BOT_TOKEN?: string; OAUTH_KV: KVNamespace; DUO_EMAILS?: string }
 
@@ -48,10 +49,11 @@ export async function ensureWebhook(env: TgEnv, origin: string) {
   if (!origin) return { ok: false, note: "невідома адреса конектора" };
   const url = origin + "/tg";
   const secret = await tgSecret(env.TELEGRAM_BOT_TOKEN || "");
-  const k = "tg:hook:" + secret.slice(0, 12);
+  // v2: крім повідомлень — ще й оновлення трансляції геопозиції (edited_message)
+  const k = "tg:hook2:" + secret.slice(0, 12);
   if ((await env.OAUTH_KV.get(k)) === url) return { ok: true, url };
   const info = await tgApi(env, "getWebhookInfo");
-  if (info.url !== url) await tgApi(env, "setWebhook", { url, secret_token: secret, allowed_updates: ["message"] });
+  if (info.url !== url || !(info.allowed_updates || []).includes("edited_message")) await tgApi(env, "setWebhook", { url, secret_token: secret, allowed_updates: ["message", "edited_message"] });
   await env.OAUTH_KV.put(k, url, { expirationTtl: 7 * 86400 });
   return { ok: true, url };
 }
@@ -81,7 +83,11 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
   if (!token) return new Response("not configured", { status: 404 });
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== await tgSecret(token)) return new Response("forbidden", { status: 403 });
   let u: any; try { u = await request.json(); } catch { return ok(); }
-  const m = u?.message; if (!m?.chat || m.chat.type !== "private" || m.from?.is_bot) return ok();
+  // після розгортання вебхук сам дописує оновлення трансляції (раз, далі з KV)
+  try { await ensureWebhook(env, new URL(request.url).origin); } catch (_) {}
+  // виправлений текст не обробляємо вдруге — з edited_message беремо лише оновлення трансляції геопозиції
+  const edited = !u?.message && !!u?.edited_message;
+  const m = u?.message || (u?.edited_message?.location ? u.edited_message : null); if (!m?.chat || m.chat.type !== "private" || m.from?.is_bot) return ok();
   const chatId = String(m.chat.id); const fs = new Fs(env);
   const say = (text: string) => tgApi(env, "sendMessage", { chat_id: chatId, text }).catch(() => {});
   const text = String(m.text || m.caption || "").trim();
@@ -102,6 +108,16 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
         name: p.name || "", linkedAt: Date.now(), ...(L.ext ? { ext: true, duo: !!L.duo } : {}) });
       await say(`Готово, ${p.name}! Тепер повідомлення від фірми приходитимуть сюди. Можете відповідати тут — ми побачимо.`);
       if (!L.ext && (p as any).role === "owner") await say(OWNER_HELP);
+      return ok();
+    }
+    // 📍 місце від власника: що відкрито на об'єкті, де він зараз; від інших геопозицію не беремо й нікуди не пишемо.
+    // Трансляція шле оновлення часто — хто це, тримаємо в KV 10 хв, щоб не читати базу щоразу.
+    if (m.location) {
+      const ck = "geo:who:" + chatId; let who: any = edited ? JSON.parse((await env.OAUTH_KV.get(ck)) || "null") : null;
+      if (!who) { const l = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0]; const pp = l && !l.ext ? await fs.get("people", l.id).catch(() => null) : null;
+        who = { p: pp?.role === "owner" ? { name: pp.name || "", role: "owner", email: pp.email || "" } : null };
+        await env.OAUTH_KV.put(ck, JSON.stringify(who), { expirationTtl: 600 }); }
+      if (who.p) { const ans = await ownerLocation(ownerCtx(fs, who.p, env), chatId, m.location, { edited }); if (ans) await say(ans.slice(0, 4000)); }
       return ok();
     }
     const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];

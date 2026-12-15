@@ -5397,6 +5397,7 @@ var OWNER_HELP = `\u042F \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\
 \u2022 \u0441\u0442\u0432\u043E\u0440\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u2026 \u2014 \u043D\u043E\u0432\u0430 \u0441\u043F\u0440\u0430\u0432\u0430 \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB, \u043D\u0430\u043F\u0440.: \xAB\u0441\u0442\u0432\u043E\u0440\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u0416\u0435\u043D\u0456 \u043F\u0440\u0438\u0432\u0435\u0437\u0442\u0438 \u043A\u043B\u0435\u0439 \u043D\u0430 \u041C\u0435\u0434\u0438\u043E\u043D \u0437\u0430\u0432\u0442\u0440\u0430 \u043E 9\xBB
 \u2022 \u043D\u0430\u0433\u0430\u0434\u0430\u0439 \u2026 \u2014 \u0441\u043F\u0440\u0430\u0432\u0430 \u0442\u043E\u0431\u0456, \u043D\u0430\u043F\u0440.: \xAB\u043D\u0430\u0433\u0430\u0434\u0430\u0439 \u0443 \u043F'\u044F\u0442\u043D\u0438\u0446\u044E \u043F\u043E\u0434\u0437\u0432\u043E\u043D\u0438\u0442\u0438 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0443\xBB
 \u2022 \u0441\u043A\u0430\u0441\u0443\u0439 \u0437\u0430\u0434\u0430\u0447\u0443 \u2014 \u043F\u0440\u0438\u0431\u0440\u0430\u0442\u0438 \u0449\u043E\u0439\u043D\u043E \u0441\u0442\u0432\u043E\u0440\u0435\u043D\u0443
+\u2022 \u{1F4CD} \u043D\u0430\u0434\u0456\u0448\u043B\u0438 \u043C\u0456\u0441\u0446\u0435 (\u0441\u043A\u0440\u0456\u043F\u043A\u0430 \u2192 \u0413\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0456\u044F) \u2014 \u0441\u043A\u0430\u0436\u0443, \u0449\u043E \u0432\u0456\u0434\u043A\u0440\u0438\u0442\u043E \u043D\u0430 \u043E\u0431'\u0454\u043A\u0442\u0456, \u0434\u0435 \u0442\u0438; \xAB\u0422\u0440\u0430\u043D\u0441\u043B\u044E\u0432\u0430\u0442\u0438 \u0433\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0456\u044E\xBB \u2014 \u0441\u0430\u043C \u043D\u0430\u043F\u0438\u0448\u0443, \u0449\u043E\u0439\u043D\u043E \u043F\u0440\u0438\u0457\u0434\u0435\u0448
 \u0423\u0441\u0435 \u0456\u043D\u0448\u0435 \u044F \u0437\u0430\u043F\u0438\u0441\u0443\u044E, \u0456 Claude \u0440\u043E\u0437\u0431\u0435\u0440\u0435 \u0439 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u044C.`;
 var run = (name, a, c) => {
   const t = TOOLS.find((x) => x.name === name);
@@ -5949,6 +5950,122 @@ async function ownerTask(text, c, me2, chatId) {
   return askOrCreate(c, d, who2.many, me2, chatId);
 }
 
+// src/geo.ts
+var CACHE_S = 600;
+var COOLDOWN_S = 3 * 3600;
+var MAX_ACC = 800;
+var geoDist = (a, b) => {
+  const R = 6371e3, t = (x) => x * Math.PI / 180, dLa = t(b.lat - a.lat), dLo = t(b.lon - a.lon);
+  const q = Math.sin(dLa / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(q));
+};
+var geoR = (r, acc) => r > 0 ? Math.max(r, Math.min(acc || 0, 150)) : Math.min(500, Math.max(200, 150 + (acc || 0)));
+var basesOf = (c) => c.props.duo ? ["trio", "duo"] : ["trio"];
+var colOf = (name, b) => b === "duo" ? "duo_" + name : name;
+async function geoSites(c, fresh) {
+  const out = [];
+  for (const b of basesOf(c)) {
+    const k = "geo:sites:v1:" + b;
+    const cached2 = !fresh && await c.env.OAUTH_KV?.get(k);
+    if (cached2) {
+      out.push(...JSON.parse(cached2));
+      continue;
+    }
+    const l = [];
+    for (const s of await c.fs.all(colOf("sites", b))) {
+      const g = s.geo;
+      if (!g || !isFinite(+g.lat) || !isFinite(+g.lon) || s.test || s.active === false && s.type !== "warehouse") continue;
+      l.push({ id: s.id, base: b, name: String(s.name || ""), type: s.type || "site", lat: +g.lat, lon: +g.lon, r: +g.r || 0, parent: s.parent || "" });
+    }
+    try {
+      await c.env.OAUTH_KV?.put(k, JSON.stringify(l), { expirationTtl: CACHE_S });
+    } catch (_) {
+    }
+    out.push(...l);
+  }
+  return out;
+}
+function nearest(sites, p) {
+  let best = null, near = null;
+  for (const s of sites) {
+    const d = geoDist(p, s);
+    if (!near || d < near.d) near = { ...s, d };
+    if (p.acc <= MAX_ACC && d <= geoR(s.r, p.acc) && (!best || d < best.d)) best = { ...s, d };
+  }
+  return { hit: best, near };
+}
+var dm = (iso) => iso ? iso.slice(8, 10) + "." + iso.slice(5, 7) : "";
+var timeOf = (t) => t.from && t.to ? `${t.from}\u2013${t.to}` : t.to ? "\u0434\u043E " + t.to : t.from ? "\u0437 " + t.from : "";
+async function hereText(c, s) {
+  const b = s.base, td = todayKyiv();
+  const all = await c.fs.all(colOf("sites", b));
+  const byId = new Map(all.map((x) => [x.id, x]));
+  const ids = [s.id, ...all.filter((x) => x.parent === s.id && x.id !== s.id).map((x) => x.id)];
+  const people = new Map((await c.fs.all("people")).map((p) => [p.id, String(p.name || "")]));
+  const vis = (t) => !t.priv || !!c.env.OWNER_UID && t.priv === c.env.OWNER_UID;
+  const tasks = [];
+  for (const id of ids) for (const t of await c.fs.query(colOf("tasks", b), [["site", "EQUAL", id]], 300)) if (!t.done && vis(t)) tasks.push(t);
+  tasks.sort((x, y) => String(x.date || "").localeCompare(String(y.date || "")) || String(x.to || x.from || "99").localeCompare(String(y.to || y.from || "99")));
+  const wh = s.type === "warehouse";
+  let out = `\u{1F4CD} \u0422\u0438 ${wh ? "\u043D\u0430 \u0441\u043A\u043B\u0430\u0434\u0456" : "\u043D\u0430 \u043E\u0431'\u0454\u043A\u0442\u0456"} \xAB${s.name}\xBB`;
+  if (tasks.length) {
+    out += `
+\u0421\u043F\u0440\u0430\u0432\u0438 \u0442\u0443\u0442 (${tasks.length}):
+` + tasks.slice(0, 8).map((t) => {
+      const late = t.date && t.date < td, kid = t.site !== s.id ? byId.get(t.site)?.name : "";
+      return `\u2022 ${late ? "\u23F0 " + dm(t.date) + " " : t.date && t.date !== td ? dm(t.date) + " " : ""}${timeOf(t) ? timeOf(t) + " " : ""}${String(t.title || "").split("\n")[0].slice(0, 120)}${kid ? " \u2014 " + kid : ""}${t.who && people.get(t.who) ? " (" + people.get(t.who) + ")" : ""}`;
+    }).join("\n") + (tasks.length > 8 ? `
+\u2026\u0456 \u0449\u0435 ${tasks.length - 8}` : "");
+  }
+  const left = (n) => !n.done && !(n.kind === "material" && (+n.got || 0) >= (+n.qty || 1));
+  if (!wh) {
+    const needs = ids.flatMap((id) => (byId.get(id)?.needs || []).filter(left));
+    if (needs.length) out += `
+\u0422\u0440\u0435\u0431\u0430 \u043F\u0440\u0438\u0432\u0435\u0437\u0442\u0438 (${needs.length}): ` + needs.slice(0, 6).map((n) => `${n.name}${(+n.qty || 1) > 1 ? " " + +n.qty + (n.kind === "material" ? " " + (n.unit || "\u0448\u0442") : " \u0448\u0442") : ""}`).join(", ") + (needs.length > 6 ? "\u2026" : "");
+    if (!tasks.length && !needs.length) out += "\n\u0412\u0456\u0434\u043A\u0440\u0438\u0442\u0438\u0445 \u0441\u043F\u0440\u0430\u0432 \u0456 \u043F\u043E\u0442\u0440\u0435\u0431 \u0442\u0443\u0442 \u043D\u0435\u043C\u0430\u0454 \u{1F44D}";
+  } else {
+    const wait = all.filter((x) => x.type !== "warehouse" && x.active !== false && !x.test).map((x) => ({ name: x.name, n: (x.needs || []).filter(left).length })).filter((x) => x.n).sort((a, b2) => b2.n - a.n);
+    if (wait.length) out += "\n\u0427\u0435\u043A\u0430\u044E\u0442\u044C \u043D\u0430 \u043E\u0431'\u0454\u043A\u0442\u0430\u0445: " + wait.slice(0, 6).map((x) => `${x.name} \u2014 ${x.n}`).join(", ");
+    if (!tasks.length && !wait.length) out += "\n\u0412\u0456\u0434\u043A\u0440\u0438\u0442\u0438\u0445 \u0441\u043F\u0440\u0430\u0432 \u0442\u0443\u0442 \u043D\u0435\u043C\u0430\u0454 \u{1F44D}";
+  }
+  return out;
+}
+var fmtD = (m) => m < 1e3 ? Math.round(m / 10) * 10 + " \u043C" : (Math.round(m / 100) / 10).toString().replace(".", ",") + " \u043A\u043C";
+async function ownerLocation(c, chatId, loc, opt) {
+  const p = { lat: +loc.latitude, lon: +loc.longitude, acc: +loc.horizontal_accuracy || 50 };
+  if (!isFinite(p.lat) || !isFinite(p.lon)) return null;
+  const kv = c.env.OAUTH_KV;
+  const live = opt.edited || +loc.live_period > 0;
+  const stK = "geo:st:" + chatId;
+  const st = live && !opt.edited ? {} : JSON.parse(kv && await kv.get(stK) || "{}");
+  const sites = await geoSites(c, !live);
+  const { hit, near } = nearest(sites, p);
+  if (!live) {
+    if (hit) {
+      if (kv) await kv.put(stK, JSON.stringify({ site: hit.id, at: Date.now() }), { expirationTtl: 86400 });
+      return await hereText(c, hit);
+    }
+    return "\u{1F4CD} \u041F\u043E\u0440\u0443\u0447 \u043D\u0435\u043C\u0430\u0454 \u043E\u0431'\u0454\u043A\u0442\u0430 \u0447\u0438 \u0441\u043A\u043B\u0430\u0434\u0443 \u0437 \u043C\u0456\u0441\u0446\u0435\u043C \u0443 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB." + (near ? ` \u041D\u0430\u0439\u0431\u043B\u0438\u0436\u0447\u0438\u0439 \u2014 \xAB${near.name}\xBB, ${fmtD(near.d)}.` : "") + "\n\u0429\u043E\u0431 \u0431\u043E\u0442 \u0456 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043E\u043A \u0432\u043F\u0456\u0437\u043D\u0430\u0432\u0430\u043B\u0438 \u043C\u0456\u0441\u0446\u0435: \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB \u0432\u0456\u0434\u043A\u0440\u0438\u0439 \u043E\u0431'\u0454\u043A\u0442 \u2192 \u2699\uFE0F \u0414\u0430\u043D\u0456 \u2192 \xAB\u{1F4CD} \u042F \u0437\u0430\u0440\u0430\u0437 \u043D\u0430 \u043E\u0431'\u0454\u043A\u0442\u0456 \u2014 \u0437\u0430\u043F\u0430\u043C'\u044F\u0442\u0430\u0442\u0438 \u043C\u0456\u0441\u0446\u0435\xBB.";
+  }
+  let intro = "";
+  if (!opt.edited) intro = "\u{1F4E1} \u0411\u0430\u0447\u0443 \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0456\u044E \u0433\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0456\u0457. \u041D\u0430\u043F\u0438\u0448\u0443, \u0449\u043E\u0439\u043D\u043E \u043F\u0440\u0438\u0457\u0434\u0435\u0448 \u043D\u0430 \u043E\u0431'\u0454\u043A\u0442 \u0447\u0438 \u0441\u043A\u043B\u0430\u0434, \u0434\u0435 \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u0435 \u043C\u0456\u0441\u0446\u0435." + (sites.length ? "" : "\n\u041F\u043E\u043A\u0438 \u043C\u0456\u0441\u0446\u0435 \u043D\u0435 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u0435 \u0432 \u0436\u043E\u0434\u043D\u043E\u0433\u043E \u043E\u0431'\u0454\u043A\u0442\u0430: \u0432\u0456\u0434\u043A\u0440\u0438\u0439 \u043E\u0431'\u0454\u043A\u0442 \u2192 \u2699\uFE0F \u0414\u0430\u043D\u0456 \u2192 \xAB\u{1F4CD} \u042F \u0437\u0430\u0440\u0430\u0437 \u043D\u0430 \u043E\u0431'\u0454\u043A\u0442\u0456\xBB.");
+  if (hit) {
+    if (st.site === hit.id) return intro || null;
+    if (kv) await kv.put(stK, JSON.stringify({ site: hit.id, at: Date.now() }), { expirationTtl: 86400 });
+    const cdK = "geo:cd:" + chatId + ":" + hit.id;
+    if (kv && await kv.get(cdK)) return intro || null;
+    if (kv) await kv.put(cdK, "1", { expirationTtl: COOLDOWN_S });
+    return (intro ? intro + "\n\n" : "") + await hereText(c, hit);
+  }
+  if (st.site) {
+    const was = sites.find((s) => s.id === st.site);
+    if (!was || geoDist(p, was) > geoR(was.r, p.acc) + 200) {
+      if (kv) await kv.put(stK, JSON.stringify({ site: "", at: Date.now() }), { expirationTtl: 86400 });
+    }
+  }
+  return intro || null;
+}
+
 // src/telegram.ts
 var CHATS = "tg_chats";
 var LINK_TTL = 14 * 864e5;
@@ -5987,10 +6104,10 @@ async function ensureWebhook(env, origin) {
   if (!origin) return { ok: false, note: "\u043D\u0435\u0432\u0456\u0434\u043E\u043C\u0430 \u0430\u0434\u0440\u0435\u0441\u0430 \u043A\u043E\u043D\u0435\u043A\u0442\u043E\u0440\u0430" };
   const url = origin + "/tg";
   const secret = await tgSecret(env.TELEGRAM_BOT_TOKEN || "");
-  const k = "tg:hook:" + secret.slice(0, 12);
+  const k = "tg:hook2:" + secret.slice(0, 12);
   if (await env.OAUTH_KV.get(k) === url) return { ok: true, url };
   const info = await tgApi(env, "getWebhookInfo");
-  if (info.url !== url) await tgApi(env, "setWebhook", { url, secret_token: secret, allowed_updates: ["message"] });
+  if (info.url !== url || !(info.allowed_updates || []).includes("edited_message")) await tgApi(env, "setWebhook", { url, secret_token: secret, allowed_updates: ["message", "edited_message"] });
   await env.OAUTH_KV.put(k, url, { expirationTtl: 7 * 86400 });
   return { ok: true, url };
 }
@@ -6021,7 +6138,12 @@ async function tgWebhook(request, env) {
   } catch {
     return ok2();
   }
-  const m = u?.message;
+  try {
+    await ensureWebhook(env, new URL(request.url).origin);
+  } catch (_) {
+  }
+  const edited = !u?.message && !!u?.edited_message;
+  const m = u?.message || (u?.edited_message?.location ? u.edited_message : null);
   if (!m?.chat || m.chat.type !== "private" || m.from?.is_bot) return ok2();
   const chatId = String(m.chat.id);
   const fs = new Fs(env);
@@ -6057,6 +6179,21 @@ async function tgWebhook(request, env) {
       });
       await say(`\u0413\u043E\u0442\u043E\u0432\u043E, ${p2.name}! \u0422\u0435\u043F\u0435\u0440 \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F \u0432\u0456\u0434 \u0444\u0456\u0440\u043C\u0438 \u043F\u0440\u0438\u0445\u043E\u0434\u0438\u0442\u0438\u043C\u0443\u0442\u044C \u0441\u044E\u0434\u0438. \u041C\u043E\u0436\u0435\u0442\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u0442\u0443\u0442 \u2014 \u043C\u0438 \u043F\u043E\u0431\u0430\u0447\u0438\u043C\u043E.`);
       if (!L.ext && p2.role === "owner") await say(OWNER_HELP);
+      return ok2();
+    }
+    if (m.location) {
+      const ck = "geo:who:" + chatId;
+      let who2 = edited ? JSON.parse(await env.OAUTH_KV.get(ck) || "null") : null;
+      if (!who2) {
+        const l = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
+        const pp = l && !l.ext ? await fs.get("people", l.id).catch(() => null) : null;
+        who2 = { p: pp?.role === "owner" ? { name: pp.name || "", role: "owner", email: pp.email || "" } : null };
+        await env.OAUTH_KV.put(ck, JSON.stringify(who2), { expirationTtl: 600 });
+      }
+      if (who2.p) {
+        const ans = await ownerLocation(ownerCtx(fs, who2.p, env), chatId, m.location, { edited });
+        if (ans) await say(ans.slice(0, 4e3));
+      }
       return ok2();
     }
     const link = (await fs.query(CHATS, [["chat_id", "EQUAL", chatId]], 1))[0];
@@ -6334,7 +6471,7 @@ var BASE_TOOLS = [
       for (const b of bases(c, a.base)) for (const s of await c.fs.all(col(c, "sites", b))) {
         if (a.active_only !== false && s.active === false) continue;
         if (q && !`${s.name} ${s.customer || ""} ${s.note || ""}`.toLowerCase().includes(q)) continue;
-        out.push({ id: s.id, base: b, name: s.name, type: s.type || "site", customer: s.customer || "", active: s.active !== false, rooms: (s.rooms || []).length, test: !!s.test });
+        out.push({ id: s.id, base: b, name: s.name, type: s.type || "site", customer: s.customer || "", active: s.active !== false, rooms: (s.rooms || []).length, test: !!s.test, has_place: !!s.geo });
       }
       return out.slice(0, 100);
     }
@@ -6582,6 +6719,33 @@ async function delDoc(c, b, coll, id, before) {
   await c.fs.delete(col(c, coll, b), id);
   await logChange(c, b, coll, id, "del", before, null);
   await audit(c, b, "delete " + coll, id, before);
+}
+function parsePlace(x) {
+  const t = String(x || "").replace(/%2C/gi, ",");
+  const m = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t) || /[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(t) || /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t) || /^\s*(-?\d+[.,]\d+)\s*[,;\s]\s*(-?\d+[.,]\d+)\s*$/.exec(t);
+  if (!m) return null;
+  const lat = +m[1].replace(",", "."), lon = +m[2].replace(",", ".");
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+function placeArg(a, cur) {
+  if (a.clear_place) return null;
+  let p = null;
+  if (a.maps_link !== void 0) {
+    p = parsePlace(a.maps_link);
+    if (!p) throw new Error("\u0417 \u043F\u043E\u0441\u0438\u043B\u0430\u043D\u043D\u044F \u043D\u0435 \u0432\u0438\u0439\u0448\u043B\u043E \u0432\u0437\u044F\u0442\u0438 \u043A\u043E\u043E\u0440\u0434\u0438\u043D\u0430\u0442\u0438. \u0414\u0430\u0439\u0442\u0435 \u043F\u043E\u0441\u0438\u043B\u0430\u043D\u043D\u044F \u0437 \u0442\u043E\u0447\u043A\u043E\u044E (\u2026@49.58,34.55\u2026 \u0430\u0431\u043E ?q=49.58,34.55) \u0447\u0438 lat \u0456 lon.");
+  } else if (a.lat !== void 0 || a.lon !== void 0) {
+    if (!isFinite(+a.lat) || !isFinite(+a.lon) || Math.abs(+a.lat) > 90 || Math.abs(+a.lon) > 180) throw new Error("lat \u0456 lon \u2014 \u0447\u0438\u0441\u043B\u0430");
+    p = { lat: +a.lat, lon: +a.lon };
+  }
+  const r = a.radius_m !== void 0 ? Math.round(+a.radius_m || 0) : void 0;
+  if (r !== void 0 && r !== 0 && (r < 30 || r > 1e3)) throw new Error("radius_m \u2014 \u0432\u0456\u0434 30 \u0434\u043E 1000 \u043C \u0430\u0431\u043E 0 (\u0430\u0432\u0442\u043E)");
+  if (!p && r === void 0) return void 0;
+  if (!p && !cur) throw new Error("\u0421\u043F\u0435\u0440\u0448\u0443 \u0432\u043A\u0430\u0436\u0456\u0442\u044C \u043C\u0456\u0441\u0446\u0435 (lat/lon \u0430\u0431\u043E maps_link)");
+  const g = p ? { lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), at: Date.now(), by: "claude" } : { ...cur };
+  const rr = r !== void 0 ? r : +cur?.r || 0;
+  if (rr > 0) g.r = rr;
+  else delete g.r;
+  return g;
 }
 async function needSite(c, b, id) {
   const s = await c.fs.get(col(c, "sites", b), id);
@@ -7054,7 +7218,7 @@ var EXTRA = [
   },
   {
     name: "oblik_edit_site",
-    description: "\u0417\u043C\u0456\u043D\u0438\u0442\u0438 \u043A\u0430\u0440\u0442\u043A\u0443 \u043E\u0431'\u0454\u043A\u0442\u0430: \u043D\u0430\u0437\u0432\u0430, \u0430\u0434\u0440\u0435\u0441\u0430/\u043F\u0440\u0438\u043C\u0456\u0442\u043A\u0430, \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A, \u0442\u0435\u043B\u0435\u0444\u043E\u043D \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430, \u0441\u0443\u043C\u0430 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u0443, \u0442\u0435\u0441\u0442\u043E\u0432\u0438\u0439. active: false \u2014 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0442\u0438 \u0432 \u0430\u0440\u0445\u0456\u0432 \u0431\u0435\u0437 \u043F\u043E\u0434\u0456\u043B\u0443 \u043F\u0440\u0438\u0431\u0443\u0442\u043A\u0443; \u0449\u043E\u0431 \u0437\u0430\u043A\u0440\u0438\u0442\u0438 \u0437 \u043F\u043E\u0434\u0456\u043B\u043E\u043C \u043F\u0440\u0438\u0431\u0443\u0442\u043A\u0443, \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u0430\u0439\u0442\u0435 oblik_add_income \u0437 close_site \u0430\u0431\u043E split: true.",
+    description: "\u0417\u043C\u0456\u043D\u0438\u0442\u0438 \u043A\u0430\u0440\u0442\u043A\u0443 \u043E\u0431'\u0454\u043A\u0442\u0430 \u0447\u0438 \u0441\u043A\u043B\u0430\u0434\u0443: \u043D\u0430\u0437\u0432\u0430, \u0430\u0434\u0440\u0435\u0441\u0430/\u043F\u0440\u0438\u043C\u0456\u0442\u043A\u0430, \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A, \u0442\u0435\u043B\u0435\u0444\u043E\u043D \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430, \u0441\u0443\u043C\u0430 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u0443, \u0442\u0435\u0441\u0442\u043E\u0432\u0438\u0439; \u043C\u0456\u0441\u0446\u0435 \u043D\u0430 \u043A\u0430\u0440\u0442\u0456 (lat/lon \u0430\u0431\u043E maps_link \u2014 \u043F\u043E\u0441\u0438\u043B\u0430\u043D\u043D\u044F Google Maps \u0447\u0438 \xAB49.58, 34.55\xBB) \u0456 \u043C\u0435\u0436\u0456 radius_m (50\u2013500 \u043C, 0 \u2014 \u0430\u0432\u0442\u043E), clear_place \u2014 \u043F\u0440\u0438\u0431\u0440\u0430\u0442\u0438 \u043C\u0456\u0441\u0446\u0435. \u0417\u0430 \u043C\u0456\u0441\u0446\u0435\u043C \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043E\u043A \u0456 \u0431\u043E\u0442 \u0432\u043F\u0456\u0437\u043D\u0430\u044E\u0442\u044C, \u0449\u043E \u0432\u043B\u0430\u0441\u043D\u0438\u043A \u043D\u0430 \u043E\u0431'\u0454\u043A\u0442\u0456. active: false \u2014 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0442\u0438 \u0432 \u0430\u0440\u0445\u0456\u0432 \u0431\u0435\u0437 \u043F\u043E\u0434\u0456\u043B\u0443 \u043F\u0440\u0438\u0431\u0443\u0442\u043A\u0443; \u0449\u043E\u0431 \u0437\u0430\u043A\u0440\u0438\u0442\u0438 \u0437 \u043F\u043E\u0434\u0456\u043B\u043E\u043C \u043F\u0440\u0438\u0431\u0443\u0442\u043A\u0443, \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u0430\u0439\u0442\u0435 oblik_add_income \u0437 close_site \u0430\u0431\u043E split: true.",
     write: true,
     inputSchema: { type: "object", required: ["site_id"], properties: {
       site_id: { type: "string" },
@@ -7066,12 +7230,19 @@ var EXTRA = [
       active: { type: "boolean" },
       split: { type: "boolean" },
       test: { type: "boolean" },
+      lat: { type: "number" },
+      lon: { type: "number" },
+      maps_link: { type: "string" },
+      radius_m: { type: "number" },
+      clear_place: { type: "boolean" },
       base: baseProp
     } },
     run: async (a, c) => {
       const b = one(c, a.base);
       const s = await needSite(c, b, a.site_id);
       const up = {};
+      const place = placeArg(a, s.geo);
+      if (place !== void 0) up.geo = place;
       if (a.name !== void 0) {
         const n = String(a.name).trim();
         if (!n) throw new Error("\u041D\u0430\u0437\u0432\u0430 \u043D\u0435 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0440\u043E\u0436\u043D\u044C\u043E\u044E");
@@ -7083,7 +7254,13 @@ var EXTRA = [
       if (!Object.keys(up).length) throw new Error("\u041D\u0456\u0447\u043E\u0433\u043E \u043D\u0435 \u0437\u043C\u0456\u043D\u044E\u0454\u0442\u044C\u0441\u044F");
       up.updatedAt = Date.now();
       await updDoc(c, b, "sites", s.id, up, s);
-      return { ok: true, id: s.id };
+      if (up.geo !== void 0) {
+        try {
+          await c.env.OAUTH_KV?.delete("geo:sites:v1:" + b);
+        } catch (_) {
+        }
+      }
+      return { ok: true, id: s.id, ...up.geo !== void 0 ? { place: up.geo } : {} };
     }
   },
   {

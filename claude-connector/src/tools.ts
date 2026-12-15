@@ -92,7 +92,7 @@ const BASE_TOOLS: Tool[] = [
       for (const b of bases(c, a.base)) for (const s of await c.fs.all(col(c, "sites", b))) {
         if (a.active_only !== false && s.active === false) continue;
         if (q && !`${s.name} ${s.customer || ""} ${s.note || ""}`.toLowerCase().includes(q)) continue;
-        out.push({ id: s.id, base: b, name: s.name, type: s.type || "site", customer: s.customer || "", active: s.active !== false, rooms: (s.rooms || []).length, test: !!s.test });
+        out.push({ id: s.id, base: b, name: s.name, type: s.type || "site", customer: s.customer || "", active: s.active !== false, rooms: (s.rooms || []).length, test: !!s.test, has_place: !!s.geo });
       }
       return out.slice(0, 100);
     },
@@ -270,6 +270,26 @@ async function delDoc(c: Ctx, b: Base, coll: string, id: string, before: any) {
   await c.fs.delete(col(c, coll, b), id); await logChange(c, b, coll, id, "del", before, null); await audit(c, b, "delete " + coll, id, before);
 }
 
+// 📍 місце об'єкта: {lat, lon, at, r?} — той самий формат, що пише кнопка «Я зараз на об'єкті» в застосунку
+export function parsePlace(x: string): { lat: number; lon: number } | null {
+  const t = String(x || "").replace(/%2C/gi, ",");
+  const m = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t) || /[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(t) || /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t) || /^\s*(-?\d+[.,]\d+)\s*[,;\s]\s*(-?\d+[.,]\d+)\s*$/.exec(t);
+  if (!m) return null; const lat = +m[1].replace(",", "."), lon = +m[2].replace(",", ".");
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+function placeArg(a: any, cur: any): any {
+  if (a.clear_place) return null;
+  let p: { lat: number; lon: number } | null = null;
+  if (a.maps_link !== undefined) { p = parsePlace(a.maps_link); if (!p) throw new Error("З посилання не вийшло взяти координати. Дайте посилання з точкою (…@49.58,34.55… або ?q=49.58,34.55) чи lat і lon."); }
+  else if (a.lat !== undefined || a.lon !== undefined) { if (!isFinite(+a.lat) || !isFinite(+a.lon) || Math.abs(+a.lat) > 90 || Math.abs(+a.lon) > 180) throw new Error("lat і lon — числа"); p = { lat: +a.lat, lon: +a.lon }; }
+  const r = a.radius_m !== undefined ? Math.round(+a.radius_m || 0) : undefined;
+  if (r !== undefined && r !== 0 && (r < 30 || r > 1000)) throw new Error("radius_m — від 30 до 1000 м або 0 (авто)");
+  if (!p && r === undefined) return undefined;
+  if (!p && !cur) throw new Error("Спершу вкажіть місце (lat/lon або maps_link)");
+  const g: any = p ? { lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), at: Date.now(), by: "claude" } : { ...cur };
+  const rr = r !== undefined ? r : +cur?.r || 0; if (rr > 0) g.r = rr; else delete g.r;
+  return g;
+}
 async function needSite(c: Ctx, b: Base, id: string) { const s = await c.fs.get(col(c, "sites", b), id); if (!s) throw new Error("Об'єкт не знайдено в базі " + b); return s; }
 async function needPerson(c: Ctx, id: string, role?: string) {
   const p = await c.fs.get("people", id); if (!p) throw new Error("Людину не знайдено: " + id);
@@ -516,18 +536,22 @@ const EXTRA: Tool[] = [
   },
   {
     name: "oblik_edit_site",
-    description: "Змінити картку об'єкта: назва, адреса/примітка, замовник, телефон замовника, сума договору, тестовий. active: false — перенести в архів без поділу прибутку; щоб закрити з поділом прибутку, використайте oblik_add_income з close_site або split: true.",
+    description: "Змінити картку об'єкта чи складу: назва, адреса/примітка, замовник, телефон замовника, сума договору, тестовий; місце на карті (lat/lon або maps_link — посилання Google Maps чи «49.58, 34.55») і межі radius_m (50–500 м, 0 — авто), clear_place — прибрати місце. За місцем застосунок і бот впізнають, що власник на об'єкті. active: false — перенести в архів без поділу прибутку; щоб закрити з поділом прибутку, використайте oblik_add_income з close_site або split: true.",
     write: true,
     inputSchema: { type: "object", required: ["site_id"], properties: { site_id: { type: "string" }, name: { type: "string" }, note: { type: "string" }, customer: { type: "string" }, customer_phone: { type: "string" },
-      contract: { type: "number" }, active: { type: "boolean" }, split: { type: "boolean" }, test: { type: "boolean" }, base: baseProp } },
+      contract: { type: "number" }, active: { type: "boolean" }, split: { type: "boolean" }, test: { type: "boolean" },
+      lat: { type: "number" }, lon: { type: "number" }, maps_link: { type: "string" }, radius_m: { type: "number" }, clear_place: { type: "boolean" }, base: baseProp } },
     run: async (a, c) => {
       const b = one(c, a.base); const s = await needSite(c, b, a.site_id); const up: any = {};
+      const place = placeArg(a, s.geo); if (place !== undefined) up.geo = place;
       if (a.name !== undefined) { const n = String(a.name).trim(); if (!n) throw new Error("Назва не може бути порожньою"); up.name = n; }
       for (const [k, f] of [["note", "note"], ["customer", "customer"], ["customer_phone", "custPhone"]]) if (a[k] !== undefined) up[f] = String(a[k]).trim();
       if (a.contract !== undefined) up.contract = +a.contract || 0;
       for (const k of ["active", "split", "test"]) if (a[k] !== undefined) up[k] = !!a[k];
       if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
-      up.updatedAt = Date.now(); await updDoc(c, b, "sites", s.id, up, s); return { ok: true, id: s.id };
+      up.updatedAt = Date.now(); await updDoc(c, b, "sites", s.id, up, s);
+      if (up.geo !== undefined) { try { await c.env.OAUTH_KV?.delete("geo:sites:v1:" + b); } catch (_) {} }
+      return { ok: true, id: s.id, ...(up.geo !== undefined ? { place: up.geo } : {}) };
     },
   },
   {
