@@ -2606,8 +2606,10 @@ function geoGet(maxAge=180e3,ask=false){ if(!navigator.geolocation||!geoOn()) re
   // без дозволу питаємо лише тоді, коли людина сама щось робить (фото, «я тут»)
   S._geoP=ask?go():Promise.resolve(navigator.permissions?.query?.({name:"geolocation"})).then(r=>r?.state==="granted"?go():(S._geoP=null,null),()=>(S._geoP=null,null));
   return S._geoP }
-function siteHereOf(g){ if(!g||g.acc>800) return null; let best=null; const r=Math.min(500,Math.max(200,150+g.acc));
-  for(const s of allSites()){ if(!s.geo||isTestSite(s)||s.active===false&&s.type!=="warehouse") continue; const d=geoDist(g,s.geo); if(d<=r&&(!best||d<best.d)) best={id:s.id,d:Math.round(d)} } return best }
+// радіус об'єкта: свій (geo.r, метри) або авто за точністю телефона
+const geoR=(s,acc)=>+s.geo?.r>0?Math.max(+s.geo.r,Math.min(acc||0,150)):Math.min(500,Math.max(200,150+(acc||0)));
+function siteHereOf(g){ if(!g||g.acc>800) return null; let best=null;
+  for(const s of allSites()){ if(!s.geo||isTestSite(s)||s.active===false&&s.type!=="warehouse") continue; const d=geoDist(g,s.geo); if(d<=geoR(s,g.acc)&&(!best||d<best.d)) best={id:s.id,d:Math.round(d)} } return best }
 function geoHereCalc(){ const prev=S.here?.id||""; S.here=siteHereOf(S.geo); if((S.here?.id||"")!==prev&&S.tab==="today"&&!$("#modal").firstElementChild) render() }
 const hereId=()=>S.geo&&Date.now()-S.geo.at<10*60e3&&S.here?S.here.id:"";
 const hereIn=()=>{ const id=hereId(); return id&&S.sites.has(id)?id:"" }; // лише об'єкти поточної бази (на двох / на трьох)
@@ -2981,11 +2983,14 @@ function siteForm(s,pre){
   const geoBox=()=>{ const b=$("#sGeoB"); if(!b) return; const g=isNew?geoNew:s.geo;
     b.innerHTML=(g?`<div class="m" style="margin-bottom:4px">✅ Збережено${g.acc?` (±${g.acc} м)`:""} · <a href="${gmap(g)}" target="_blank" rel="noopener" style="color:var(--accent)">🗺 на карті</a>${S.canWrite?` · <a href="#" id="sGeoX" style="color:var(--accent)">✕ прибрати</a>`:""}</div>`
       :`<div class="m" style="margin-bottom:4px">Не вказано. Коли вказане — застосунок сам підставляє цей об'єкт у фото, витрати, нарахування, справи й переміщення, поки ви тут.</div>`)
+      +(g&&S.canWrite?`<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span class="m" style="flex:1">Вважати, що ви тут, у межах</span><select id="sGeoR" style="width:auto">${[["","авто (200 м)"],["50","50 м"],["100","100 м"],["150","150 м"],["300","300 м"],["500","500 м"]].map(([v,l])=>`<option value="${v}" ${String(+g.r||"")===v?"selected":""}>${l}</option>`).join("")}</select></div>`:"")
       +(S.canWrite?`<button type="button" class="btn ghost sm" id="sGeoH" style="width:100%">📍 Я зараз на об'єкті — ${g?"оновити місце":"запам'ятати місце"}</button>`:"");
+    $("#sGeoR")?.addEventListener("change",async e=>{ const r=+e.target.value||0, cur=isNew?geoNew:s.geo; if(!cur) return; const v={...cur}; if(r) v.r=r; else delete v.r;
+      if(isNew){ geoNew=v; return } if(await write(db=>db.doc("sites/"+s.id).update({geo:v}))){ s.geo=v; geoHereCalc(); toast(r?`📍 Межі «${s.name}»: ${r} м`:"📍 Межі — авто") } });
     $("#sGeoH")?.addEventListener("click",async e=>{ const bt=e.currentTarget; bt.disabled=true; bt.textContent="⏳ Визначаю місце…"; const p=await geoGet(0,true); bt.disabled=false;
       if(!p){ geoBox(); toast("Не вдалося визначити місце. Увімкніть геолокацію (GPS) і дозвольте її для застосунку.",6000); return }
       if(p.acc>200&&!confirm(`Точність лише ±${Math.round(p.acc)} м (увімкніть GPS або вийдіть надвір). Все одно запам'ятати?`)){ geoBox(); return }
-      const v={lat:+p.lat.toFixed(6),lon:+p.lon.toFixed(6),acc:Math.round(p.acc),at:Date.now()};
+      const v={lat:+p.lat.toFixed(6),lon:+p.lon.toFixed(6),acc:Math.round(p.acc),at:Date.now(),...(+(isNew?geoNew:s.geo)?.r>0?{r:+(isNew?geoNew:s.geo).r}:{})};
       if(isNew){ geoNew=v; geoBox(); return }
       if(await write(db=>db.doc("sites/"+s.id).update({geo:v}))){ s.geo=v; geoBox(); geoHereCalc(); toast(`📍 Місце «${s.name}» збережено`) } else geoBox() });
     $("#sGeoX")?.addEventListener("click",async e=>{ e.preventDefault(); if(!confirm("Прибрати місце об'єкта?")) return; if(isNew){ geoNew=null; geoBox(); return }
@@ -6106,7 +6111,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v349"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v350"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6338,9 +6343,21 @@ function wpubSync(){ if(S._wpT) return; S._wpT=setTimeout(async()=>{ S._wpT=0; /
 function tasksFromInbox(){ if(S.canWrite===false) return; for(const m of S.inbox||[]){ if(!m.tid) continue; const t=[...(S.tasksT||[]),...(S.tasksD||[])].find(x=>x.id===m.tid); if(!t||t.done||S._tdIb?.[m.id]) continue;
   (S._tdIb=S._tdIb||{})[m.id]=1; const col=(S.tasksD||[]).includes(t)?"duo_tasks":"tasks"; if(col==="duo_tasks"&&!S.duoOk) continue;
   S.db?.collection(col).doc(t.id).update({done:true,doneAt:+m.at||Date.now(),doneBy:"",doneByName:(m.from||"працівник")+" (з телефону)"}).catch(()=>{}) } }
-function hereHTML(){ const id=hereId(), s=id&&site(id); if(!s) return "";
-  return `<div class="card" style="display:block;cursor:default;margin-bottom:8px;border-color:var(--accent)"><div><b>📍 Ви на об'єкті «${esc(s.name)}»</b>${isDuoSite(id)&&!isDuo()?" <span class='m'>🤝 на двох</span>":""}</div>
-    <div class="actions" style="margin:8px 0 0;flex-wrap:wrap;justify-content:flex-start">${S.canWrite?`<button class="btn sm" data-hr="ph">📷 Фото</button><button class="btn ghost sm" data-hr="out">💸 Витрата</button><button class="btn ghost sm" data-hr="acc">👷 Нарахувати</button>`:""}<button class="btn ghost sm" data-hr="open">📂 Відкрити</button></div></div>` }
+// 📍 на об'єкті: відкриті справи цього об'єкта (і його ділянок) та що треба привезти; на складі — що чекають об'єкти
+function hereData(id){ const s=site(id); if(!s) return null; const ids=new Set([id,...siteKids(id).map(k=>k.id)]), td=dISO();
+  const tl=(isDuoSite(id)?(S.tasksD||[]):(S.tasksT||[])).filter(t=>!t.done&&ids.has(t.site)).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))||String(a.to||a.from||"99").localeCompare(String(b.to||b.from||"99")));
+  const nl=s.type==="warehouse"?[]:[...ids].flatMap(k=>{ const x=k===id?s:site(k); return (x?.needs||[]).filter(n=>haveOnSite(n,k)<(+n.qty||1)) });
+  const wait=s.type!=="warehouse"?[]:[...S.sites.values()].filter(x=>x.type!=="warehouse"&&x.active!==false&&!isTestSite(x)).map(x=>({s:x,n:(x.needs||[]).filter(n=>haveOnSite(n,x.id)<(+n.qty||1)).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);
+  return {s,tl,nl,wait,td} }
+function hereHTML(){ const id=hereId(), D=id&&hereData(id); if(!D) return ""; const {s,tl,nl,wait,td}=D;
+  const row=t=>{ const late=taskLate(t), tt=taskTime(t), p=person(t.who);
+    return `<div data-hrt="${t.id}" style="display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line,#2a2f38);cursor:pointer;font-size:14px"><span style="flex:1;min-width:0">${t.priv?"🔒 ":""}${esc(String(t.title||"").split("\n")[0])}</span><span class="m" style="white-space:nowrap;font-size:12.5px;${late?"color:#ef4444":""}">${t.date!==td?(late?"⏰ ":"")+fmtDay(t.date).slice(0,5):""}${tt?" "+tt:""}${p?" · "+esc(uaName(p.name)||p.name):""}</span></div>` };
+  return `<div class="card" style="display:block;cursor:default;margin-bottom:8px;border-color:var(--accent)"><div><b>📍 Ви ${s.type==="warehouse"?"на складі":"на об'єкті"} «${esc(s.name)}»</b>${isDuoSite(id)&&!isDuo()?" <span class='m'>🤝 на двох</span>":""}</div>
+    ${tl.length?`<div style="margin-top:6px"><div class="m" style="font-weight:600">✅ Справи тут: ${tl.length}</div>${tl.slice(0,6).map(row).join("")}${tl.length>6?`<div class="m" style="font-size:12.5px;padding-top:4px">…і ще ${tl.length-6}</div>`:""}</div>`:""}
+    ${nl.length?`<div data-hrn="1" style="margin-top:6px;cursor:pointer"><span class="m" style="font-weight:600">📝 Треба привезти: ${nl.length}</span> <span class="m" style="font-size:13px">${nl.slice(0,4).map(n=>esc(n.name)).join(", ")}${nl.length>4?"…":""} →</span></div>`:""}
+    ${wait.length?`<div style="margin-top:6px"><span class="m" style="font-weight:600">🚚 Чекають на об'єктах:</span> <span class="m" style="font-size:13px">${wait.slice(0,5).map(x=>`<a href="#" data-hrw="${x.s.id}" style="color:var(--accent)">${esc(x.s.name)}</a> ${x.n}`).join(", ")}</span></div>`:""}
+    ${!tl.length&&!nl.length&&!wait.length?`<div class="m" style="margin-top:4px;font-size:13px">Відкритих справ ${s.type==="warehouse"?"":"і потреб "}тут немає 👍</div>`:""}
+    <div class="actions" style="margin:8px 0 0;flex-wrap:wrap;justify-content:flex-start">${S.canWrite?`<button class="btn sm" data-hr="ph">📷 Фото</button><button class="btn ghost sm" data-hr="out">💸 Витрата</button><button class="btn ghost sm" data-hr="acc">👷 Нарахувати</button><button class="btn ghost sm" data-hr="task">＋ Справа</button>`:""}<button class="btn ghost sm" data-hr="open">📂 Відкрити</button></div></div>` }
 const phSeen=()=>{ try{ return JSON.parse(localStorage.getItem("phSeen")||"{}") }catch(_){ return {} } };
 function phNewGroups(){ const seen=phSeen(), g=new Map(); for(const m of Object.values(S.phRecent||{})) for(const p of m.values()){ if(!p.by||p.by===S.uid||(+p.at||0)<Date.now()-2*864e5||!site(p.site)) continue; const k=p.set||(p.by+"|"+p.site+"|"+p.date); if(seen[k]) continue; if(!g.has(k)) g.set(k,{k,site:p.site,by:p.byName,at:0,l:[],note:"",base:p.base}); const x=g.get(k); x.l.push(p); x.at=Math.max(x.at,+p.at||0); if(p.note) x.note=p.note }
   return [...g.values()].sort((a,b)=>b.at-a.at) }
@@ -6350,7 +6367,10 @@ function phNewHTML(){ const l=phNewGroups(); if(!l.length) return "";
     ${x.note?`<div class="m" style="font-size:13px">${esc(x.note)}</div>`:""}<div style="display:flex;gap:4px;margin-top:6px">${x.l.slice(0,5).map(p=>`<img src="${p.thumb}" style="width:56px;height:56px;object-fit:cover;border-radius:6px">`).join("")}${x.l.length>5?`<span class="m" style="align-self:center">+${x.l.length-5}</span>`:""}</div></div>`).join("")}` }
 function bindTodayExtra(){ const V=$("#view");
   V.querySelectorAll("[data-hr]").forEach(b=>b.onclick=()=>{ const id=hereId(); if(!id) return; toBaseOf(id); const a=b.dataset.hr;
-    if(a==="ph") photoShoot({site:id}); else if(a==="out") finForm(null,{type:"out",site:id}); else if(a==="acc") finForm(null,{type:"accrual",site:id}); else { S.siteTab="money"; siteForm(site(id)) } });
+    if(a==="ph") photoShoot({site:id}); else if(a==="out") finForm(null,{type:"out",site:id}); else if(a==="acc") finForm(null,{type:"accrual",site:id}); else if(a==="task") taskForm({site:id,date:dISO()}); else { S.siteTab=site(id)?.type==="warehouse"?"tools":"money"; siteForm(site(id)) } });
+  V.querySelectorAll("[data-hrt]").forEach(r=>r.onclick=()=>{ const id=hereId(); if(id) toBaseOf(id); const t=tasksNow().find(x=>x.id===r.dataset.hrt); if(t) taskForm(t) });
+  V.querySelector("[data-hrn]")?.addEventListener("click",()=>{ const id=hereId(); if(!id) return; toBaseOf(id); S.siteTab="needs"; siteForm(site(id)) });
+  V.querySelectorAll("[data-hrw]").forEach(a=>a.onclick=e=>{ e.preventDefault(); const st=site(a.dataset.hrw); if(st){ S.siteTab="needs"; siteForm(st) } });
   const mark=k=>{ const s=phSeen(); s[k]=Date.now(); for(const [kk,v] of Object.entries(s)) if(Date.now()-v>5*864e5) delete s[kk]; try{ localStorage.setItem("phSeen",JSON.stringify(s)) }catch(_){} };
   V.querySelectorAll("[data-phx]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); mark(b.dataset.phx); render() });
   V.querySelectorAll("[data-phg]").forEach(c=>c.onclick=()=>{ const x=phNewGroups().find(g=>g.k===c.dataset.phg); mark(c.dataset.phg); if(x) openSitePhotos(x.site) }) }
