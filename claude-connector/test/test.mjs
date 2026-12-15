@@ -359,6 +359,52 @@ db.meta = { price: { seedVer: 7, updatedAt: 1765000000000, items: [
   const pd = await tool(D.token, "oblik_prices", { query: "каналізац" });
   assert(!pd.err && pd.data.works.items.length === 1 && pd.data.materials.items.length === 1, "прайс: доступний і без общаку");
 }
+// бот створює задачі сам: «створи задачу …» — дата, час, об'єкт, виконавець; уточнення кнопками; Дмитро — без общаку
+{
+  const T0 = todayKyivT(); const addD = n => new Date(Date.parse(T0 + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const nextWd = wd => { const cur = new Date(T0 + "T12:00:00Z").getUTCDay(); let n = (wd - cur + 7) % 7; if (!n) n = 7; return addD(n); };
+  // через дії конектора, щоб скинути кеш довідників
+  for (const n of ["Євген Корнусь", "Іван Петренко"]) assert(!(await tool(L.token, "oblik_save_person", { name: n })).err, "людина " + n);
+  for (const n of ["Аграрка подвал", "Аграрка дах"]) assert(!(await tool(L.token, "oblik_create_site", { name: n })).err, "об'єкт " + n);
+  const idOf = (c, n) => Object.entries(db[c]).find(([, x]) => x.name === n)[0];
+  const P2 = idOf("people", "Євген Корнусь"), S3 = idOf("sites", "Аграрка дах");
+  const last = chat => tgCalls.filter(x => x.method === "sendMessage" && x.chat_id === chat).pop() || {};
+  const newTasks = (coll = "tasks") => Object.entries(db[coll] || {}).filter(([, t]) => t.by === "tgbot");
+  const n0 = newTasks().length;
+  await hook(msg(111, "Створи задачу Жені привезти клей на Посад завтра о 9"));
+  let r = last("111"); let t = newTasks().find(([, x]) => /клей/.test(x.title));
+  assert(t && t[1].site === "s1" && t[1].who === P2 && t[1].date === addD(1) && t[1].from === "09:00" && t[1].done === false && t[1]._u > 0 && !t[1].priv,
+    "Андрій: задача з об'єктом, виконавцем (Женя = Євген), датою й часом");
+  assert(/Задачу створено/.test(r.text) && /Посад/.test(r.text) && /Євген Корнусь/.test(r.text) && r.reply_markup?.remove_keyboard, "бот відповідає, що створив");
+  assert(Object.values(db.duo_owner_msgs).some(q => q.task_id === t[0] && q.status === "auto"), "повідомлення позначене як оброблене (не чекає Claude)");
+  assert(t[1].title === "Жені привезти клей на Посад", "назва без «завтра о 9»: " + t[1].title);
+  log.length = 0; await hook(msg(888, "задача: на Дачу купити плівку в понеділок"));
+  t = newTasks().find(([, x]) => /плівку/.test(x.title));
+  assert(t && !t[1].site && t[1].who === "dmytro" && t[1].date === nextWd(1) && !log.some(l => /duo_/.test(l)) && /без об'єкта/.test(last("888").text),
+    "Дмитро: об'єкта общаку не бачить, задача в спільній базі, без жодного запиту до общаку");
+  await hook(msg(889, "Створи задачу на Аграрку привезти пісок з 10 до 12")); r = last("889");
+  assert(/На який об'єкт/.test(r.text) && r.reply_markup?.keyboard?.length === 3 && newTasks().length === n0 + 2, "кілька об'єктів — перепитує кнопками й не створює");
+  await hook(msg(889, "2. Аграрка дах")); t = newTasks().find(([, x]) => /пісок/.test(x.title)); r = last("889");
+  assert(t && t[1].site === S3 && t[1].from === "10:00" && t[1].to === "12:00" && t[1].who === "serhiy" && r.reply_markup?.remove_keyboard, "вибір кнопкою — створено на вибраному об'єкті");
+  await hook(msg(889, "створи задачу на Аграрку прибрати сміття")); await hook(msg(889, "Скасувати"));
+  assert(!newTasks().some(([, x]) => /сміття/.test(x.title)) && /не створюю/.test(last("889").text), "«Скасувати» — задачу не створено");
+  await hook(msg(111, "створи задачу Івану зняти заміри")); r = last("111");
+  assert(/Кому задача/.test(r.text) && /Іван Петренко/.test(r.text), "кілька людей — перепитує, кому");
+  await hook(msg(111, "1")); t = newTasks().find(([, x]) => /заміри/.test(x.title));
+  assert(t && t[1].who === "p1" && t[1].date === T0, "вибір людини номером; без дати — сьогодні");
+  await hook(msg(111, "нагадай у п'ятницю подзвонити Іванові")); t = newTasks().find(([, x]) => /подзвонити/i.test(x.title));
+  assert(t && t[1].who === "andriy" && t[1].date === nextWd(5), "«нагадай» — задача собі");
+  await hook(msg(111, "створи задачу на Дачу С. зробити кошторис")); t = newTasks("duo_tasks").find(([, x]) => /кошторис/.test(x.title));
+  assert(t && t[1].site === "ds1" && !newTasks().some(([, x]) => /кошторис/.test(x.title)), "Андрій: задача на об'єкт общаку — в общак");
+  await hook(msg(111, "скасуй задачу")); assert(!db.duo_tasks[t[0]] && db.duo_tomb?.["duo_tasks__" + t[0]] && /прибрав/.test(last("111").text), "«скасуй задачу» прибирає щойно створену (з позначкою видалення)");
+  await hook(msg(111, "скасуй задачу")); assert(/немає/.test(last("111").text), "вдруге скасовувати нічого");
+  await hook(msg(888, "створи задачу")); assert(/Напиши, що зробити/.test(last("888").text), "порожня задача — підказка");
+  await hook(msg(888, "допомога")); assert(/створи задачу/.test(last("888").text), "допомога називає нову команду");
+  const before = newTasks().length; await hook(msg(888, "Купи цемент на Посад"));
+  assert(newTasks().length === before && /Записав/.test(last("888").text), "без слова «задача» — як і раніше, для Claude");
+  db.tg_chats.p1 = { chat_id: "555", name: "Іван" }; await hook(msg(555, "створи задачу купити клей"));
+  assert(newTasks().length === before && Object.values(db.inbox).some(x => x.pid === "p1" && /клей/.test(x.text)), "працівник задач не створює — повідомлення у «Від працівників»");
+}
 // Чужий акаунт і чужий застосунок
 googleUser = { email: "stranger@x.com", email_verified: true }; const S = await login(); assert(S.status === 403, "чужий акаунт Google — відмова");
 googleUser = { email: "andriy@x.com", email_verified: false }; const NV = await login(); assert(NV.status === 403, "непідтверджена пошта — відмова");

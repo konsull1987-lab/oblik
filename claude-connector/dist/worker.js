@@ -5394,6 +5394,9 @@ var OWNER_HELP = `\u042F \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\
 \u2022 \u043E\u0431'\u0454\u043A\u0442 \u041F\u043E\u0441\u0430\u0434 \u2014 \u043A\u0430\u0440\u0442\u043A\u0430 \u043E\u0431'\u0454\u043A\u0442\u0430
 \u2022 \u0446\u0456\u043D\u0438 \u041F\u043E\u0441\u0430\u0434 \u2014 \u043F\u043E\u0433\u043E\u0434\u0436\u0435\u043D\u0456 \u0446\u0456\u043D\u0438 \u043F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443
 \u2022 \u0434\u043E\u0433\u043E\u0432\u0456\u0440 \u041F\u043E\u0441\u0430\u0434 \u2014 \u0434\u043E\u0433\u043E\u0432\u0456\u0440 \u043F\u043E \u043E\u0431'\u0454\u043A\u0442\u0443
+\u2022 \u0441\u0442\u0432\u043E\u0440\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u2026 \u2014 \u043D\u043E\u0432\u0430 \u0441\u043F\u0440\u0430\u0432\u0430 \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB, \u043D\u0430\u043F\u0440.: \xAB\u0441\u0442\u0432\u043E\u0440\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u0416\u0435\u043D\u0456 \u043F\u0440\u0438\u0432\u0435\u0437\u0442\u0438 \u043A\u043B\u0435\u0439 \u043D\u0430 \u041C\u0435\u0434\u0438\u043E\u043D \u0437\u0430\u0432\u0442\u0440\u0430 \u043E 9\xBB
+\u2022 \u043D\u0430\u0433\u0430\u0434\u0430\u0439 \u2026 \u2014 \u0441\u043F\u0440\u0430\u0432\u0430 \u0442\u043E\u0431\u0456, \u043D\u0430\u043F\u0440.: \xAB\u043D\u0430\u0433\u0430\u0434\u0430\u0439 \u0443 \u043F'\u044F\u0442\u043D\u0438\u0446\u044E \u043F\u043E\u0434\u0437\u0432\u043E\u043D\u0438\u0442\u0438 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0443\xBB
+\u2022 \u0441\u043A\u0430\u0441\u0443\u0439 \u0437\u0430\u0434\u0430\u0447\u0443 \u2014 \u043F\u0440\u0438\u0431\u0440\u0430\u0442\u0438 \u0449\u043E\u0439\u043D\u043E \u0441\u0442\u0432\u043E\u0440\u0435\u043D\u0443
 \u0423\u0441\u0435 \u0456\u043D\u0448\u0435 \u044F \u0437\u0430\u043F\u0438\u0441\u0443\u044E, \u0456 Claude \u0440\u043E\u0437\u0431\u0435\u0440\u0435 \u0439 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u044C.`;
 var run = (name, a, c) => {
   const t = TOOLS.find((x) => x.name === name);
@@ -5540,6 +5543,412 @@ function ownerCtx(fs, p, env) {
   return { fs, props: { email: emails[0] || "", name: p.name || "", duo: isDuoPerson(p, env) }, env: e };
 }
 
+// src/ownertask.ts
+var PEND_TTL = 1800;
+var LAST_TTL = 1800;
+var run2 = (name, a, c) => {
+  const t = TOOLS.find((x) => x.name === name);
+  if (!t) throw new Error(name);
+  return t.run(a, c);
+};
+var END = String.raw`(?=$|[\s,.;:!?)»"])`;
+var TRIGGER = new RegExp(String.raw`^\s*(?:(?:створи|створити|створіть|створюй|додай|додати|постав|поставити|запиши|записати|зроби|нова|нове|новая|новое|создай|создать|добавь|добавить|поставь|сделай)\s+)?(?:задачу|задача|задачі|завдання|справу|справа|задание|дело)${END}[\s:,.\-—–]*`, "i");
+var REMIND = new RegExp(String.raw`^\s*(?:нагадай|нагадати|напомни|напомнить)(?:\s+(?:мені|мне|собі|себе))?${END}[\s:,.\-—–]*`, "i");
+var UNDO = /^(скасуй|скасувати|видали|видалити|отмени|отменить|удали|удалить) (останню )?(последнюю )?(задачу|справу|задачи|задание)( останню| последнюю)?$/;
+var MONTHS = [
+  [/^(січ|янв)/, 1],
+  [/^(лют|фев)/, 2],
+  [/^(берез|март|марта)/, 3],
+  [/^(квіт|апрел)/, 4],
+  [/^(трав|мая|май)/, 5],
+  [/^(черв|июн)/, 6],
+  [/^(лип|июл)/, 7],
+  [/^(серп|август)/, 8],
+  [/^(верес|сентяб)/, 9],
+  [/^(жовт|октяб)/, 10],
+  [/^(листоп|нояб)/, 11],
+  [/^(груд|декаб)/, 12]
+];
+var WEEKDAYS = [
+  [/^(понеділок|понеділка|понедельник|понедельника)$/i, 1],
+  [/^(вівторок|вівторка|вторник|вторника)$/i, 2],
+  [/^(середу|середа|середи|среду|среда|среды)$/i, 3],
+  [/^(четвер|четверга|четверг)$/i, 4],
+  [/^(п['’ʼ`]?ятницю|п['’ʼ`]?ятниця|п['’ʼ`]?ятниці|пятницу|пятница|пятницы)$/i, 5],
+  [/^(суботу|субота|суботи|субботу|суббота|субботы)$/i, 6],
+  [/^(неділю|неділя|неділі|воскресенье|воскресенья)$/i, 0]
+];
+var WD_NAMES = ["\u043D\u0434", "\u043F\u043D", "\u0432\u0442", "\u0441\u0440", "\u0447\u0442", "\u043F\u0442", "\u0441\u0431"];
+var addDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+var wdOf = (iso) => (/* @__PURE__ */ new Date(iso + "T12:00:00Z")).getUTCDay();
+var pad = (n) => String(n).padStart(2, "0");
+var hm = (h, m = 0) => h >= 0 && h <= 23 && m >= 0 && m <= 59 ? `${pad(h)}:${pad(m)}` : "";
+var validDate = (y, m, d) => {
+  const x = new Date(Date.UTC(y, m - 1, d));
+  return x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d;
+};
+function dayMonth(today, d, m, y) {
+  let yy = y ? y < 100 ? 2e3 + y : y : +today.slice(0, 4);
+  if (!validDate(yy, m, d)) return "";
+  let iso = `${yy}-${pad(m)}-${pad(d)}`;
+  if (!y && iso < addDays(today, -7)) {
+    yy++;
+    if (!validDate(yy, m, d)) return "";
+    iso = `${yy}-${pad(m)}-${pad(d)}`;
+  }
+  return iso;
+}
+function parseWhen(src, today) {
+  let s = " " + src.replace(/\s+/g, " ") + " ";
+  let date = "", from = "", to = "";
+  const cut = (re, f) => {
+    const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+    let m;
+    while (m = g.exec(s)) {
+      if (f(m)) {
+        s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length);
+        return;
+      }
+      g.lastIndex = m.index + 1;
+    }
+  };
+  const P = String.raw`(?:на|до|к|у|в|во|з|с|по)\s+`;
+  const HS = String.raw`(?:\s*(?:год\S*|час\S*|ранку|утра|вечора|вечера|дня))?`;
+  const pm = (h, tail) => /вечор|вечер/i.test(tail || "") && h < 12 ? h + 12 : h;
+  cut(
+    new RegExp(String.raw`\s(?:з|с|от)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:до|по|-|–|—)\s*(\d{1,2})(?:[:.](\d{2}))?(${HS})` + END, "i"),
+    (m) => {
+      const a = hm(+m[1], +(m[2] || 0)), b = hm(pm(+m[3], m[5]), +(m[4] || 0));
+      if (!a || !b || a >= b) return false;
+      from = a;
+      to = b;
+      return true;
+    }
+  );
+  if (!from) cut(
+    new RegExp(String.raw`\sдо\s+(\d{1,2})(?::(\d{2})|(\s*(?:год\S*|час\S*|ранку|утра|вечора|вечера)))` + END, "i"),
+    (m) => {
+      const t = hm(pm(+m[1], m[3]), +(m[2] || 0));
+      if (!t) return false;
+      to = t;
+      return true;
+    }
+  );
+  if (!from && !to) cut(
+    new RegExp(String.raw`\s(?:о|об)\s+(\d{1,2})(?:[:.](\d{2}))?(${HS})` + END, "i"),
+    (m) => {
+      const t = hm(pm(+m[1], m[3]), +(m[2] || 0));
+      if (!t) return false;
+      from = t;
+      return true;
+    }
+  );
+  if (!from && !to) cut(
+    new RegExp(String.raw`\s(?:в|во|на|к)\s+(\d{1,2})(?::(\d{2})(${HS})|(\s*(?:год\S*|час\S*|ранку|утра|вечора|вечера)))` + END, "i"),
+    (m) => {
+      const t = hm(pm(+m[1], m[3] || m[4]), +(m[2] || 0));
+      if (!t) return false;
+      from = t;
+      return true;
+    }
+  );
+  if (!from && !to) cut(/\s(\d{1,2}):(\d{2})(?=$|[\s,.;!?])/, (m) => {
+    const t = hm(+m[1], +m[2]);
+    if (!t) return false;
+    from = t;
+    return true;
+  });
+  cut(new RegExp(String.raw`\s(?:${P})?(післязавтра|послезавтра|позавтра)` + END, "i"), () => {
+    date = addDays(today, 2);
+    return true;
+  });
+  if (!date) cut(new RegExp(String.raw`\s(?:${P})?(завтра)` + END, "i"), () => {
+    date = addDays(today, 1);
+    return true;
+  });
+  if (!date) cut(new RegExp(String.raw`\s(?:${P})?(сьогодні|сегодня|сьогодня)` + END, "i"), () => {
+    date = today;
+    return true;
+  });
+  if (!date) cut(new RegExp(String.raw`\s(?:${P})?через\s+(\d{1,2}|один|одну|два|дві|две|три|чотири|четыре|п['’ʼ]?ять|пять|тиждень|неделю)\s*(дн\S*|день|тиж\S*|нед\S*)?` + END, "i"), (m) => {
+    const words = { \u043E\u0434\u0438\u043D: 1, \u043E\u0434\u043D\u0443: 1, \u0434\u0432\u0430: 2, \u0434\u0432\u0456: 2, \u0434\u0432\u0435: 2, \u0442\u0440\u0438: 3, \u0447\u043E\u0442\u0438\u0440\u0438: 4, \u0447\u0435\u0442\u044B\u0440\u0435: 4, \u043F\u044F\u0442\u044C: 5, "\u043F\u02BC\u044F\u0442\u044C": 5, "\u043F'\u044F\u0442\u044C": 5, "\u043F\u2019\u044F\u0442\u044C": 5 };
+    let n = /^\d+$/.test(m[1]) ? +m[1] : /^(тиждень|неделю)$/i.test(m[1]) ? 7 : words[m[1].toLowerCase()] || 0;
+    if (/^(тиж|нед)/i.test(m[2] || "") && !/^(тиждень|неделю)$/i.test(m[1])) n *= 7;
+    if (!(n > 0 && n <= 120)) return false;
+    date = addDays(today, n);
+    return true;
+  });
+  if (!date) cut(new RegExp(String.raw`\s(${P})?(\d{1,2})[./](\d{1,2})(?:[./](\d{4}|\d{2}))?` + END, "i"), (m) => {
+    if (!m[1] && !m[4] && m[3].length < 2) return false;
+    const d = dayMonth(today, +m[2], +m[3], m[4] ? +m[4] : void 0);
+    if (!d) return false;
+    date = d;
+    return true;
+  });
+  if (!date) cut(new RegExp(String.raw`\s(?:${P})?(\d{1,2})\s+([а-яіїєґё]+)(?:\s+(\d{4}))?` + END, "i"), (m) => {
+    const mo = MONTHS.find(([re]) => re.test(m[2].toLowerCase()));
+    if (!mo) return false;
+    const d = dayMonth(today, +m[1], mo[1], m[3] ? +m[3] : void 0);
+    if (!d) return false;
+    date = d;
+    return true;
+  });
+  if (!date) cut(new RegExp(String.raw`\s(?:(?:на|до|к|у|в|во|в\s+цю|в\s+эту|у\s+цю|наступн\S*|следующ\S*)\s+)*([а-яіїєґё'’ʼ]+)` + END, "i"), (m) => {
+    const wd = WEEKDAYS.find(([re]) => re.test(m[1]));
+    if (!wd) return false;
+    let n = (wd[1] - wdOf(today) + 7) % 7;
+    if (n === 0) n = 7;
+    date = addDays(today, n);
+    return true;
+  });
+  const title = s.replace(/\s+/g, " ").replace(/\s+([,.;:!?])/g, "$1").replace(/^[\s,.;:\-—–]+|[\s,;:\-—–]+$/g, "").trim();
+  return { title, date: date || today, from, to, rest: s };
+}
+var ALIAS = {
+  \u0435\u0432\u0433\u0435\u043D: ["\u0436\u0435\u043D\u044F", "\u0436\u0435\u043A\u0430", "\u0435\u0432\u0433\u0435\u043D\u0438\u0439"],
+  \u043E\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440: ["\u0441\u0430\u0448\u0430", "\u0441\u0430\u0448\u043A\u043E", "\u0430\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440", "\u0448\u0443\u0440\u0430"],
+  \u043E\u043B\u0435\u043A\u0441\u0438\u0439: ["\u043B\u0435\u0448\u0430", "\u043B\u044C\u043E\u0448\u0430", "\u0430\u043B\u0435\u043A\u0441\u0435\u0439", "\u043E\u043B\u0435\u043A\u0441\u0430"],
+  \u0432\u043E\u043B\u043E\u0434\u0438\u043C\u0438\u0440: ["\u0432\u043E\u0432\u0430", "\u0432\u043E\u043B\u043E\u0434\u044F", "\u0432\u043B\u0430\u0434\u0438\u043C\u0438\u0440"],
+  \u0434\u043C\u0438\u0442\u0440\u043E: ["\u0434\u0438\u043C\u0430", "\u0434\u043C\u0438\u0442\u0440\u0438\u0439", "\u043C\u0438\u0442\u044F"],
+  \u0441\u0435\u0440\u0433\u0438\u0439: ["\u0441\u0435\u0440\u0435\u0433\u0430", "\u0441\u0435\u0440\u044C\u043E\u0436\u0430", "\u0441\u0435\u0440\u0435\u0436\u0430", "\u0441\u0435\u0440\u0433\u0435\u0439"],
+  \u043D\u0430\u0442\u0430\u043B\u0438\u044F: ["\u043D\u0430\u0442\u0430\u0448\u0430", "\u043D\u0430\u0442\u0430\u043B\u044C\u044F", "\u043D\u0430\u0442\u0430\u043B\u0438"],
+  \u043D\u0430\u0442\u0430\u043B\u0438: ["\u043D\u0430\u0442\u0430\u0448\u0430"],
+  \u0430\u043D\u0430\u0442\u043E\u043B\u0438\u0439: ["\u0442\u043E\u043B\u044F", "\u0442\u043E\u043B\u0438\u043A", "\u0430\u043D\u0430\u0442\u043E\u043B\u0438\u0447"],
+  \u043C\u0430\u043A\u0441\u0438\u043C: ["\u043C\u0430\u043A\u0441"],
+  \u043C\u0438\u043A\u043E\u043B\u0430: ["\u043A\u043E\u043B\u044F", "\u043D\u0438\u043A\u043E\u043B\u0430\u0439", "\u043C\u0438\u043A\u043E\u043B\u0430\u0439"],
+  \u0438\u0432\u0430\u043D: ["\u0432\u0430\u043D\u044F"],
+  \u0430\u043D\u0434\u0440\u0438\u0439: ["\u0430\u043D\u0434\u0440\u0435\u0439", "\u0430\u043D\u0434\u0440\u044E\u0445\u0430"],
+  \u0432\u0438\u0442\u0430\u043B\u0438\u0439: ["\u0432\u0438\u0442\u0430\u043B\u0438\u043A", "\u0432\u0438\u0442\u044F"],
+  \u0432\u0438\u043A\u0442\u043E\u0440: ["\u0432\u0438\u0442\u044F"],
+  \u044E\u0440\u0438\u0439: ["\u044E\u0440\u0430"],
+  \u0431\u043E\u0433\u0434\u0430\u043D: ["\u0431\u043E\u0433\u0434\u0430\u043D"],
+  \u044F\u0440\u043E\u0441\u043B\u0430\u0432: ["\u044F\u0440\u0438\u043A", "\u0441\u043B\u0430\u0432\u0430"],
+  \u0432\u043B\u0430\u0434\u0438\u0441\u043B\u0430\u0432: ["\u0432\u043B\u0430\u0434", "\u0441\u043B\u0430\u0432\u0430"],
+  \u0432\u0430\u0441\u0438\u043B\u044C: ["\u0432\u0430\u0441\u044F", "\u0432\u0430\u0441\u0438\u043B\u0438\u0439"],
+  \u043F\u0435\u0442\u0440\u043E: ["\u043F\u0435\u0442\u044F", "\u043F\u0435\u0442\u0440"],
+  \u043C\u0438\u0445\u0430\u0439\u043B\u043E: ["\u043C\u0438\u0448\u0430", "\u043C\u0438\u0445\u0430\u0438\u043B"],
+  \u0440\u043E\u043C\u0430\u043D: ["\u0440\u043E\u043C\u0430"],
+  \u0440\u0443\u0441\u043B\u0430\u043D: ["\u0440\u0443\u0441\u044F"],
+  \u043E\u043B\u0435\u0433: ["\u043E\u043B\u0435\u0436\u043A\u0430"],
+  \u043F\u0430\u0432\u043B\u043E: ["\u043F\u0430\u0448\u0430", "\u043F\u0430\u0432\u0435\u043B"],
+  \u0442\u0430\u0440\u0430\u0441: ["\u0442\u0430\u0440\u0430\u0441"],
+  \u0438\u0440\u0438\u043D\u0430: ["\u0438\u0440\u0430"],
+  \u043E\u043B\u0435\u043D\u0430: ["\u043B\u0435\u043D\u0430", "\u0435\u043B\u0435\u043D\u0430"],
+  \u043E\u043A\u0441\u0430\u043D\u0430: ["\u043E\u043A\u0441\u0430\u043D\u0430"],
+  \u0442\u0435\u0442\u044F\u043D\u0430: ["\u0442\u0430\u043D\u044F", "\u0442\u0430\u0442\u044C\u044F\u043D\u0430"],
+  \u043B\u044E\u0434\u043C\u0438\u043B\u0430: ["\u043B\u044E\u0434\u0430"],
+  \u0432\u0430\u043B\u0435\u043D\u0442\u0438\u043D\u0430: ["\u0432\u0430\u043B\u044F"]
+};
+var stemOf = (w) => {
+  const s = w.replace(/[аеиоуюяй]+$/, "");
+  return s.length >= 3 ? s : w.slice(0, 3);
+};
+var nmatch = (t, k) => {
+  if (t.length < 3 || k.length < 3) return false;
+  const st = stemOf(k);
+  return t.startsWith(st) && t.length - st.length <= 3;
+};
+var wmatch = (t, w) => {
+  if (t.length < 3 || w.length < 3) return false;
+  if (w.length <= 4) return t.slice(0, 3) === w.slice(0, 3) && t.length <= w.length + 3;
+  return t.slice(0, 4) === w.slice(0, 4) && Math.abs(t.length - w.length) <= 4;
+};
+var nameKeys = (name) => {
+  const w = fold(name).split(" ").filter(Boolean)[0] || "";
+  return w.length >= 3 ? [w, ...ALIAS[w] || []] : [];
+};
+var nameRest = (name) => fold(name).split(" ").filter(Boolean).slice(1).filter((w) => w.length >= 3);
+var SITE_PREP = /^(на|в|у|во|по|з|зи|из|с|со|обект|объект|обекти|обекте|обекту|обекта)$/;
+var STOP = /* @__PURE__ */ new Set(["\u043E\u0431\u0435\u043A\u0442", "\u043E\u0431\u044A\u0435\u043A\u0442", "\u043E\u0431\u0435\u043A\u0442\u0438", "\u043E\u0431\u0435\u043A\u0442\u0435", "\u043E\u0431\u0435\u043A\u0442\u0443", "\u043E\u0431\u0435\u043A\u0442\u0430", "\u0441\u043A\u043B\u0430\u0434", "\u0441\u043A\u043B\u0430\u0434\u0443", "\u0441\u043A\u043B\u0430\u0434\u0456", "\u0441\u043A\u043B\u0430\u0434\u0435"]);
+function sitePhrases(tokens2) {
+  const out = [];
+  tokens2.forEach((t, i) => {
+    if (SITE_PREP.test(t)) {
+      const idx = [];
+      for (let j = i + 1; j < tokens2.length && idx.length < 3; j++) {
+        if (SITE_PREP.test(tokens2[j]) && !STOP.has(tokens2[j])) break;
+        if (!STOP.has(tokens2[j])) idx.push(j);
+      }
+      if (idx.length) out.push(idx);
+    }
+  });
+  return out;
+}
+async function findSiteIn(c, tokens2) {
+  const phrases = sitePhrases(tokens2);
+  if (!phrases.length) return {};
+  const all = (await run2("oblik_find_sites", { active_only: true }, c)).filter((s) => !s.test);
+  let best = [];
+  for (const s of all) {
+    const ws = fold(s.name).split(" ").filter((w) => w.length >= 3);
+    if (!ws.length) continue;
+    for (const ph of phrases) {
+      const used = ph.filter((i) => ws.some((w) => wmatch(tokens2[i], w)));
+      if (!used.length || used[0] !== ph[0]) continue;
+      const sc = used.length / ws.length + used.length;
+      best.push({ s, sc, used });
+    }
+  }
+  if (!best.length) return {};
+  const top = Math.max(...best.map((x) => x.sc));
+  best = best.filter((x) => x.sc === top);
+  const uniq = /* @__PURE__ */ new Map();
+  for (const x of best) uniq.set(x.s.base + ":" + x.s.id, x);
+  let list4 = [...uniq.values()];
+  if (list4.length === 1) {
+    const x = list4[0];
+    return { one: { id: x.s.id, name: x.s.name, base: x.s.base, used: x.used } };
+  }
+  return { many: list4.slice(0, 8).map((x) => ({ id: x.s.id, name: x.s.name, base: x.s.base })) };
+}
+var SELF = /^(мени|мне|меня|себе|соби|я)$/;
+async function findWho(c, tokens2, skip, meId) {
+  const people = (await c.fs.all("people")).filter((p) => !p.test && p.active !== false && (p.role === "owner" || p.role === "worker" || !p.role));
+  const free = tokens2.map((t, i) => skip.has(i) ? "" : t);
+  const self = free.some((t) => SELF.test(t));
+  const hits = people.filter((p) => nameKeys(p.name).some((k) => free.some((t) => t && nmatch(t, k)))).map((p) => ({ p, sc: 1 + nameRest(p.name).filter((w) => free.some((t) => t && nmatch(t, w))).length }));
+  if (!hits.length) return self ? { self: true } : {};
+  const top = Math.max(...hits.map((x) => x.sc));
+  let list4 = hits.filter((x) => x.sc === top);
+  if (list4.length > 1 && top === 1) {
+    const own = list4.filter((x) => x.p.role === "owner");
+    if (own.length === 1) list4 = own;
+  }
+  if (list4.length === 1) return { one: { id: list4[0].p.id, name: list4[0].p.name } };
+  return { many: list4.slice(0, 8).map((x) => ({ id: x.p.id, name: x.p.name })) };
+}
+var fmtDate = (iso, today) => `${iso.slice(8, 10)}.${iso.slice(5, 7)} (${WD_NAMES[wdOf(iso)]})${iso === today ? ", \u0441\u044C\u043E\u0433\u043E\u0434\u043D\u0456" : iso === addDays(today, 1) ? ", \u0437\u0430\u0432\u0442\u0440\u0430" : ""}`;
+var optKb = (opts, none) => [...opts.map((o, i) => [`${i + 1}. ${o.name}`]), [none, "\u0421\u043A\u0430\u0441\u0443\u0432\u0430\u0442\u0438"]];
+async function create(c, d, me2, chatId) {
+  if (d.base === "duo" && !c.props.duo) throw new Error("\u041D\u0435\u043C\u0430\u0454 \u0434\u043E\u0441\u0442\u0443\u043F\u0443 \u0434\u043E \u043E\u0431\u0449\u0430\u043A\u0443 \u043D\u0430 \u0434\u0432\u043E\u0445.");
+  const coll = d.base === "duo" ? "duo_tasks" : "tasks";
+  const now = Date.now();
+  const data = {
+    title: d.title.slice(0, 2e3),
+    tools: "",
+    mats: "",
+    date: d.date,
+    from: d.from,
+    to: d.to,
+    who: d.who,
+    site: d.site,
+    priv: "",
+    done: false,
+    by: "tgbot",
+    byName: `${me2.name} (Telegram)`,
+    viaTelegram: true,
+    createdAt: now,
+    updatedAt: now
+  };
+  const id = await c.fs.add(coll, data);
+  try {
+    await c.fs.add(d.base === "duo" ? "duo_claude_log" : "claude_log", { action: "tg create_task", ref: id, data: JSON.stringify(data).slice(0, 4e3), who: c.props.email, at: now });
+  } catch (_) {
+  }
+  await c.env.OAUTH_KV?.put("tg:last:" + chatId, JSON.stringify({ id, base: d.base, at: now }), { expirationTtl: LAST_TTL });
+  const today = todayKyiv();
+  const time = d.from && d.to ? `, ${d.from}\u2013${d.to}` : d.from ? `, \u0437 ${d.from}` : d.to ? `, \u0434\u043E ${d.to}` : "";
+  const lines = ["\u2705 \u0417\u0430\u0434\u0430\u0447\u0443 \u0441\u0442\u0432\u043E\u0440\u0435\u043D\u043E \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB:", `\u{1F4DD} ${d.title}`, `\u{1F4C5} ${fmtDate(d.date, today)}${time}`];
+  lines.push(`\u{1F3D7} ${d.siteName || "\u0431\u0435\u0437 \u043E\u0431'\u0454\u043A\u0442\u0430"}`);
+  lines.push(`\u{1F464} ${d.whoName || "\u0431\u0435\u0437 \u0432\u0438\u043A\u043E\u043D\u0430\u0432\u0446\u044F"}`);
+  lines.push("\u0429\u043E\u0431 \u043F\u0440\u0438\u0431\u0440\u0430\u0442\u0438 \u0457\u0457, \u043D\u0430\u043F\u0438\u0448\u0438 \xAB\u0441\u043A\u0430\u0441\u0443\u0439 \u0437\u0430\u0434\u0430\u0447\u0443\xBB \u043F\u0440\u043E\u0442\u044F\u0433\u043E\u043C 30 \u0445\u0432.");
+  return { text: lines.join("\n"), remove_kb: true, task_id: id };
+}
+async function askOrCreate(c, d, whoOpts, me2, chatId) {
+  if (whoOpts?.length) {
+    await c.env.OAUTH_KV?.put("tg:pend:" + chatId, JSON.stringify({ draft: d, ask: "who", opts: whoOpts, at: Date.now() }), { expirationTtl: PEND_TTL });
+    return { text: `\u041A\u043E\u043C\u0443 \u0437\u0430\u0434\u0430\u0447\u0430 \xAB${d.title}\xBB? \u0417\u043D\u0430\u0439\u0448\u043E\u0432 \u043A\u0456\u043B\u044C\u043A\u043E\u0445 \u043B\u044E\u0434\u0435\u0439 \u2014 \u0432\u0438\u0431\u0435\u0440\u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u044E \u0430\u0431\u043E \u043D\u0430\u043F\u0438\u0448\u0438 \u043D\u043E\u043C\u0435\u0440:
+` + whoOpts.map((o, i) => `${i + 1}. ${o.name}`).join("\n"), kb: optKb(whoOpts, "\u0411\u0435\u0437 \u0432\u0438\u043A\u043E\u043D\u0430\u0432\u0446\u044F") };
+  }
+  return create(c, d, me2, chatId);
+}
+var pick = (text, opts) => {
+  const t = fold(text);
+  if (/^(скасувати|скасуй|отмена|отменить|отмени|ни|нет|не треба|не надо)$/.test(t)) return "cancel";
+  if (/^(0|без обекта|без объекта|без виконавця|без исполнителя|без людини|ниякого|никакого)$/.test(t)) return "none";
+  const n = /^(\d{1,2})\b/.exec(t);
+  if (n && +n[1] >= 1 && +n[1] <= opts.length) return opts[+n[1] - 1];
+  const byName = opts.filter((o) => fold(o.name) === t || fold(o.name).startsWith(t) && t.length >= 3);
+  return byName.length === 1 ? byName[0] : null;
+};
+async function ownerTask(text, c, me2, chatId) {
+  const kv = c.env.OAUTH_KV;
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+  const pendRaw = kv && await kv.get("tg:pend:" + chatId);
+  if (pendRaw) {
+    const P = JSON.parse(pendRaw);
+    const ch = pick(raw, P.opts);
+    if (ch) {
+      await kv.delete("tg:pend:" + chatId);
+      if (ch === "cancel") return { text: "\u0414\u043E\u0431\u0440\u0435, \u0437\u0430\u0434\u0430\u0447\u0443 \u043D\u0435 \u0441\u0442\u0432\u043E\u0440\u044E\u044E.", remove_kb: true };
+      const d2 = { ...P.draft };
+      if (P.ask === "site") {
+        if (ch !== "none") {
+          d2.site = ch.id;
+          d2.siteName = ch.name;
+          d2.base = ch.base || "trio";
+        }
+        return askOrCreate(c, d2, P.whoOpts, me2, chatId);
+      }
+      if (ch !== "none") {
+        d2.who = ch.id;
+        d2.whoName = ch.name;
+      } else {
+        d2.who = "";
+        d2.whoName = "";
+      }
+      return create(c, d2, me2, chatId);
+    }
+    await kv.delete("tg:pend:" + chatId);
+  }
+  const f = fold(raw);
+  if (UNDO.test(f)) {
+    const last = kv && await kv.get("tg:last:" + chatId);
+    if (!last) return { text: "\u041D\u0435\u0449\u043E\u0434\u0430\u0432\u043D\u043E \u0441\u0442\u0432\u043E\u0440\u0435\u043D\u0438\u0445 \u0447\u0435\u0440\u0435\u0437 \u0431\u043E\u0442\u0430 \u0437\u0430\u0434\u0430\u0447 \u043D\u0435\u043C\u0430\u0454 (\u0441\u043A\u0430\u0441\u0443\u0432\u0430\u0442\u0438 \u043C\u043E\u0436\u043D\u0430 \u043F\u0440\u043E\u0442\u044F\u0433\u043E\u043C 30 \u0445\u0432). \u0420\u0435\u0448\u0442\u0443 \u0432\u0438\u0434\u0430\u043B\u044F\u0439 \u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443.", remove_kb: true };
+    const L = JSON.parse(last);
+    if (L.base === "duo" && !c.props.duo) return null;
+    const coll = L.base === "duo" ? "duo_tasks" : "tasks";
+    const t = await c.fs.get(coll, L.id).catch(() => null);
+    await kv.delete("tg:last:" + chatId);
+    if (!t) return { text: "\u0426\u0456\u0454\u0457 \u0437\u0430\u0434\u0430\u0447\u0456 \u0432\u0436\u0435 \u043D\u0435\u043C\u0430\u0454 \u0432 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB.", remove_kb: true };
+    await c.fs.delete(coll, L.id);
+    try {
+      await c.fs.add(L.base === "duo" ? "duo_claude_log" : "claude_log", { action: "tg undo_task", ref: L.id, data: JSON.stringify(t).slice(0, 4e3), who: c.props.email, at: Date.now() });
+    } catch (_) {
+    }
+    return { text: `\u{1F5D1} \u0417\u0430\u0434\u0430\u0447\u0443 \xAB${t.title}\xBB \u043F\u0440\u0438\u0431\u0440\u0430\u0432 \u0437 \xAB\u041E\u0431\u043B\u0456\u043A\u0443\xBB.`, remove_kb: true };
+  }
+  const tm = TRIGGER.exec(raw), rm = tm ? null : REMIND.exec(raw);
+  if (!tm && !rm) return null;
+  const body = raw.slice((tm || rm)[0].length).trim();
+  if (!body) return { text: "\u041D\u0430\u043F\u0438\u0448\u0438, \u0449\u043E \u0437\u0440\u043E\u0431\u0438\u0442\u0438, \u043E\u0434\u043D\u0438\u043C \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F\u043C. \u041D\u0430\u043F\u0440\u0438\u043A\u043B\u0430\u0434:\n\xAB\u0441\u0442\u0432\u043E\u0440\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u0416\u0435\u043D\u0456 \u043F\u0440\u0438\u0432\u0435\u0437\u0442\u0438 \u043A\u043B\u0435\u0439 \u043D\u0430 \u041C\u0435\u0434\u0438\u043E\u043D \u0437\u0430\u0432\u0442\u0440\u0430 \u043E 9\xBB\n\xAB\u043D\u0430\u0433\u0430\u0434\u0430\u0439 \u0443 \u043F'\u044F\u0442\u043D\u0438\u0446\u044E \u043F\u043E\u0434\u0437\u0432\u043E\u043D\u0438\u0442\u0438 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0443 \u041F\u043E\u0441\u0430\u0434\u0443\xBB" };
+  const today = todayKyiv();
+  const p = parseWhen(body, today);
+  const tokens2 = fold(p.rest).split(" ").filter(Boolean);
+  const site2 = await findSiteIn(c, tokens2);
+  const who2 = rm ? { one: me2.id ? { id: me2.id, name: me2.name } : void 0 } : await findWho(c, tokens2, new Set(site2.one?.used || []), me2.id);
+  let title = p.title.replace(/^(мені|мне|собі|себе)\s+/i, "") || body;
+  title = title.charAt(0).toUpperCase() + title.slice(1);
+  const d = {
+    title,
+    date: p.date,
+    from: p.from,
+    to: p.to,
+    site: site2.one?.id || "",
+    siteName: site2.one?.name || "",
+    base: site2.one?.base || "trio",
+    who: who2.one?.id || (who2.many ? "" : me2.id),
+    whoName: who2.one?.name || (who2.many ? "" : me2.name)
+  };
+  if (site2.many) {
+    await kv?.put("tg:pend:" + chatId, JSON.stringify({ draft: d, ask: "site", opts: site2.many, whoOpts: who2.many, at: Date.now() }), { expirationTtl: PEND_TTL });
+    return { text: `\u041D\u0430 \u044F\u043A\u0438\u0439 \u043E\u0431'\u0454\u043A\u0442 \u0437\u0430\u0434\u0430\u0447\u0430 \xAB${d.title}\xBB? \u0417\u043D\u0430\u0439\u0448\u043E\u0432 \u043A\u0456\u043B\u044C\u043A\u0430 \u2014 \u0432\u0438\u0431\u0435\u0440\u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u044E \u0430\u0431\u043E \u043D\u0430\u043F\u0438\u0448\u0438 \u043D\u043E\u043C\u0435\u0440:
+` + site2.many.map((o, i) => `${i + 1}. ${o.name}`).join("\n"), kb: optKb(site2.many, "\u0411\u0435\u0437 \u043E\u0431'\u0454\u043A\u0442\u0430") };
+  }
+  return askOrCreate(c, d, who2.many, me2, chatId);
+}
+
 // src/telegram.ts
 var CHATS = "tg_chats";
 var LINK_TTL = 14 * 864e5;
@@ -5667,16 +6076,35 @@ async function tgWebhook(request, env) {
     if (p?.role === "owner") {
       const c = ownerCtx(fs, p, env);
       const coll = c.props.duo ? "duo_owner_msgs" : "owner_msgs";
-      let ans = null;
+      let ans = null, rich = null;
       if (text && !m.photo && !m.document && !m.voice) {
         try {
-          ans = await ownerAnswer(text, c, String(p.name || ""));
+          rich = await ownerTask(text, c, { id: link.id, name: String(p.name || "") }, chatId);
         } catch (e) {
-          ans = "\u041D\u0435 \u0432\u0438\u0439\u0448\u043B\u043E \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u0438: " + String(e?.message || e).slice(0, 200);
+          rich = { text: "\u041D\u0435 \u0432\u0438\u0439\u0448\u043B\u043E \u0441\u0442\u0432\u043E\u0440\u0438\u0442\u0438 \u0437\u0430\u0434\u0430\u0447\u0443: " + String(e?.message || e).slice(0, 200), remove_kb: true };
+        }
+        if (rich) ans = rich.text;
+        else {
+          try {
+            ans = await ownerAnswer(text, c, String(p.name || ""));
+          } catch (e) {
+            ans = "\u041D\u0435 \u0432\u0438\u0439\u0448\u043B\u043E \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u0438: " + String(e?.message || e).slice(0, 200);
+          }
         }
       }
-      await fs.add(coll, { pid: link.id, from: String(p.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: ans ? "auto" : "new", ...ans ? { answer: ans.slice(0, 1500) } : {} });
-      await say(ans ? ans.slice(0, 4e3) : "\u0417\u0430\u043F\u0438\u0441\u0430\u0432 \u2705 Claude \u0440\u043E\u0437\u0431\u0435\u0440\u0435 \u0439 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u044C. \u0429\u043E \u044F \u0432\u043C\u0456\u044E \u043E\u0434\u0440\u0430\u0437\u0443 \u2014 \u043D\u0430\u043F\u0438\u0448\u0438 \xAB\u0434\u043E\u043F\u043E\u043C\u043E\u0433\u0430\xBB.");
+      await fs.add(coll, {
+        pid: link.id,
+        from: String(p.name || "").slice(0, 80),
+        text: body,
+        tg_msg: String(m.message_id || ""),
+        at: Date.now(),
+        status: ans ? "auto" : "new",
+        ...ans ? { answer: ans.slice(0, 1500) } : {},
+        ...rich?.task_id ? { task_id: rich.task_id } : {}
+      });
+      const markup = rich?.kb ? { reply_markup: { keyboard: rich.kb.map((r) => r.map((t) => ({ text: t.slice(0, 60) }))), one_time_keyboard: true, resize_keyboard: true } } : rich?.remove_kb ? { reply_markup: { remove_keyboard: true } } : {};
+      await tgApi(env, "sendMessage", { chat_id: chatId, text: (ans || "\u0417\u0430\u043F\u0438\u0441\u0430\u0432 \u2705 Claude \u0440\u043E\u0437\u0431\u0435\u0440\u0435 \u0439 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0441\u0442\u044C. \u0429\u043E \u044F \u0432\u043C\u0456\u044E \u043E\u0434\u0440\u0430\u0437\u0443 \u2014 \u043D\u0430\u043F\u0438\u0448\u0438 \xAB\u0434\u043E\u043F\u043E\u043C\u043E\u0433\u0430\xBB.").slice(0, 4e3), ...markup }).catch(() => {
+      });
       return ok2();
     }
     await fs.add("inbox", {
@@ -7094,7 +7522,7 @@ var PRICE_TOOLS = [
       const pct = a.crew_pct === void 0 || a.crew_pct === null || a.crew_pct === "" ? 40 : +a.crew_pct;
       if (!(pct >= 0 && pct < 100)) throw new Error("crew_pct: \u0432\u0456\u0434 0 \u0434\u043E 99");
       const out = { crew_pct: pct };
-      const pick = (list4, text) => {
+      const pick2 = (list4, text) => {
         let l = cq ? list4.filter((x) => normW(x.cat).includes(normW(cq))) : list4;
         if (!q) return { hits: l, loose: false };
         const strict = l.filter((x) => wordHit(text(x), q));
@@ -7121,7 +7549,7 @@ var PRICE_TOOLS = [
           const it = byName.get(normW(v));
           if (it && wordHit(k, q) && !viaAlias.has(it.name)) viaAlias.set(it.name, k);
         }
-        const { hits, loose } = pick(items, (x) => [x.name, x.alt, x.cat].join(" "));
+        const { hits, loose } = pick2(items, (x) => [x.name, x.alt, x.cat].join(" "));
         const seen = new Set(hits.map((x) => x.name));
         const extra = [...viaAlias.keys()].filter((n) => !seen.has(n)).map((n) => byName.get(normW(n)));
         const all = [...loose ? extra : hits, ...loose ? hits : extra].filter(Boolean);
@@ -7170,7 +7598,7 @@ var PRICE_TOOLS = [
         }
         for (const [k, p] of Object.entries(prices)) if (!have.has(k) && +p?.price > 0)
           list4.push({ cat: "\u0406\u043D\u0448\u0435 (\u043B\u0438\u0448\u0435 \u0432 \u0446\u0456\u043D\u0430\u0445)", name: k, unit: p.unit, price: +p.price, src: p.src || "\u043F\u0440\u0430\u0439\u0441 \u043C\u0430\u0442\u0435\u0440\u0456\u0430\u043B\u0456\u0432", date: p.at ? (/* @__PURE__ */ new Date(+p.at)).toISOString().slice(0, 10) : void 0, note: p.title || void 0 });
-        const { hits, loose } = pick(list4, (x) => [x.name, x.alt, x.cat, x.note].join(" "));
+        const { hits, loose } = pick2(list4, (x) => [x.name, x.alt, x.cat, x.note].join(" "));
         out.materials = {
           total: list4.length,
           with_actual_price: list4.filter((x) => x.src !== "\u0434\u043E\u0432\u0456\u0434\u043D\u0438\u043A (\u043E\u0440\u0456\u0454\u043D\u0442\u043E\u0432\u043D\u043E)").length,

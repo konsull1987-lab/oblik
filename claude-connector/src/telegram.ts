@@ -1,10 +1,12 @@
 // Telegram-бот фірми: Claude надсилає людям повідомлення через бота, люди відповідають боту — це падає в «Від працівників» (inbox),
-// відповіді отримувачів общаку на двох (Віра) — у duo_tg_inbox, а власникам бот сам відповідає на прості питання (ownerbot.ts),
+// відповіді отримувачів общаку на двох (Віра) — у duo_tg_inbox, а власникам бот сам відповідає на прості питання (ownerbot.ts)
+// і сам створює задачі за «створи задачу …» (ownertask.ts),
 // решта їхніх повідомлень — у owner_msgs (Дмитро) або duo_owner_msgs (власники общаку).
 // Бот може писати лише тим, хто сам натиснув «Старт» за персональним посиланням (oblik_tg_link).
 // Токен бота — лише секрет TELEGRAM_BOT_TOKEN у Cloudflare.
 import { Fs, FsEnv } from "./firestore";
 import { ownerAnswer, ownerCtx, OWNER_HELP } from "./ownerbot";
+import { ownerTask, BotReply } from "./ownertask";
 
 export interface TgEnv extends FsEnv { TELEGRAM_BOT_TOKEN?: string; OAUTH_KV: KVNamespace; DUO_EMAILS?: string }
 
@@ -117,10 +119,17 @@ export async function tgWebhook(request: Request, env: TgEnv): Promise<Response>
     // власники (Андрій, Сергій, Дмитро): прості питання — відповідь одразу, решта — окрема категорія для Claude, не «Від працівників»
     if (p?.role === "owner") {
       const c = ownerCtx(fs, p, env); const coll = c.props.duo ? "duo_owner_msgs" : "owner_msgs";
-      let ans: string | null = null;
-      if (text && !m.photo && !m.document && !m.voice) { try { ans = await ownerAnswer(text, c, String(p.name || "")); } catch (e: any) { ans = "Не вийшло відповісти: " + String(e?.message || e).slice(0, 200); } }
-      await fs.add(coll, { pid: link.id, from: String(p.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: ans ? "auto" : "new", ...(ans ? { answer: ans.slice(0, 1500) } : {}) });
-      await say(ans ? ans.slice(0, 4000) : "Записав ✅ Claude розбере й відповість. Що я вмію одразу — напиши «допомога».");
+      let ans: string | null = null, rich: BotReply | null = null;
+      if (text && !m.photo && !m.document && !m.voice) {
+        try { rich = await ownerTask(text, c, { id: link.id, name: String(p.name || "") }, chatId); } catch (e: any) { rich = { text: "Не вийшло створити задачу: " + String(e?.message || e).slice(0, 200), remove_kb: true }; }
+        if (rich) ans = rich.text;
+        else { try { ans = await ownerAnswer(text, c, String(p.name || "")); } catch (e: any) { ans = "Не вийшло відповісти: " + String(e?.message || e).slice(0, 200); } }
+      }
+      await fs.add(coll, { pid: link.id, from: String(p.name || "").slice(0, 80), text: body, tg_msg: String(m.message_id || ""), at: Date.now(), status: ans ? "auto" : "new",
+        ...(ans ? { answer: ans.slice(0, 1500) } : {}), ...(rich?.task_id ? { task_id: rich.task_id } : {}) });
+      const markup = rich?.kb ? { reply_markup: { keyboard: rich.kb.map(r => r.map(t => ({ text: t.slice(0, 60) }))), one_time_keyboard: true, resize_keyboard: true } }
+        : rich?.remove_kb ? { reply_markup: { remove_keyboard: true } } : {};
+      await tgApi(env, "sendMessage", { chat_id: chatId, text: (ans || "Записав ✅ Claude розбере й відповість. Що я вмію одразу — напиши «допомога».").slice(0, 4000), ...markup }).catch(() => {});
       return ok();
     }
     await fs.add("inbox", { site: "", siteName: "", kind: "other", text: body, photos: [], from: String(p?.name || link.name || "").slice(0, 80), phone: String(p?.phone || "").slice(0, 30),
