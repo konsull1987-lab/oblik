@@ -11,6 +11,7 @@ type Tool = { name: string; description: string; inputSchema: any; write?: boole
 interface Ctx { fs: Fs; props: Props; env: ToolEnv }
 
 // колекції, які в застосунку мають окрему копію в общаку на двох
+const CLIENT_FIELDS = ["name", "short", "edrpou", "ipn", "address", "signerTitle", "signerName", "repText", "iban", "bank", "phone", "email", "note"];
 const SPLIT = new Set(["fin", "sites", "tasks", "docs", "contracts", "photos", "offers", "kpdrafts", "files", "del", "log"]);
 // що дозволено читати загальним запитом
 const READABLE = new Set(["tools", "people", "tasks", "sites", "fin", "firmdocs", "docs", "contracts", "clients", "fops", "tenders", "moves", "partners", "inbox", "offers", "photos"]);
@@ -679,6 +680,34 @@ const EXTRA: Tool[] = [
       const w = await who(c);
       await c.fs.add("moves", { tool: toolRef, toolName: t.name, toolInv: t.inv || "", qty, fromHolder: t.holder || "", toHolder: holder, fromSite: t.site || "", toSite: siteId || "", note, at: now, by: "claude", byName: w.byName, names: namesM });
       return { ok: true, moved: qty, tool_id: toolRef };
+    },
+  },
+  {
+    name: "oblik_save_client",
+    description: "Додати замовника (клієнта) з реквізитами або змінити реквізити наявного (без client_id — новий). Замовник у застосунку має один набір реквізитів — він і діє в договорах, рахунках і актах. Поля як у формі «Замовники»: name — повна назва, edrpou, ipn, address, signerTitle (посада підписанта), signerName (Прізвище І. Б.), repText («в особі … що діє на підставі …»), iban, bank, phone, email; short — як його звуть у фірмі (напр. «Посад»), note. Порожній рядок очищає поле. Видаляти замовників не можна. Спершу знайдіть замовника через oblik_query (clients) і скажіть користувачу, що зміниться.",
+    write: true,
+    inputSchema: { type: "object", properties: { client_id: { type: "string" }, name: { type: "string" }, short: { type: "string" }, edrpou: { type: "string" }, ipn: { type: "string" }, address: { type: "string" },
+      signerTitle: { type: "string" }, signerName: { type: "string" }, repText: { type: "string" }, iban: { type: "string" }, bank: { type: "string" }, phone: { type: "string" }, email: { type: "string" }, note: { type: "string" } } },
+    run: async (a, c) => {
+      const up: any = {};
+      for (const k of CLIENT_FIELDS) if (a[k] !== undefined && a[k] !== null) up[k] = String(a[k]).replace(/\s+/g, " ").trim().slice(0, k === "repText" || k === "note" ? 600 : 300);
+      if (up.name !== undefined && !up.name) throw new Error("Назва замовника не може бути порожньою");
+      for (const k of ["edrpou", "ipn"]) if (up[k]) { up[k] = up[k].replace(/\s/g, ""); if (!/^\d{8,12}$/.test(up[k])) throw new Error((k === "edrpou" ? "ЄДРПОУ" : "ІПН") + " — лише цифри (8–12)"); }
+      if (up.iban) { up.iban = up.iban.replace(/\s/g, "").toUpperCase(); if (!/^UA\d{27}$/.test(up.iban)) throw new Error("IBAN у форматі UA + 27 цифр"); }
+      if (up.email) { up.email = up.email.toLowerCase(); if (!/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/.test(up.email)) throw new Error("Пошта у форматі name@example.com"); }
+      const all = await c.fs.all("clients"); const nn = (x: any) => String(x || "").toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, "");
+      const clash = (id?: string) => all.find(x => x.id !== id && ((up.edrpou && String(x.edrpou || "").replace(/\s/g, "") === up.edrpou) || (up.name && nn(x.name) === nn(up.name))));
+      const now = Date.now();
+      if (!a.client_id) {
+        if (!up.name) throw new Error("Вкажіть назву замовника");
+        const dup = clash(); if (dup) throw new Error(`«${dup.name}» уже є (id ${dup.id}) — змініть цього замовника через client_id`);
+        const d = { ...Object.fromEntries(Object.entries(up).filter(([, v]) => v !== "")), createdAt: now, updatedAt: now, by: "claude", viaClaude: true };
+        const id = await addDoc(c, "trio", "clients", d); return { ok: true, id, client: await c.fs.get("clients", id) };
+      }
+      const cur = await c.fs.get("clients", a.client_id); if (!cur) throw new Error("Замовника не знайдено");
+      if (!Object.keys(up).length) throw new Error("Нічого не змінюється");
+      const dup = clash(cur.id); if (dup) throw new Error(`Такий ЄДРПОУ чи назва вже в замовника «${dup.name}» (id ${dup.id})`);
+      await updDoc(c, "trio", "clients", cur.id, { ...up, updatedAt: now }, cur); return { ok: true, id: cur.id, client: await c.fs.get("clients", cur.id) };
     },
   },
   {

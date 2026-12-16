@@ -19,7 +19,7 @@ const db = { tasks: { t1: { title: "Купити цемент", date: "2026-12-1
   duo_tasks: { d1: { title: "общак справа", date: "2026-12-11" } },
   sites: { s1: { name: "Посад", active: true, needs: [{ name: "Болгарка", qty: 1 }], rooms: [], order: 3 } }, duo_sites: { ds1: { name: "Дача С.", active: true, order: 1 } },
   people: { p1: { name: "Іван", role: "worker" }, h1: { name: "Підсобник Коля", role: "worker", helper: true }, andriy: { name: "Андрій", role: "owner", email: "andriy@x.com, a2@x.com" }, serhiy: { name: "Сергій", role: "owner", email: "serhiy@x.com" }, dmytro: { name: "Дмитро", role: "owner", email: "dima@x.com" } },
-  tools: { k1: { name: "Болгарка", brand: "Makita", qty: 3, holder: "p1", site: "" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
+  tools: { k1: { name: "Болгарка", brand: "Makita", qty: 3, holder: "p1", site: "" } }, clients: { c1: { name: "ТОВ «МЕЙКОР»", edrpou: "39798952" } }, inbox: {}, fin: { f1: { type: "out", kind: "Матеріали", site: "s1", amount: 1200, date: "2026-12-05" } } };
 const log = []; const stats = { queries: [] };
 const TG_TOKEN = "123:ABC"; const tgCalls = []; let tgHook = "", tgHookSecret = "", tgAllowed = [];
 const enc = v => v === null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
@@ -112,7 +112,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 37, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 38, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -174,6 +174,13 @@ const mvRec = Object.values(db.moves || {})[0];
 assert(!mv.err && db.tools.k1.qty === 2 && db.tools[mv.data.tool_id].site === "ds1" && mvRec.note === "🤝" && !mvRec.names.ds1, "переміщення на об'єкт общаку без назви в спільному журналі");
 const ur = await tool(L.token, "oblik_update_record", { collection: "fin", id: "f1", fields: { amount: 1 } }); assert(ur.err, "фінанси через загальну зміну не міняються");
 const ur2 = await tool(L.token, "oblik_update_record", { collection: "tools", id: "k1", fields: { email: "x" } }); assert(ur2.err, "заборонені поля");
+const cl = await tool(L.token, "oblik_save_client", { name: "ТОВ «ФВК \"САД\"»", short: "Посад", edrpou: "42614205", ipn: "426142020318", address: "м. Харків", signerTitle: "Директор", signerName: "Мартакова Н. М.", repText: "в особі директора Мартакової Ніни Миколаївни, що діє на підставі Статуту", iban: "" });
+assert(!cl.err && db.clients[cl.data.id]?.edrpou === "42614205" && db.clients[cl.data.id].short === "Посад" && !("iban" in db.clients[cl.data.id]) && db.clients[cl.data.id].updatedAt > 0 && db.clients[cl.data.id].by === "claude", "новий замовник з реквізитами");
+const cl2 = await tool(L.token, "oblik_save_client", { name: "ТОВ ФВК САД інша", edrpou: "42614205" }); assert(cl2.err && /уже є/.test(cl2.text), "дубль за ЄДРПОУ не створюється");
+const cl3 = await tool(L.token, "oblik_save_client", { client_id: cl.data.id, iban: "ua 12 3456789012345678901234567", bank: "АТ «Банк»" }); assert(!cl3.err && db.clients[cl.data.id].iban === "UA123456789012345678901234567" && db.clients[cl.data.id].signerName === "Мартакова Н. М.", "зміна реквізитів не стирає інші поля");
+const cl4 = await tool(L.token, "oblik_save_client", { client_id: cl.data.id, edrpou: "39798952" }); assert(cl4.err, "чужий ЄДРПОУ не дає");
+const cl5 = await tool(L.token, "oblik_save_client", { client_id: cl.data.id, edrpou: "12ab" }); assert(cl5.err, "ЄДРПОУ лише цифри");
+const cl6 = await tool(L.token, "oblik_save_client", { client_id: "nope", name: "X" }); assert(cl6.err, "невідомий замовник");
 const dt = await tool(L.token, "oblik_delete_task", { task_id: "t4" }); assert(!dt.err && !db.tasks.t4, "видалення справи");
 
 // Telegram-бот

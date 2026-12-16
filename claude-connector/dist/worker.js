@@ -6371,6 +6371,7 @@ async function searchContacts(env, refresh, query, limit = 10) {
 }
 
 // src/tools.ts
+var CLIENT_FIELDS = ["name", "short", "edrpou", "ipn", "address", "signerTitle", "signerName", "repText", "iban", "bank", "phone", "email", "note"];
 var SPLIT = /* @__PURE__ */ new Set(["fin", "sites", "tasks", "docs", "contracts", "photos", "offers", "kpdrafts", "files", "del", "log"]);
 var READABLE = /* @__PURE__ */ new Set(["tools", "people", "tasks", "sites", "fin", "firmdocs", "docs", "contracts", "clients", "fops", "tenders", "moves", "partners", "inbox", "offers", "photos"]);
 function bases(c, base) {
@@ -7487,6 +7488,63 @@ var EXTRA = [
       const w = await who(c);
       await c.fs.add("moves", { tool: toolRef, toolName: t.name, toolInv: t.inv || "", qty, fromHolder: t.holder || "", toHolder: holder, fromSite: t.site || "", toSite: siteId || "", note, at: now, by: "claude", byName: w.byName, names: namesM });
       return { ok: true, moved: qty, tool_id: toolRef };
+    }
+  },
+  {
+    name: "oblik_save_client",
+    description: "\u0414\u043E\u0434\u0430\u0442\u0438 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430 (\u043A\u043B\u0456\u0454\u043D\u0442\u0430) \u0437 \u0440\u0435\u043A\u0432\u0456\u0437\u0438\u0442\u0430\u043C\u0438 \u0430\u0431\u043E \u0437\u043C\u0456\u043D\u0438\u0442\u0438 \u0440\u0435\u043A\u0432\u0456\u0437\u0438\u0442\u0438 \u043D\u0430\u044F\u0432\u043D\u043E\u0433\u043E (\u0431\u0435\u0437 client_id \u2014 \u043D\u043E\u0432\u0438\u0439). \u0417\u0430\u043C\u043E\u0432\u043D\u0438\u043A \u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443 \u043C\u0430\u0454 \u043E\u0434\u0438\u043D \u043D\u0430\u0431\u0456\u0440 \u0440\u0435\u043A\u0432\u0456\u0437\u0438\u0442\u0456\u0432 \u2014 \u0432\u0456\u043D \u0456 \u0434\u0456\u0454 \u0432 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u0430\u0445, \u0440\u0430\u0445\u0443\u043D\u043A\u0430\u0445 \u0456 \u0430\u043A\u0442\u0430\u0445. \u041F\u043E\u043B\u044F \u044F\u043A \u0443 \u0444\u043E\u0440\u043C\u0456 \xAB\u0417\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0438\xBB: name \u2014 \u043F\u043E\u0432\u043D\u0430 \u043D\u0430\u0437\u0432\u0430, edrpou, ipn, address, signerTitle (\u043F\u043E\u0441\u0430\u0434\u0430 \u043F\u0456\u0434\u043F\u0438\u0441\u0430\u043D\u0442\u0430), signerName (\u041F\u0440\u0456\u0437\u0432\u0438\u0449\u0435 \u0406. \u0411.), repText (\xAB\u0432 \u043E\u0441\u043E\u0431\u0456 \u2026 \u0449\u043E \u0434\u0456\u0454 \u043D\u0430 \u043F\u0456\u0434\u0441\u0442\u0430\u0432\u0456 \u2026\xBB), iban, bank, phone, email; short \u2014 \u044F\u043A \u0439\u043E\u0433\u043E \u0437\u0432\u0443\u0442\u044C \u0443 \u0444\u0456\u0440\u043C\u0456 (\u043D\u0430\u043F\u0440. \xAB\u041F\u043E\u0441\u0430\u0434\xBB), note. \u041F\u043E\u0440\u043E\u0436\u043D\u0456\u0439 \u0440\u044F\u0434\u043E\u043A \u043E\u0447\u0438\u0449\u0430\u0454 \u043F\u043E\u043B\u0435. \u0412\u0438\u0434\u0430\u043B\u044F\u0442\u0438 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0456\u0432 \u043D\u0435 \u043C\u043E\u0436\u043D\u0430. \u0421\u043F\u0435\u0440\u0448\u0443 \u0437\u043D\u0430\u0439\u0434\u0456\u0442\u044C \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430 \u0447\u0435\u0440\u0435\u0437 oblik_query (clients) \u0456 \u0441\u043A\u0430\u0436\u0456\u0442\u044C \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0443, \u0449\u043E \u0437\u043C\u0456\u043D\u0438\u0442\u044C\u0441\u044F.",
+    write: true,
+    inputSchema: { type: "object", properties: {
+      client_id: { type: "string" },
+      name: { type: "string" },
+      short: { type: "string" },
+      edrpou: { type: "string" },
+      ipn: { type: "string" },
+      address: { type: "string" },
+      signerTitle: { type: "string" },
+      signerName: { type: "string" },
+      repText: { type: "string" },
+      iban: { type: "string" },
+      bank: { type: "string" },
+      phone: { type: "string" },
+      email: { type: "string" },
+      note: { type: "string" }
+    } },
+    run: async (a, c) => {
+      const up = {};
+      for (const k of CLIENT_FIELDS) if (a[k] !== void 0 && a[k] !== null) up[k] = String(a[k]).replace(/\s+/g, " ").trim().slice(0, k === "repText" || k === "note" ? 600 : 300);
+      if (up.name !== void 0 && !up.name) throw new Error("\u041D\u0430\u0437\u0432\u0430 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430 \u043D\u0435 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0440\u043E\u0436\u043D\u044C\u043E\u044E");
+      for (const k of ["edrpou", "ipn"]) if (up[k]) {
+        up[k] = up[k].replace(/\s/g, "");
+        if (!/^\d{8,12}$/.test(up[k])) throw new Error((k === "edrpou" ? "\u0404\u0414\u0420\u041F\u041E\u0423" : "\u0406\u041F\u041D") + " \u2014 \u043B\u0438\u0448\u0435 \u0446\u0438\u0444\u0440\u0438 (8\u201312)");
+      }
+      if (up.iban) {
+        up.iban = up.iban.replace(/\s/g, "").toUpperCase();
+        if (!/^UA\d{27}$/.test(up.iban)) throw new Error("IBAN \u0443 \u0444\u043E\u0440\u043C\u0430\u0442\u0456 UA + 27 \u0446\u0438\u0444\u0440");
+      }
+      if (up.email) {
+        up.email = up.email.toLowerCase();
+        if (!/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/.test(up.email)) throw new Error("\u041F\u043E\u0448\u0442\u0430 \u0443 \u0444\u043E\u0440\u043C\u0430\u0442\u0456 name@example.com");
+      }
+      const all = await c.fs.all("clients");
+      const nn = (x) => String(x || "").toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, "");
+      const clash = (id) => all.find((x) => x.id !== id && (up.edrpou && String(x.edrpou || "").replace(/\s/g, "") === up.edrpou || up.name && nn(x.name) === nn(up.name)));
+      const now = Date.now();
+      if (!a.client_id) {
+        if (!up.name) throw new Error("\u0412\u043A\u0430\u0436\u0456\u0442\u044C \u043D\u0430\u0437\u0432\u0443 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430");
+        const dup2 = clash();
+        if (dup2) throw new Error(`\xAB${dup2.name}\xBB \u0443\u0436\u0435 \u0454 (id ${dup2.id}) \u2014 \u0437\u043C\u0456\u043D\u0456\u0442\u044C \u0446\u044C\u043E\u0433\u043E \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430 \u0447\u0435\u0440\u0435\u0437 client_id`);
+        const d = { ...Object.fromEntries(Object.entries(up).filter(([, v]) => v !== "")), createdAt: now, updatedAt: now, by: "claude", viaClaude: true };
+        const id = await addDoc(c, "trio", "clients", d);
+        return { ok: true, id, client: await c.fs.get("clients", id) };
+      }
+      const cur = await c.fs.get("clients", a.client_id);
+      if (!cur) throw new Error("\u0417\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430 \u043D\u0435 \u0437\u043D\u0430\u0439\u0434\u0435\u043D\u043E");
+      if (!Object.keys(up).length) throw new Error("\u041D\u0456\u0447\u043E\u0433\u043E \u043D\u0435 \u0437\u043C\u0456\u043D\u044E\u0454\u0442\u044C\u0441\u044F");
+      const dup = clash(cur.id);
+      if (dup) throw new Error(`\u0422\u0430\u043A\u0438\u0439 \u0404\u0414\u0420\u041F\u041E\u0423 \u0447\u0438 \u043D\u0430\u0437\u0432\u0430 \u0432\u0436\u0435 \u0432 \u0437\u0430\u043C\u043E\u0432\u043D\u0438\u043A\u0430 \xAB${dup.name}\xBB (id ${dup.id})`);
+      await updDoc(c, "trio", "clients", cur.id, { ...up, updatedAt: now }, cur);
+      return { ok: true, id: cur.id, client: await c.fs.get("clients", cur.id) };
     }
   },
   {
