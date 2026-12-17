@@ -6111,7 +6111,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v352"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v353"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6788,8 +6788,9 @@ async function billSheet(s,pre){
       <div class="section-t" style="margin-top:4px">✍️ Свої рядки (поза кошторисом)</div><div class="card" style="display:block;cursor:default">${cxRows||`<div class="m" style="color:var(--muted);font-size:12.5px">Пункт, якого немає в кошторисі: додаткова робота, матеріал, різниця до суми договору.</div>`}<button type="button" class="btn ghost sm" id="cxAdd" style="margin-top:6px">＋ Додати рядок</button></div>
       <div class="sum">Роботи: <b>${money(sW)}</b> · Матеріали: <b>${money(sM)}</b>${sW&&sM?` · Разом: <b>${money(Math.round((sW+sM)*100)/100)}</b>`:""}</div>
       ${w.length?`<div class="seg" id="bGrp" style="margin:6px 0"><button type="button" data-v="1" class="${st.group?"on":""}">Роботи групами (1 послуга)</button><button type="button" data-v="0" class="${st.group?"":"on"}">Детально</button></div>${groups}`:""}
-      ${aw||am?`<div class="section-t">Документи</div>
+      <div class="section-t">Документи</div>
       <div class="seg" id="bDoc" style="margin:0 0 8px"><button type="button" data-v="both" class="${st.doc==="both"?"on":""}">Рахунок і акт</button><button type="button" data-v="act" class="${st.doc==="act"?"on":""}">Лише акт</button><button type="button" data-v="inv" class="${st.doc==="inv"?"on":""}">Лише рахунок</button></div>
+      ${aw||am?`
       ${st.doc==="inv"?`<div class="m" style="color:var(--muted);font-size:12.5px;margin:-2px 0 8px">Рахунок не віднімається від кошторису. Коли роботи здасте — відкрийте його й натисніть «📋 Зробити акт за цим рахунком».</div>`:""}
       ${st.doc!=="inv"&&(w.length||CW().length)&&(m.length||CM().length)?`<div class="seg" id="bMode" style="margin:0 0 8px"><button type="button" data-v="one" class="${one()?"on":""}">${st.doc==="act"?"Один акт на все":"Один рахунок і акт на все"}</button><button type="button" data-v="split" class="${one()?"":"on"}">Матеріали видатковою</button></div>`:""}
       ${st.doc==="inv"?"":`<label class="m" style="display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px"><input type="checkbox" id="bExt" ${st.ext?"checked":""} style="width:20px;height:20px;flex:none;margin-top:2px"><span>Ці документи <b>вже виставлені</b> раніше — лише відняти від кошторису (впишіть їхні номери й дату)</span></label>`}
@@ -6800,6 +6801,7 @@ async function billSheet(s,pre){
       <details style="margin:2px 0 8px"${st.ctr||st.addr?"":" open"}><summary class="m" style="cursor:pointer">Договір і адреса в першому рядку</summary>
         <div class="field"><label>Договір</label><input id="bCtr" value="${esc(st.ctr)}" placeholder="згідно договору № СТ-2026 від 17.09.2026р."></div>
         <div class="field"><label>Адреса об'єкта</label><input id="bAddr" value="${esc(st.addr)}" placeholder="Полтавська обл., …"></div></details>`:""}
+      ${aw||am?"":`<div class="m" style="color:#f59e0b;font-size:13px;margin:0 0 8px">☝️ Позначте вище пункти (галочки) — тоді з'являться номери, ФОП і замовник.</div>`}
       <div class="actions"><button type="button" class="btn ghost" data-close>Скасувати</button>${aw||am?`<button type="button" class="btn" id="bGo">${st.doc==="inv"?"✅ Сформувати рахунок":st.ext?"📌 Відняти від кошторису":st.doc==="act"?"✅ Сформувати акт":"✅ Сформувати документи"}</button>`:""}</div>`);
     bind() };
   const num=v=>parseFloat(String(v??"").replace(/\s/g,"").replace(",","."));
