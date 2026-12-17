@@ -6111,7 +6111,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v353"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v354"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6525,7 +6525,7 @@ function apChoose(st,o){ return new Promise(res=>{ const ap=st.approved||{};
 // прибрати з кошторису пункти доданої КП (її видалили)
 function apDropExtra(st,oid){ const ap=st.approved, items=ap.items.filter(r=>r.ex!==oid), was=Math.round(ap.items.filter(r=>r.ex===oid).reduce((a,r)=>a+r.qty*r.price,0)*100)/100;
   const mp=apRemap(ap.items,items), mv=l=>[...new Set((l||[]).map(i=>mp[i]).filter(Number.isInteger))];
-  const u={approved:{...ap,items,total:Math.round(items.reduce((a,r)=>a+r.qty*r.price,0)*100)/100,docTotal:Math.max(0,Math.round(((+ap.docTotal||+ap.total||0)-was)*100)/100),extra:(ap.extra||[]).filter(x=>x.id!==oid)},approvedDone:mv(st.approvedDone)};
+  const u={approved:{...ap,items,total:Math.round(items.reduce((a,r)=>a+r.qty*r.price,0)*100)/100,docTotal:Math.max(0,Math.round(((+ap.docTotal||+ap.total||0)-was)*100)/100),extra:(ap.extra||[]).filter(x=>x.id!==oid)},approvedDone:mv(st.approvedDone),...(st.approvedNot?.length?{approvedNot:mv(st.approvedNot)}:{})};
   if(cwList(st).length) u.crewW=cwList(st).map(a=>({...a,rows:mv(a.rows)}));
   if((st.bills||[]).some(b=>b.ap?.length)) u.bills=st.bills.map(b=>b.ap?.length?{...b,ap:b.ap.map(x=>({...x,i:mp[x.i]})).filter(x=>Number.isInteger(x.i))}:b);
   return u }
@@ -6535,10 +6535,10 @@ async function approveOffer(o,stIn){
   if(!items.length){ toast("У документі немає позицій — спершу розберіть їх"); return }
   // ➕ додаткові роботи: рядки дописуються в кінець погодженого кошторису (повторне погодження — замінює лише свої рядки)
   if(o.add&&st.approved?.items?.length&&st.approved.id!==o.id){ const ap=st.approved, addT=Math.round(items.reduce((a,r)=>a+r.qty*r.price,0)*100)/100;
-    const nItems=[...ap.items.filter(r=>r.ex!==o.id),...items.map(r=>({...r,ex:o.id}))], ex=[...(ap.extra||[]).filter(x=>x.id!==o.id),{id:o.id,no:o.no||""}];
+    const nItems=[...ap.items.filter(r=>r.ex!==o.id),...items.map(r=>({...r,ex:o.id}))], ex=[...(ap.extra||[]).filter(x=>x.id!==o.id),{id:o.id,no:o.no||"",at:+(ap.extra||[]).find(x=>x.id===o.id)?.at||Date.now()}];
     const total=Math.round(nItems.reduce((a,r)=>a+r.qty*r.price,0)*100)/100, was=Math.round(ap.items.filter(r=>r.ex===o.id).reduce((a,r)=>a+r.qty*r.price,0)*100)/100;
     const mp=apRemap(ap.items,nItems), mv=l=>[...new Set((l||[]).map(i=>mp[i]).filter(Number.isInteger))];
-    const upd={approved:{...ap,items:nItems,total,docTotal:(+ap.docTotal||+ap.total||0)-was+addT,extra:ex,at:Date.now()},approvedDone:mv(st.approvedDone)};
+    const upd={approved:{...ap,items:nItems,total,docTotal:(+ap.docTotal||+ap.total||0)-was+addT,extra:ex,at:Date.now()},approvedDone:mv(st.approvedDone),...(st.approvedNot?.length?{approvedNot:mv(st.approvedNot)}:{})};
     if(cwList(st).length) upd.crewW=cwList(st).map(a=>({...a,rows:mv(a.rows)}));
     if((st.bills||[]).some(b=>b.ap?.length)) upd.bills=st.bills.map(b=>b.ap?.length?{...b,ap:b.ap.map(x=>({...x,i:mp[x.i]})).filter(x=>Number.isInteger(x.i))}:b);
     if(+st.contract>0&&confirm(`Додати ${money(addT-was)} до суми договору з замовником?
@@ -6556,7 +6556,7 @@ async function approveOffer(o,stIn){
   const upd={approved:{id:o.id,kind:o.kind,no:o.no||"",items,total,docTotal:docT?docT+exKeep.reduce((a,r)=>a+r.qty*r.price,0):total,at:Date.now(),...(exKeep.length?{extra:st.approved.extra}:{})},approvedDone:[]}; if(setC) upd.contract=cT;
   // нова редакція: рядки могли додатись чи переставитись — переносимо по назві ручні галочки, віддане бригадам і виставлене в актах
   if(st.approved?.items?.length){ const mp=apRemap(st.approved.items,items), mv=l=>[...new Set((l||[]).map(i=>mp[i]).filter(Number.isInteger))];
-    upd.approvedDone=mv(st.approvedDone);
+    upd.approvedDone=mv(st.approvedDone); if(st.approvedNot?.length) upd.approvedNot=mv(st.approvedNot);
     if(cwList(st).length) upd.crewW=cwList(st).map(a=>({...a,rows:mv(a.rows)}));
     if((st.bills||[]).some(b=>b.ap?.length)) upd.bills=st.bills.map(b=>b.ap?.length?{...b,ap:b.ap.map(x=>({...x,i:mp[x.i]})).filter(x=>Number.isInteger(x.i))}:b) }
   if(await write(async db=>{ await db.doc("sites/"+st.id).update(upd);
@@ -6564,10 +6564,12 @@ async function approveOffer(o,stIn){
       if(o.id) try{ await db.doc(R("offers")+"/"+o.id).update({replacedBy:null}) }catch(_){} })){ Object.assign(st,upd); toast(`✅ Погоджено: тепер № ${o.no||""} — кошторис об'єкта${oldAp?"; попередній позначено «замінено»":""}`) } }
 // скільки виконано по кожному рядку погодженої смети — за звітами робіт по об'єкту
 function apProgress(s,fin){ const ap=s.approved, out={}; if(!ap?.items) return out; const key=x=>normW(x).split(" ").filter(w=>w.length>2).slice(0,6).join(" ");
-  const idx=ap.items.map((r,i)=>({i,k:key(r.name),n:normName(r.name),u:normUnit(r.unit||"")}));
+  const exAt=id=>+(ap.extra||[]).find(x=>x.id===id)?.at||+ap.at||0; // рядки «➕ додаткових робіт» закривають лише звіти, зроблені після їх погодження
+  const idx=ap.items.map((r,i)=>({i,k:key(r.name),n:normName(r.name),u:normUnit(r.unit||""),t:r.ex?exAt(r.ex):0}));
   for(const f of (fin||(isTestSite(s)||testPeople().size?S.finAll:S.fin)).values()){ if(f.site!==s.id||f.type!=="accrual"||!f.report) continue;
+    const ft=+f.createdAt||(f.date?Date.parse(f.date):0)||0, ok=x=>!x.t||ft>=x.t-864e5;
     for(const it of f.report.items||[]){ const n=normName(it.name||""), u=normUnit(it.unit||""), q=+it.qty||0; if(!q) continue;
-      const hit=(Number.isInteger(it.ai)&&idx[it.ai]?.n===n?idx[it.ai]:null)||idx.find(x=>x.n===n)||idx.find(x=>x.k&&x.k===key(it.name||"")&&(!u||!x.u||u===x.u)); if(hit) out[hit.i]=(out[hit.i]||0)+q } }
+      const hit=(Number.isInteger(it.ai)&&idx[it.ai]?.n===n?idx[it.ai]:null)||idx.find(x=>x.n===n&&ok(x))||idx.find(x=>x.k&&x.k===key(it.name||"")&&(!u||!x.u||u===x.u)&&ok(x)); if(hit) out[hit.i]=(out[hit.i]||0)+q } }
   return out }
 // 👷 Роботи бригаді з погодженого кошторису: ціна = ціна замовника −% (вгору до 10 ₴). Бригада в кабінеті (w.html) позначає зроблене →
 // «📨 Від працівників» → «Підтвердити» → нарахування зі звітом (report.items з ai — номер рядка кошторису, щоб прогрес рахувався точно)
@@ -6649,10 +6651,10 @@ async function apOrphanCheck(st){ if(!st?.approved?.id||!S.db||S.canWrite===fals
   try{ const d=await S.db.doc(R("offers")+"/"+st.approved.id).get(); if(d&&d.exists===false){ const u=unapproveUpd(st); await S.db.doc((isDuo()?"duo_sites/":"sites/")+st.id).update(u); toast("Погоджений кошторис видалено раніше — знято його з об'єкта"+(u.contract===0?" і обнулено суму договору":"")) } }catch(_){} }
 function approvedHTML(s){ const ap=s.approved; if(!ap) return `<div class="empty" style="margin-bottom:8px">Погодженого кошторису ще немає.<br><span class="m">Відкрийте кошторис у «📁 Документи» → «✅ Погоджено» — тут з'явиться список робіт з галочками.</span></div>`;
   const pct=(()=>{ try{ const v=parseFloat(localStorage.getItem("wrPct")); return isFinite(v)?v:40 }catch(_){ return 40 } })();
-  const mode=S.apMode||"client", done=new Set(s.approvedDone||[]), items=ap.items.map((r,i)=>({...r,i})).filter(r=>mode==="client"||!r.mat);
+  const mode=S.apMode||"client", done=new Set(s.approvedDone||[]), not=new Set(s.approvedNot||[]), items=ap.items.map((r,i)=>({...r,i})).filter(r=>mode==="client"||!r.mat);
   const pr=r=>mode==="client"?r.price:Math.ceil(r.price*(1-pct/100)/10-1e-9)*10, sum=l=>Math.round(l.reduce((a,r)=>a+r.qty*pr(r),0));
   const got=apProgress(s), bl=mode==="client"?apBilled(s):{}, full=i=>(bl[i]||0)>=(+ap.items[i].qty||0)*0.999;
-  for(const r of items){ const g=got[r.i]||0; if((g>0&&g>=(+r.qty||0)*0.999)||full(r.i)) done.add(r.i) }
+  for(const r of items){ const g=got[r.i]||0; if((g>0&&g>=(+r.qty||0)*0.999&&!not.has(r.i))||full(r.i)) done.add(r.i) }
   const left=items.filter(r=>!done.has(r.i)), bSum=Math.round(ap.items.reduce((a,r,i)=>a+(bl[i]||0)*(+r.price||0),0)*100)/100, aSum=Math.round(ap.items.reduce((a,r)=>a+(+r.qty||0)*(+r.price||0),0)*100)/100;
   return `<div class="section-t" style="display:flex;margin-top:4px">✅ Погоджений кошторис № ${esc(ap.no)}${(ap.extra||[]).length?` <span style="font-weight:400;text-transform:none">+ дод. ${ap.extra.map(x=>"№ "+esc(x.no)).join(", ")}</span>`:""}<span class="count">${done.size?`виконано ${items.length-left.length} з ${items.length}`:""}</span></div>
     <div class="seg" id="apMode" style="margin-bottom:6px"><button type="button" data-v="client" class="${mode==="client"?"on":""}">Для замовника</button><button type="button" data-v="crew" class="${mode==="crew"?"on":""}">Для людей −${pct}%</button></div>
@@ -6679,7 +6681,9 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
   $("#cwAdd")?.addEventListener("click",()=>cwSheet(s)); box.querySelectorAll("[data-cw]").forEach(c=>c.onclick=()=>cwSheet(s,+c.dataset.cw));
   box.querySelectorAll("[data-bill]").forEach(c=>c.onclick=()=>billView(s,c.dataset.bill,(s.bills||[]).filter(x=>x.at===(s.bills||[]).find(y=>y.id===c.dataset.bill)?.at)));
   $("#apPct")?.addEventListener("change",e=>{ const v=parseFloat(String(e.target.value).replace(",",".")); if(isFinite(v)&&v>=0&&v<100) try{localStorage.setItem("wrPct",String(v))}catch(_){} re() });
-  box.querySelectorAll("[data-apd]").forEach(c=>c.onchange=async()=>{ const d=new Set(s.approvedDone||[]), i=+c.dataset.apd; c.checked?d.add(i):d.delete(i); s.approvedDone=[...d]; re(); if(S.canWrite) write(db=>db.doc("sites/"+s.id).update({approvedDone:s.approvedDone})).catch(()=>{}) });
+  box.querySelectorAll("[data-apd]").forEach(c=>c.onchange=async()=>{ const d=new Set(s.approvedDone||[]), n=new Set(s.approvedNot||[]), i=+c.dataset.apd;
+    if(c.checked){ d.add(i); n.delete(i) } else { d.delete(i); if((apProgress(s)[i]||0)>0) n.add(i) } // зняв галочку «за звітами» — звіт був про іншу роботу
+    s.approvedDone=[...d]; s.approvedNot=[...n]; re(); if(S.canWrite) write(db=>db.doc("sites/"+s.id).update({approvedDone:s.approvedDone,approvedNot:s.approvedNot})).catch(()=>{}) });
   const apDoc=()=>{ const crew=(S.apMode||"client")==="crew", pct=(()=>{ try{ const v=parseFloat(localStorage.getItem("wrPct")); return isFinite(v)?v:40 }catch(_){ return 40 } })();
     const ap=s.approved, l=ap.items.filter(r=>!crew||!r.mat), pr=r=>crew?Math.ceil(r.price*(1-pct/100)/10-1e-9)*10:r.price, tot=l.reduce((a,r)=>a+r.qty*pr(r),0);
     return [`<div class="doc"><h3>${crew?"СМЕТА РОБІТ ДЛЯ ВИКОНАВЦІВ":"СМЕТА"} (погоджена № ${esc(ap.no)})</h3><p><b>Об'єкт:</b> ${esc(s.name)}</p>
@@ -6692,8 +6696,8 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
 // Документи зберігаються на самому об'єкті (s.bills) — у «на двох» вони в общаку на двох; виставлене віднімається від кошторису.
 const n3=v=>Math.round((+v||0)*1000)/1000;
 // 🔨 виконано за нарахуваннями зі звітів робіт, але ще не виставлено замовнику → чернетка наступного акту
-function apReady(s){ const ap=s.approved, out={}; if(!ap?.items) return out; const got=apProgress(s), b=apBilled(s), dn=new Set(s.approvedDone||[]);
-  const doneQ=i=>{ const r=ap.items[i]; return Math.min(+r.qty||0,dn.has(i)?+r.qty||0:got[i]||0) }; // ручна галочка = виконано весь рядок
+function apReady(s){ const ap=s.approved, out={}; if(!ap?.items) return out; const got=apProgress(s), b=apBilled(s), dn=new Set(s.approvedDone||[]), nt=new Set(s.approvedNot||[]);
+  const doneQ=i=>{ const r=ap.items[i]; return Math.min(+r.qty||0,dn.has(i)?+r.qty||0:nt.has(i)?0:got[i]||0) }; // ручна галочка = виконано весь рядок
   // 🧱 матеріал без своєї галочки йде слідом за роботою, до якої він належить (той самий комплекс і приміщення): робота виконана на 60% → 60% матеріалу
   const wk=r=>{ if(!r.of) return -1; const k=normW(r.of); return ap.items.findIndex(x=>!x.mat&&(x.room||"")===(r.room||"")&&[x.name,x.pn,x.cn].some(n=>n&&normW(n)===k)) };
   ap.items.forEach((r,i)=>{ let d=doneQ(i); if(r.mat&&!dn.has(i)){ const j=wk(r); d=j>=0&&+ap.items[j].qty>0?n3((+r.qty||0)*Math.min(1,doneQ(j)/(+ap.items[j].qty))):0 }
