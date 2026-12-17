@@ -13,7 +13,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 
-VAL_RE = re.compile(r"^(\d+(?:[,.]\d+)?|\(\d+(?:[,.]\d+)?\)|П|–|-|—)$")
+VAL_RE = re.compile(r"^(\d+(?:[,.]\d+)?|\(\d+(?:[,.]\d+)?\)|\(\d+,\d+|П|–|-|—)$")
 UNIT_SET = {
     "люд.год", "маш.год", "т", "кг", "м3", "м2", "м", "шт", "л", "ц", "г", "%",
     "дм2", "дм3", "км", "п.м", "пог.м", "пар", "компл", "кВт.год", "тис.шт",
@@ -104,15 +104,17 @@ class RowParser:
             run_len = e - s
             sup_pos = bool(centers) and len(centers) == n and run_len <= n and \
                 (toks[s][0] + toks[s][1]) / 2 < centers[0] - 3 and toks[s][0] - toks[s - 1][1] <= 8 if s >= 1 else False
-            if unit in ("м", "10 м", "100 м", "1000 м") and toks[s][2] in ("2", "3") and (run_len == n + 1 or sup_pos):
+            if unit in ("м", "10 м", "100 м", "1000 м") and toks[s][2] in ("2", "3") and (run_len >= n + 1 or sup_pos):
                 unit = unit + toks[s][2]
                 uidx = uidx + [s]
                 s += 1
                 run_len -= 1
             if unit is None and code == "2":
                 unit = ""
-            if unit is not None:
-                score = 0 if run_len == n else (1 if run_len < n else 2)
+            if unit is None and code in ("1", "3") and run_len == n and s >= 1 and not VAL_RE.match(toks[s - 1][2]):
+                unit = "люд.год"  # одиницю пропущено в самому збірнику
+            if unit is not None and run_len > 0:
+                score = 0 if run_len == n else (1 if run_len > n else 2)
                 cand.append((score, -run_len, s, e, unit, uidx))
         return cand
 
@@ -233,7 +235,7 @@ def parse(txt, prefix, kind):
     code_re = re.compile(r"^\s*(%s-\d+-\d+)\s+(.*)$" % P)
     table_re = re.compile(r"Табли(?:ця|ца)\s+\d+\s*[–-]\s*Група\s+(\d+)\s+[Нн]орм[аи]\s+(?:з\s+)?(\d+)(?:\s+(?:по|-|–)\s+(\d+))?")
     group_re = re.compile(r"^\s*Група\s+(\d+)\.?(?:\s+(.*))?$")
-    res_code_re = re.compile(r"^(\s*)(\d{1,4}-\d{1,5}(?:-[\dУ]+)?|\d{3,4}-(?=\s)|[1-9](?=\s)|[Зз]а\s+про[єе]ктом|[Зз]а)\s+(.*)$")
+    res_code_re = re.compile(r"^(\s*)(\d{1,4}-\d{1,5}(?:-[\dУ]+)?|\d{3,4}-(?=\s)|[1-9]\d?(?=\s)|[Зз]а\s+про[єе]ктом|[Зз]а)\s+(.*)$")
     hcode_re = re.compile(r"%s-\d+-\d+" % P)
     _colnum = re.compile(r"^\s{0,10}1\s+2\s+3(\s+\d+)*\s*$")
 
@@ -335,6 +337,11 @@ def parse(txt, prefix, kind):
                                 break
                     if got:
                         break
+        if codes:
+            pairs = sorted(zip(centers, codes))
+            # однакові шифри з повторної шапки лишаємо як є (їх прибирають далі)
+            centers = [p[0] for p in pairs]
+            codes = [p[1] for p in pairs]
         return codes, centers
 
     def header_names(block, codes, centers, left):
@@ -404,16 +411,21 @@ def parse(txt, prefix, kind):
                     last[c] = x
                 hdr = list(dict.fromkeys(hdr))
                 cen = [last[c] for c in hdr]
-            ok = hdr and len(set(hdr)) == len(hdr) and len({c.split("-")[1] for c in hdr}) == 1
+            ok = hdr and len(set(hdr)) == len(hdr) and len({c.split("-")[1] for c in hdr}) == 1 \
+                and len(hdr) >= len(title)
             if ok:
                 codes = hdr
             elif len(title) == len(hdr):
                 codes = title
                 issues.append({"type": "fixed_header", "hdr": hdr, "used": title})
             else:
-                codes = hdr or title
-                if not hdr:
-                    cen = []
+                # шифри в шапці розірвані/неповні — беремо з назви таблиці, центри — з рядка номерів колонок
+                codes = title
+                cen = []
+                if k1 < N and colnum_re.match(lines[k1]):
+                    nums = [(m.start() + m.end()) / 2 for m in re.finditer(r"\d+", lines[k1])][3:]
+                    if len(nums) == len(title):
+                        cen = nums
                 issues.append({"type": "header_mismatch", "hdr": hdr, "title": title})
             start_table(codes, cen if len(cen) == len(codes) else [])
             st["group"] = codes[0].split("-")[1] if codes else g
@@ -538,7 +550,8 @@ def parse(txt, prefix, kind):
                     nr["_raw"] = nm
                     nr["_tbl"] = st["tbl"]
                     nr["group"] = c.split("-")[1]
-                start_table(codes, centers)
+                nums = [(m.start() + m.end()) / 2 for m in re.finditer(r"\d+", ln)][3:]
+                start_table(codes, nums if len(nums) == len(codes) else centers)
                 st["code_col"] = len(ln) - len(ln.lstrip()) + 4
                 continue
             st["skip"] = None
@@ -552,6 +565,13 @@ def parse(txt, prefix, kind):
                 continue
             if colnum_re.match(ln):
                 st["code_col"] = len(ln) - len(ln.lstrip()) + 4
+                nums = [(m.start() + m.end()) / 2 for m in re.finditer(r"\d+", ln)][3:]
+                if len(nums) == len(st["codes"]):
+                    keep = st["rows"][-1:] if st["rows"] and st["rows"][-1]["code"].endswith("-") else []
+                    st["rows"] = st["rows"][:len(st["rows"]) - len(keep)]
+                    flush_rows()  # рядки до цієї шапки — за старими позиціями колонок
+                    st["rows"] = keep
+                    st["centers"] = nums  # номери колонок стоять там само, де значення
                 continue
             ind = len(ln) - len(ln.lstrip())
             if re.fullmatch(r"[123]", s) and ind <= st["code_col"] and (s == "1" or st.get("orphan")):
@@ -581,11 +601,13 @@ def parse(txt, prefix, kind):
                     continue
             mr = res_code_re.match(ln)
             is_row = mr and len(mr.group(1)) <= st["code_col"]
-            if is_row and re.fullmatch(r"[1-9]", mr.group(2)):
+            if is_row and re.fullmatch(r"[1-9]\d?", mr.group(2)):
                 rest = mr.group(3).strip()
-                if mr.group(2) in "456789" or not re.match(r"(Витрати|Середн|Затрати)", rest):
+                ends_vals = bool(re.search(r"\s(\(?\d+(?:,\d+)?\)?|—|–|-)\s*$", rest)) and not rest[:1].isdigit()
+                if not ends_vals and ((mr.group(2) not in ("1", "2", "3") and not re.match(r"(Витрати|Затрати)", rest))
+                                      or not re.match(r"(Витрати|Середн|Затрати)", rest)):
                     is_row = False
-                    if not st["rows"] or mr.group(2) in "456789" or rest[:1].isupper():
+                    if not st["rows"] or mr.group(2) not in ("1", "2", "3") or rest[:1].isupper():
                         flush_rows()
                         st["mode"] = None
                         continue
