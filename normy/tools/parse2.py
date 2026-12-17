@@ -156,6 +156,26 @@ class RowParser:
                                             "line": " ".join(x[2] for x in flat)[:160]})
                         break
         if best is None:
+            # одиниця окремим рядком (під значеннями): «… вантажопід- 0,01 0,01 / йомність 0,5 т маш.год»
+            lone = None
+            for tp in tok_parts:
+                if tp and nu(tp[-1][2]) in ("маш.год", "люд.год"):
+                    lone = tp[-1]
+            if lone is not None:
+                k = 0
+                while k < len(flat):
+                    if VAL_RE.match(flat[k][2]):
+                        s0 = k
+                        while k < len(flat) and VAL_RE.match(flat[k][2]):
+                            k += 1
+                        if k - s0 == n:
+                            ui = flat.index(lone)
+                            best = (9, 0, -1, s0, k, nu(lone[2]), [ui])
+                            self.issues.append({"type": "unit_below", "code": code})
+                            break
+                    else:
+                        k += 1
+        if best is None:
             return None
         score, _, pi, s, e, unit, uidx = best
         toks = flat if pi == -1 else tok_parts[pi]
@@ -603,7 +623,8 @@ def parse(txt, prefix, kind):
             is_row = mr and len(mr.group(1)) <= st["code_col"]
             if is_row and re.fullmatch(r"[1-9]\d?", mr.group(2)):
                 rest = mr.group(3).strip()
-                ends_vals = bool(re.search(r"\s(\(?\d+(?:,\d+)?\)?|—|–|-)\s*$", rest)) and not rest[:1].isdigit()
+                ends_vals = (bool(re.search(r"\s(\(?\d+(?:,\d+)?\)?|—|–|-)\s*$", rest)) or
+                             (len(rest.split()) > 1 and nu(rest.split()[-1]) is not None)) and not rest[:1].isdigit()
                 if not ends_vals and ((mr.group(2) not in ("1", "2", "3") and not re.match(r"(Витрати|Затрати)", rest))
                                       or not re.match(r"(Витрати|Середн|Затрати)", rest)):
                     is_row = False
