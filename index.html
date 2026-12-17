@@ -3953,7 +3953,7 @@ function renderMoneyDocs(){
   if(cts.length) h+=`<div class="section-t">Договори</div><div class="list">`+cts.map(c=>`<div class="card" data-ct="${c.id}"><div class="main"><div class="t">Договір № ${esc(c.no)}${c.orig?" 📎":""}</div><div class="m">${fmtDay(c.date)} · ${esc((S.clients.get(c.client)||{}).name||"—")}</div></div><span class="amt">${money(ctTotal(c))}</span></div>`).join("")+`</div><div class="section-t">Рахунки та акти</div>`;
   if(!S.fops.size) h+=`<div class="empty">Спочатку додайте ФОП (кнопка «ФОПи»), потім натисніть «+».</div>`;
   else if(!list.length) h+=`<div class="empty">Документів ще немає. Натисніть «+», щоб створити рахунок і акт.</div>`;
-  else h+=`<div class="section-t">Рахунки й акти</div><div class="list">`+list.map(d=>d._t==="b"?`<div class="card" data-bsite="${d._s}" data-bid="${esc(d.id)}"><div class="main"><div class="t">${d.invNo?`Рах. № ${esc(d.invNo)} · `:""}${esc(billTitle(d))}</div>
+  else h+=`<div class="section-t">Рахунки й акти</div><div class="list">`+list.map(d=>d._t==="b"?`<div class="card" data-bsite="${d._s}" data-bid="${esc(d.id)}"><div class="main"><div class="t">${d.invNo&&d.kind!=="inv"?`Рах. № ${esc(d.invNo)} · `:""}${esc(billTitle(d))}</div>
     <div class="m">${fmtDay(d.date)} · ${esc(cliOf(d).name||"—")} · ${esc(fopOf(d).short||fopOf(d).name||"")} · ${esc(site(d._s)?.name||"")}</div></div><span class="amt">${money(d.total||0)}</span></div>`
     :`<div class="card" data-doc="${d.id}"><div class="main"><div class="t">Рах. № ${esc(d.invNo)}${d.actNo?` · Акт № ${esc(d.actNo)}`:""}</div>
     <div class="m">${fmtDay(d.date)} · ${esc(cliOf(d).name||"—")} · ${esc(fopOf(d).short||fopOf(d).name||"")}${d.site?" · "+esc(site(d.site)?.name||""):""}</div></div>
@@ -4084,7 +4084,7 @@ function actHTML(d){
   <table class="two"><tr><td>ЗАТВЕРДЖУЮ<br><br>${esc(f.name)}<br><br><span class="line"></span></td>
   <td>ЗАТВЕРДЖУЮ<br><br>${esc(c.signerTitle||"")}<br>${esc(c.name)}<br><br><span class="line"></span><br>${esc(c.signerName||"")}</td></tr></table>
   <h3>АКТ № ${esc(d.actNo)}<br>здачі-прийняття робіт (надання послуг)</h3>
-  <p>Ми, представники Замовника ${esc(c.name)} ____________________, з одного боку, та представник Виконавця ${esc(f.name)}, з іншого боку, склали цей акт про те, що Виконавцем були проведені такі роботи (надані такі послуги) по рахунку № ${esc(d.invNo)} від ${dShort(d.date)}:</p>
+  <p>Ми, представники Замовника ${esc(c.name)} ____________________, з одного боку, та представник Виконавця ${esc(f.name)}, з іншого боку, склали цей акт про те, що Виконавцем були проведені такі роботи (надані такі послуги)${d.invNo?` по рахунку № ${esc(d.invNo)} від ${dShort(d.invDate||d.date)}`:""}:</p>
   <table class="acti">${docItems(d,"act").map(i=>`<tr><td>- ${esc(i.name)}</td><td class="sm">- ${+i.qty} ${esc(i.unit==="посл."?"послуга":i.unit)}</td><td class="r">${nApo(i.qty*i.price)} грн</td></tr>`).join("")}</table>
   <p>Загальна вартість робіт (послуг) ${nApo(tot)} грн (${w}).<br>Сторони претензій одна до одної не мають.</p>
   <p style="margin-top:28px">Місце складання: ${esc(f.place||"")}</p>
@@ -6111,7 +6111,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v351"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v352"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -6513,9 +6513,25 @@ function apRemap(old,nw){ const used=new Set(), mp={}, nn=r=>normName(r?.name||"
   old.forEach((r,i)=>{ let j=nw[i]&&same(nw[i],r)&&!used.has(i)?i:-1;
     if(j<0) j=nw.findIndex((x,k)=>!used.has(k)&&nn(x)===nn(r)&&uu(x)===uu(r)); if(j<0) j=nw.findIndex((x,k)=>!used.has(k)&&nn(x)===nn(r)); if(j<0) j=nw.findIndex((x,k)=>!used.has(k)&&same(x,r));
     if(j>=0){ used.add(j); mp[i]=j } }); return mp }
+// друга КП на об'єкті з погодженим кошторисом: ➕ додати паралельно (рахуються обидві) чи 🔄 замінити
+function apChoose(st,o){ return new Promise(res=>{ const ap=st.approved||{};
+  openSheet(`<h2>Погодити КП № ${esc(o.no||"")}</h2><div class="m" style="color:var(--muted);margin-bottom:10px">На об'єкті «${esc(st.name||"")}» уже погоджено кошторис № ${esc(ap.no||"")} на ${money(ap.total||0)}.</div>
+    <button class="btn" id="acAdd" style="width:100%;margin-bottom:8px">➕ Додати до погодженого — рахуються обидва</button>
+    <button class="btn ghost" id="acRep" style="width:100%;margin-bottom:8px">🔄 Замінити старий новим</button>
+    <div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">«Додати» — пункти нової КП стають у той самий список з галочками, акти й рахунки можна робити з обох разом; виставлене й галочки старого лишаються.</div>
+    <div class="actions"><button class="btn ghost" id="acNo">Скасувати</button></div>`);
+  const done=v=>{ sheetStack.length?sheetBack():closeSheet(); res(v) };
+  $("#acAdd").onclick=()=>done("add"); $("#acRep").onclick=()=>done("rep"); $("#acNo").onclick=()=>done(null) }) }
+// прибрати з кошторису пункти доданої КП (її видалили)
+function apDropExtra(st,oid){ const ap=st.approved, items=ap.items.filter(r=>r.ex!==oid), was=Math.round(ap.items.filter(r=>r.ex===oid).reduce((a,r)=>a+r.qty*r.price,0)*100)/100;
+  const mp=apRemap(ap.items,items), mv=l=>[...new Set((l||[]).map(i=>mp[i]).filter(Number.isInteger))];
+  const u={approved:{...ap,items,total:Math.round(items.reduce((a,r)=>a+r.qty*r.price,0)*100)/100,docTotal:Math.max(0,Math.round(((+ap.docTotal||+ap.total||0)-was)*100)/100),extra:(ap.extra||[]).filter(x=>x.id!==oid)},approvedDone:mv(st.approvedDone)};
+  if(cwList(st).length) u.crewW=cwList(st).map(a=>({...a,rows:mv(a.rows)}));
+  if((st.bills||[]).some(b=>b.ap?.length)) u.bills=st.bills.map(b=>b.ap?.length?{...b,ap:b.ap.map(x=>({...x,i:mp[x.i]})).filter(x=>Number.isInteger(x.i))}:b);
+  return u }
 async function approveOffer(o,stIn){
   const st=stIn||site(o.site); if(!st){ offerToSite(o,s2=>approveOffer({...o,site:s2.id},s2)); return }
-  const items=[...(o.rows||[]),...(o.mrows||[]).map(r=>({...r,mat:true}))].filter(r=>r.name&&!r.rec).map(r=>{ const rm=r.room&&(o.rooms||[]).find(x=>x.id===r.room); return {...(o.nm==="orig"&&!r.mat&&r.orig&&r.orig.trim()&&r.orig.trim()!==r.name?{name:r.orig.trim(),pn:r.name}:{name:r.name}),unit:r.unit||"",qty:+r.qty||0,price:+r.price||0,mat:!!r.mat,...(rm?.name?{room:rm.name}:{}),...(r.of?{of:r.of}:{})} });
+  const items=[...(o.rows||[]).filter(r=>!(r.mat&&o.kind==="kp"&&o.withMat===false)),...(o.mrows||[]).map(r=>({...r,mat:true}))].filter(r=>r.name&&!r.rec).map(r=>{ const rm=r.room&&(o.rooms||[]).find(x=>x.id===r.room); return {...(o.nm==="orig"&&!r.mat&&r.orig&&r.orig.trim()&&r.orig.trim()!==r.name?{name:r.orig.trim(),pn:r.name}:{name:r.name}),unit:r.unit||"",qty:+r.qty||0,price:+r.price||0,mat:!!r.mat,...(rm?.name?{room:rm.name}:{}),...(r.of?{of:r.of}:{})} });
   if(!items.length){ toast("У документі немає позицій — спершу розберіть їх"); return }
   // ➕ додаткові роботи: рядки дописуються в кінець погодженого кошторису (повторне погодження — замінює лише свої рядки)
   if(o.add&&st.approved?.items?.length&&st.approved.id!==o.id){ const ap=st.approved, addT=Math.round(items.reduce((a,r)=>a+r.qty*r.price,0)*100)/100;
@@ -6532,7 +6548,8 @@ async function approveOffer(o,stIn){
   const exKeep=st.approved?.extra?.length&&(o.prev===st.approved.id||o.id===st.approved.id)?st.approved.items.filter(r=>r.ex):[]; items.push(...exKeep);
   const total=Math.round(items.reduce((a,r)=>a+r.qty*r.price,0)*100)/100;
   const oldAp=st.approved?.id&&st.approved.id!==o.id?st.approved.id:"";
-  if(oldAp&&o.prev!==oldAp&&!confirm(`На об'єкті вже є погоджений кошторис № ${st.approved.no||""}. Замінити його на № ${o.no||""}?\n(старий лишиться в документах як замінений)`)) return;
+  if(oldAp&&o.prev!==oldAp){ const ch=await apChoose(st,o); if(!ch) return;
+    if(ch==="add"){ if(o.id) await write(db=>db.doc(R("offers")+"/"+o.id).update({add:oldAp})); return approveOffer({...o,add:oldAp},st) } }
   const docT=+o.total>0?Math.round(+o.total*100)/100:0, diff=docT&&Math.abs(docT-total)>Math.max(1,docT*0.005);
   const cT=diff?docT:total;
   const setC=confirm(diff?`Сума документа ${money(docT)}, а позиції дають ${money(total)} (різниця ${money(Math.round((docT-total)*100)/100)}).\n\nЗаписати суму ДОКУМЕНТА ${money(docT)} як суму договору з замовником?`:`Записати суму ${money(total)} як суму договору з замовником?\n(тоді буде видно «замовник винен»)`);
@@ -6624,7 +6641,9 @@ function cwMsgBind(m,st){ const L=cwMsgRows(m,st), qs=()=>[...$("#modal").queryS
 }
 // ✖ зняти погодження: смета перестає бути кошторисом, сума договору з неї обнуляється
 function unapproveUpd(st){ const ap=st.approved||{}, c=ctrBase(st), fromAp=c>0&&[ap.total,ap.docTotal].some(v=>Math.abs((+v||0)-c)<0.5); return {approved:null,approvedDone:[],...(fromAp?{contract:0}:{})} }
-async function unapproveOffer(oid){ const l=[...S.sites.values()].filter(x=>x.approved?.id===oid); if(!l.length) return;
+async function unapproveOffer(oid){ const l=[...S.sites.values()].filter(x=>x.approved?.id===oid), lx=[...S.sites.values()].filter(x=>x.approved?.items&&x.approved.id!==oid&&(x.approved.extra||[]).some(e=>e.id===oid));
+  if(lx.length&&await write(async db=>{ for(const x of lx){ const u=apDropExtra(x,oid); await db.doc("sites/"+x.id).update(u); Object.assign(x,u) } })&&!l.length) toast("Пункти цієї КП прибрано з кошторису об'єкта");
+  if(!l.length) return;
   await write(async db=>{ for(const x of l) await db.doc("sites/"+x.id).update(unapproveUpd(x)) }); toast("Погодження знято — сума договору з цієї смети більше не рахується") }
 async function apOrphanCheck(st){ if(!st?.approved?.id||!S.db||S.canWrite===false) return; S._apChk=S._apChk||{}; if(S._apChk[st.id]) return; S._apChk[st.id]=1;
   try{ const d=await S.db.doc(R("offers")+"/"+st.approved.id).get(); if(d&&d.exists===false){ const u=unapproveUpd(st); await S.db.doc((isDuo()?"duo_sites/":"sites/")+st.id).update(u); toast("Погоджений кошторис видалено раніше — знято його з об'єкта"+(u.contract===0?" і обнулено суму договору":"")) } }catch(_){} }
@@ -6674,8 +6693,12 @@ function bindApproved(s){ const box=$("#apBox"); if(!box) return; const re=()=>{
 const n3=v=>Math.round((+v||0)*1000)/1000;
 // 🔨 виконано за нарахуваннями зі звітів робіт, але ще не виставлено замовнику → чернетка наступного акту
 function apReady(s){ const ap=s.approved, out={}; if(!ap?.items) return out; const got=apProgress(s), b=apBilled(s), dn=new Set(s.approvedDone||[]);
-  ap.items.forEach((r,i)=>{ if(r.mat) return; const v=n3(Math.min(+r.qty||0,dn.has(i)?+r.qty||0:got[i]||0)-(b[i]||0)); if(v>0) out[i]=v }); return out } // ручна галочка = виконано весь рядок
-function apBilled(s,skip){ const b={}; for(const d of s.bills||[]) if(d.id!==skip) for(const a of d.ap||[]) b[a.i]=n3((b[a.i]||0)+(+a.qty||0)); return b }
+  const doneQ=i=>{ const r=ap.items[i]; return Math.min(+r.qty||0,dn.has(i)?+r.qty||0:got[i]||0) }; // ручна галочка = виконано весь рядок
+  // 🧱 матеріал без своєї галочки йде слідом за роботою, до якої він належить (той самий комплекс і приміщення): робота виконана на 60% → 60% матеріалу
+  const wk=r=>{ if(!r.of) return -1; const k=normW(r.of); return ap.items.findIndex(x=>!x.mat&&(x.room||"")===(r.room||"")&&[x.name,x.pn,x.cn].some(n=>n&&normW(n)===k)) };
+  ap.items.forEach((r,i)=>{ let d=doneQ(i); if(r.mat&&!dn.has(i)){ const j=wk(r); d=j>=0&&+ap.items[j].qty>0?n3((+r.qty||0)*Math.min(1,doneQ(j)/(+ap.items[j].qty))):0 }
+    const v=n3(d-(b[i]||0)); if(v>0) out[i]=v }); return out }
+function apBilled(s,skip){ const b={}; for(const d of s.bills||[]) if(d.id!==skip&&d.kind!=="inv") for(const a of d.ap||[]) b[a.i]=n3((b[a.i]||0)+(+a.qty||0)); return b }
 async function apMeta(s){ const ap=s.approved; if(!ap?.items) return [];
   if(ap.items.some(x=>x.room||x.of)) return ap.items.map(x=>({room:x.room||"",of:x.of||""}));
   S._apMeta=S._apMeta||{}; if(S._apMeta[ap.id]) return S._apMeta[ap.id];
@@ -6702,9 +6725,9 @@ function nakHTML(d){ const f=fopOf(d),c=cliOf(d),tot=(d.items||[]).reduce((a,i)=
   <p style="margin-top:20px">Місце складання: ${esc(f.place||"")}</p>
   <table class="two"><tr><td>Від постачальника*<br><br><span class="line"></span><br><small>* Відповідальний за здійснення господарської операції і правильність її оформлення</small></td>
   <td>Отримав(ла)<br><br><span class="line"></span><br><small>за довіреністю № ________ від ____________</small></td></tr></table></div>` }
-const billTitle=d=>d.kind==="nakl"?`Видаткова № ${d.nakNo||"—"}`:`Акт № ${d.actNo||"—"}`;
+const billTitle=d=>d.kind==="nakl"?`Видаткова № ${d.nakNo||"—"}`:d.kind==="inv"?`Рахунок № ${d.invNo||"—"} (без акта)`:`Акт № ${d.actNo||"—"}`, billIco=d=>d.kind==="nakl"?"📦":d.kind==="inv"?"🧾":"📋";
 function billsHTML(s){ const l=(s.bills||[]).slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.at||0)-(a.at||0)); if(!l.length) return "";
-  return `<div class="section-t" style="margin-top:10px">📑 Виставлено замовнику</div><div class="list">${l.map(d=>`<div class="card" data-bill="${esc(d.id)}"><div class="main"><div class="t">${d.kind==="nakl"?"📦":"📋"} ${esc(billTitle(d))}</div><div class="m">${dShort(d.date)}${d.invNo?" · рах. "+esc(d.invNo):""}${d.ext?" · виставлено раніше":""}</div></div><span class="amt">${money(d.total)}</span></div>`).join("")}</div>` }
+  return `<div class="section-t" style="margin-top:10px">📑 Виставлено замовнику</div><div class="list">${l.map(d=>`<div class="card" data-bill="${esc(d.id)}"><div class="main"><div class="t">${billIco(d)} ${esc(billTitle(d))}</div><div class="m">${dShort(d.date)}${d.invNo?" · рах. "+esc(d.invNo):""}${d.ext?" · виставлено раніше":""}</div></div><span class="amt">${money(d.total)}</span></div>`).join("")}</div>` }
 
 async function billSheet(s,pre){
   const ap=s.approved; if(!ap?.items?.length){ toast("Немає погодженого кошторису"); return }
@@ -6715,12 +6738,12 @@ async function billSheet(s,pre){
   const fop0=ct?.fop||[...(s.bills||[])].pop()?.fop||[...S.fops.values()][0]?.id||"";
   const rdy=pre?{}:apReady(s), mode0=(()=>{ try{ return localStorage.getItem("billMode")==="split"?"split":"one" }catch(_){ return "one" } })();
   // mode: one — один рахунок і один акт на роботи й матеріали; split — роботи актом, матеріали видатковою (як раніше)
-  const st=pre||{sel:{...rdy},auto:Object.keys(rdy).length>0,ren:{},fop:fop0,client:cli0,date:todayISO(),ext:false,group:true,mode:mode0,cx:[],
+  const st=pre||{sel:{...rdy},auto:Object.keys(rdy).length>0,ren:{},fop:fop0,client:cli0,date:todayISO(),ext:false,group:true,mode:mode0,doc:"both",cx:[],
     ctr:ct?`згідно договору № ${ct.no}${ct.date?` від ${ct.date.split("-").reverse().join(".")}р.`:""}`:"",addr:ct?.addr||s.address||"",nos:{}};
   const sel=k=>L.filter(r=>(k==="w"?!r.mat:r.mat)&&+st.sel[r.i]>0), W=()=>sel("w"), M=()=>sel("m");
   // ✍️ свої рядки — пункти поза кошторисом (від кошторису не віднімаються)
   const cxOk=x=>String(x.name||"").trim()&&+x.qty>0&&+x.price>=0, CW=()=>st.cx.filter(x=>!x.mat&&cxOk(x)), CM=()=>st.cx.filter(x=>x.mat&&cxOk(x));
-  const one=()=>st.mode!=="split", hasW=()=>W().length+CW().length>0||(one()&&M().length+CM().length>0), hasM=()=>!one()&&M().length+CM().length>0;
+  const one=()=>st.doc==="inv"||st.mode!=="split", hasW=()=>W().length+CW().length>0||(one()&&M().length+CM().length>0), hasM=()=>!one()&&M().length+CM().length>0;
   const sumOf=l=>Math.round(l.reduce((a,r)=>a+(+st.sel[r.i])*r.price,0)*100)/100, cxSum=l=>Math.round(l.reduce((a,x)=>a+(+x.qty)*(+x.price),0)*100)/100;
   const g0=r=>String(r.of||r.name).trim(), gk=r=>r.room+"|"+g0(r), gname=r=>(st.ren[gk(r)]??g0(r)).trim()||g0(r);
   const rooms=l=>[...new Set(l.map(r=>r.room))];
@@ -6744,7 +6767,7 @@ async function billSheet(s,pre){
   const nos=()=>({...defs(),...st.nos});
   const draw=()=>{ const w=W(), m=M(), N=nos(), aw=hasW(), am=hasM(); st._D=defs();
     const row=r=>{ const on=+st.sel[r.i]>0, q=on?+st.sel[r.i]:(r.left>0?r.left:r.qty), b=n3(r.qty-r.left), over=on&&q>r.left+1e-9;
-      return `<div style="padding:6px 0;border-bottom:1px solid var(--line,#2a2f38)"><label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px"><input type="checkbox" data-bs="${r.i}" ${on?"checked":""} style="width:20px;height:20px;flex:0 0 20px;margin-top:1px"><span style="flex:1;min-width:0">${r.mat?"🧱 ":""}${esc(r.name)}${st.auto&&rdy[r.i]>0?` <span class="m" style="font-size:11px;color:#22c55e">🔨 за звітами</span>`:""}<div class="m" style="font-size:11.5px;color:var(--muted)">${+r.qty} ${esc(r.unit)} × ${money(r.price)}${b>0?` · виставлено ${+b} з ${+r.qty}`:""}</div></span><b style="white-space:nowrap">${money(Math.round(q*r.price))}</b></label>
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--line,#2a2f38)"><label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px"><input type="checkbox" data-bs="${r.i}" ${on?"checked":""} style="width:20px;height:20px;flex:0 0 20px;margin-top:1px"><span style="flex:1;min-width:0">${r.mat?"🧱 ":""}${esc(r.name)}${r.ex?` <span class="m" style="font-size:11px">· дод. № ${esc((ap.extra||[]).find(x=>x.id===r.ex)?.no||"")}</span>`:""}${st.auto&&rdy[r.i]>0?` <span class="m" style="font-size:11px;color:#22c55e">🔨 виконано</span>`:""}<div class="m" style="font-size:11.5px;color:var(--muted)">${+r.qty} ${esc(r.unit)} × ${money(r.price)}${b>0?` · виставлено ${+b} з ${+r.qty}`:""}</div></span><b style="white-space:nowrap">${money(Math.round(q*r.price))}</b></label>
       ${on?`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 0 28px"><span class="m" style="font-size:12px">Виставити:</span><input data-bq="${r.i}" inputmode="decimal" value="${+st.sel[r.i]}" style="width:80px;text-align:center;padding:4px">${unitSel(`data-bu="${r.i}"`,st.unit?.[r.i]||r.unit,"width:80px;padding:4px 2px;font-size:12.5px")}${r.left>0&&Math.abs(+st.sel[r.i]-r.left)>1e-9?`<button type="button" class="chip" data-bfull="${r.i}" style="font:inherit;font-size:12px;padding:2px 8px">лишилось ${+r.left}</button>`:""}${Math.abs(+st.sel[r.i]-r.qty)>1e-9&&r.qty!==r.left?`<button type="button" class="chip" data-bwhole="${r.i}" style="font:inherit;font-size:12px;padding:2px 8px">увесь ${+r.qty}</button>`:""}${over?`<span class="m" style="font-size:11.5px;color:#f59e0b">⚠️ понад невиставлене</span>`:""}</div>`:""}</div>` };
     const byRoom=ls=>{ const rs=rooms(ls); return rs.map(rm=>`${rs.length>1||rm?`<div class="m" style="font-weight:600;margin:8px 0 2px">🏠 ${esc(rm||"Без приміщення")}</div>`:""}${ls.filter(r=>r.room===rm).map(row).join("")}`).join("") };
     const part=(t,ls)=>{ if(!ls.length) return ""; const op=ls.filter(r=>r.left>0), dn=ls.filter(r=>!(r.left>0)), dnOn=dn.some(r=>+st.sel[r.i]>0);
@@ -6759,23 +6782,25 @@ async function billSheet(s,pre){
     const cliOpts=`<option value="">— виберіть —</option>`+[...S.clients.values()].sort(byName).map(c=>`<option value="${c.id}" ${st.client===c.id?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new">+ Новий замовник…</option>`;
     const sW=Math.round((sumOf(w)+cxSum(CW()))*100)/100, sM=Math.round((sumOf(m)+cxSum(CM()))*100)/100;
     openSheet(`<h2>📑 Виставити замовнику</h2><div class="m" style="color:var(--muted);margin:-6px 0 8px">${esc(s.name)} · кошторис № ${esc(ap.no||"")}</div>
-      <div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте будь-які роботи й матеріали — усі або частину — і впишіть кількість. Виставлене раніше теж можна вибрати ще раз.${st.auto?" 🔨 — уже позначено за звітами робіт, перевірте.":""}</div>
+      <div class="m" style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Позначте будь-які роботи й матеріали — усі або частину — і впишіть кількість. Виставлене раніше теж можна вибрати ще раз.${st.auto?" 🔨 — уже позначено виконане (галочки в кошторисі й звіти), матеріали — разом зі своїми роботами. Перевірте.":""}</div>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="bAll">✓ Усе, що лишилось</button><button type="button" class="btn ghost sm" id="bWhole">✓ Усі пункти повністю</button><button type="button" class="btn ghost sm" id="bNone">Зняти</button><label class="btn ghost sm" style="cursor:pointer">📎 З виставленого PDF/фото<input type="file" id="bFile" accept="application/pdf,image/*,.xlsx,.xls" style="display:none"></label></div>
       ${part("🛠 Роботи",L.filter(r=>!r.mat))}${part("🧱 Матеріали",L.filter(r=>r.mat))}
       <div class="section-t" style="margin-top:4px">✍️ Свої рядки (поза кошторисом)</div><div class="card" style="display:block;cursor:default">${cxRows||`<div class="m" style="color:var(--muted);font-size:12.5px">Пункт, якого немає в кошторисі: додаткова робота, матеріал, різниця до суми договору.</div>`}<button type="button" class="btn ghost sm" id="cxAdd" style="margin-top:6px">＋ Додати рядок</button></div>
       <div class="sum">Роботи: <b>${money(sW)}</b> · Матеріали: <b>${money(sM)}</b>${sW&&sM?` · Разом: <b>${money(Math.round((sW+sM)*100)/100)}</b>`:""}</div>
-      ${w.length?`<div class="seg" id="bGrp" style="margin:6px 0"><button type="button" data-v="1" class="${st.group?"on":""}">Акт групами (1 послуга)</button><button type="button" data-v="0" class="${st.group?"":"on"}">Детально</button></div>${groups}`:""}
+      ${w.length?`<div class="seg" id="bGrp" style="margin:6px 0"><button type="button" data-v="1" class="${st.group?"on":""}">Роботи групами (1 послуга)</button><button type="button" data-v="0" class="${st.group?"":"on"}">Детально</button></div>${groups}`:""}
       ${aw||am?`<div class="section-t">Документи</div>
-      ${(w.length||CW().length)&&(m.length||CM().length)?`<div class="seg" id="bMode" style="margin:0 0 8px"><button type="button" data-v="one" class="${one()?"on":""}">Один рахунок і акт на все</button><button type="button" data-v="split" class="${one()?"":"on"}">Матеріали видатковою</button></div>`:""}
-      <label class="m" style="display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px"><input type="checkbox" id="bExt" ${st.ext?"checked":""} style="width:20px;height:20px;flex:none;margin-top:2px"><span>Ці документи <b>вже виставлені</b> раніше — лише відняти від кошторису (впишіть їхні номери й дату)</span></label>
+      <div class="seg" id="bDoc" style="margin:0 0 8px"><button type="button" data-v="both" class="${st.doc==="both"?"on":""}">Рахунок і акт</button><button type="button" data-v="act" class="${st.doc==="act"?"on":""}">Лише акт</button><button type="button" data-v="inv" class="${st.doc==="inv"?"on":""}">Лише рахунок</button></div>
+      ${st.doc==="inv"?`<div class="m" style="color:var(--muted);font-size:12.5px;margin:-2px 0 8px">Рахунок не віднімається від кошторису. Коли роботи здасте — відкрийте його й натисніть «📋 Зробити акт за цим рахунком».</div>`:""}
+      ${st.doc!=="inv"&&(w.length||CW().length)&&(m.length||CM().length)?`<div class="seg" id="bMode" style="margin:0 0 8px"><button type="button" data-v="one" class="${one()?"on":""}">${st.doc==="act"?"Один акт на все":"Один рахунок і акт на все"}</button><button type="button" data-v="split" class="${one()?"":"on"}">Матеріали видатковою</button></div>`:""}
+      ${st.doc==="inv"?"":`<label class="m" style="display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px"><input type="checkbox" id="bExt" ${st.ext?"checked":""} style="width:20px;height:20px;flex:none;margin-top:2px"><span>Ці документи <b>вже виставлені</b> раніше — лише відняти від кошторису (впишіть їхні номери й дату)</span></label>`}
       <div class="row"><div class="field"><label>Від ФОП</label><select id="bFop">${fopOpts}</select></div><div class="field"><label>Дата</label><input type="date" id="bDate" value="${esc(st.date)}"></div></div>
       <div class="field"><label>Замовник</label><select id="bCli">${cliOpts}</select></div>
-      ${aw?`<div class="row"><div class="field"><label>Рахунок №${am?" (роботи)":""}</label><input id="bInvW" value="${esc(N.invW)}"></div><div class="field"><label>Акт №</label><input id="bAct" value="${esc(N.actNo)}"></div></div>`:""}
-      ${am?`<div class="row"><div class="field"><label>Рахунок № (матеріали)</label><input id="bInvM" value="${esc(N.invM)}"></div><div class="field"><label>Видаткова №</label><input id="bNak" value="${esc(N.nakNo)}"></div></div>`:""}
+      ${aw?`<div class="row">${st.doc!=="act"?`<div class="field"><label>Рахунок №${am?" (роботи)":""}</label><input id="bInvW" value="${esc(N.invW)}"></div>`:""}${st.doc!=="inv"?`<div class="field"><label>Акт №</label><input id="bAct" value="${esc(N.actNo)}"></div>`:""}</div>`:""}
+      ${am?`<div class="row">${st.doc!=="act"?`<div class="field"><label>Рахунок № (матеріали)</label><input id="bInvM" value="${esc(N.invM)}"></div>`:""}<div class="field"><label>Видаткова №</label><input id="bNak" value="${esc(N.nakNo)}"></div></div>`:""}
       <details style="margin:2px 0 8px"${st.ctr||st.addr?"":" open"}><summary class="m" style="cursor:pointer">Договір і адреса в першому рядку</summary>
         <div class="field"><label>Договір</label><input id="bCtr" value="${esc(st.ctr)}" placeholder="згідно договору № СТ-2026 від 17.09.2026р."></div>
         <div class="field"><label>Адреса об'єкта</label><input id="bAddr" value="${esc(st.addr)}" placeholder="Полтавська обл., …"></div></details>`:""}
-      <div class="actions"><button type="button" class="btn ghost" data-close>Скасувати</button>${aw||am?`<button type="button" class="btn" id="bGo">${st.ext?"📌 Відняти від кошторису":"✅ Сформувати документи"}</button>`:""}</div>`);
+      <div class="actions"><button type="button" class="btn ghost" data-close>Скасувати</button>${aw||am?`<button type="button" class="btn" id="bGo">${st.doc==="inv"?"✅ Сформувати рахунок":st.ext?"📌 Відняти від кошторису":st.doc==="act"?"✅ Сформувати акт":"✅ Сформувати документи"}</button>`:""}</div>`);
     bind() };
   const num=v=>parseFloat(String(v??"").replace(/\s/g,"").replace(",","."));
   const keep=()=>{ const v=id=>$(id)?.value; if($("#bFop")) st.fop=v("#bFop"); if($("#bCli")&&v("#bCli")!=="__new") st.client=v("#bCli"); if($("#bDate")) st.date=v("#bDate")||st.date;
@@ -6785,6 +6810,7 @@ async function billSheet(s,pre){
       if(g("data-cxp")){ const p=num(g("data-cxp").value); x.price=isFinite(p)?p:"" } if(g("data-cxu")) x.unit=g("data-cxu").value }) };
   const bind=()=>{ const sh=$("#modal .sheet"), y=()=>sh?.scrollTop||0, redraw=()=>{ const t=y(); keep(); draw(); const n=$("#modal .sheet"); if(n) n.scrollTop=t };
     $("#bGrp")?.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ st.group=b.dataset.v==="1"; redraw() } });
+    $("#bDoc")?.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ keep(); st.doc=b.dataset.v; if(st.doc==="inv") st.ext=false; st.nos={}; redraw() } });
     $("#bMode")?.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ st.mode=b.dataset.v; st.nos={}; try{ localStorage.setItem("billMode",st.mode) }catch(_){} redraw() } });
     $("#bAll").onclick=()=>{ for(const r of L) if(r.left>0) st.sel[r.i]=r.left; redraw() };
     $("#bWhole").onclick=()=>{ for(const r of L) if(r.qty>0) st.sel[r.i]=r.qty; redraw() };
@@ -6825,32 +6851,43 @@ ${open.map(r=>`${r.i} | ${r.mat?"М":"Р"} | ${r.name} | ${r.unit} | ${r.left} |
     if(st.cx.some(x=>String(x.name||"").trim()&&!cxOk(x))){ toast("У своєму рядку бракує кількості чи ціни"); return }
     if(!st.fop||!S.fops.get(st.fop)){ toast("Додайте ФОП у «Гроші → Документи»"); return } if(!st.client){ toast("Виберіть замовника"); return }
     const f=S.fops.get(st.fop), N=nos(), now=Date.now(), by=S.uid||"", add=[], cxOf=l=>l.map(x=>({...cxLine(x),mat:!!x.mat}));
-    if(aw){ if(!N.actNo){ toast("Вкажіть № акта"); return } const items=actItems(), wl=one()?[...w,...m]:w, cl=one()?[...cw,...cm]:cw;
-      add.push({id:"b"+now,kind:"act",fop:st.fop,client:st.client,date:st.date,invNo:N.invW||"",actNo:N.actNo,items,total:Math.round(items.reduce((a,i)=>a+i.qty*i.price,0)*100)/100,ap:wl.map(r=>({i:r.i,qty:+st.sel[r.i]})),...(cl.length?{cx:cxOf(cl)}:{}),...(one()&&(m.length||cm.length)?{withMat:true}:{}),...(st.ext?{ext:true}:{}),at:now,by}) }
-    if(am){ if(!N.nakNo){ toast("Вкажіть № видаткової"); return } const items=nakItems(); add.push({id:"b"+now+"m",kind:"nakl",fop:st.fop,client:st.client,date:st.date,invNo:N.invM||"",nakNo:N.nakNo,items,total:Math.round(items.reduce((a,i)=>a+i.qty*i.price,0)*100)/100,ap:m.map(r=>({i:r.i,qty:+st.sel[r.i]})),...(cm.length?{cx:cxOf(cm)}:{}),...(st.ext?{ext:true}:{}),at:now,by}) }
+    if(st.doc==="inv"){ if(!N.invW){ toast("Вкажіть № рахунку"); return } const items=actItems(), cl=[...cw,...cm];
+      add.push({id:"b"+now,kind:"inv",fop:st.fop,client:st.client,date:st.date,invNo:N.invW,items,total:Math.round(items.reduce((a,i)=>a+i.qty*i.price,0)*100)/100,ap:[...w,...m].map(r=>({i:r.i,qty:+st.sel[r.i]})),...(cl.length?{cx:cxOf(cl)}:{}),...(m.length||cm.length?{withMat:true}:{}),at:now,by}) }
+    else if(aw){ if(!N.actNo){ toast("Вкажіть № акта"); return } const items=actItems(), wl=one()?[...w,...m]:w, cl=one()?[...cw,...cm]:cw;
+      add.push({id:"b"+now,kind:"act",fop:st.fop,client:st.client,date:st.date,invNo:st.doc==="act"?"":N.invW||"",actNo:N.actNo,items,total:Math.round(items.reduce((a,i)=>a+i.qty*i.price,0)*100)/100,ap:wl.map(r=>({i:r.i,qty:+st.sel[r.i]})),...(cl.length?{cx:cxOf(cl)}:{}),...(one()&&(m.length||cm.length)?{withMat:true}:{}),...(st.ext?{ext:true}:{}),at:now,by}) }
+    if(am&&st.doc!=="inv"){ if(!N.nakNo){ toast("Вкажіть № видаткової"); return } const items=nakItems(); add.push({id:"b"+now+"m",kind:"nakl",fop:st.fop,client:st.client,date:st.date,invNo:st.doc==="act"?"":N.invM||"",nakNo:N.nakNo,items,total:Math.round(items.reduce((a,i)=>a+i.qty*i.price,0)*100)/100,ap:m.map(r=>({i:r.i,qty:+st.sel[r.i]})),...(cm.length?{cx:cxOf(cm)}:{}),...(st.ext?{ext:true}:{}),at:now,by}) }
     const bills=[...(s.bills||[]),...add], u={};
     for(const d of add){ const iv=billNum(d.invNo); if(iv&&iv>=(+f.invNext||1)) u.invNext=Math.max(u.invNext||0,iv+1); if(d.actNo&&billNum(d.actNo)>=(+f.actNext||1)) u.actNext=billNum(d.actNo)+1; if(d.nakNo&&billNum(d.nakNo)>=(+f.nakNext||1)) u.nakNext=billNum(d.nakNo)+1 }
     if(!f.nakPrefix) u.nakPrefix="РН-";
     const ok=await write(async db=>{ await db.doc("sites/"+s.id).update({bills}); if(Object.keys(u).length) await db.doc("fops/"+f.id).update(u) });
     if(!ok) return; s.bills=bills; Object.assign(f,u);
-    toast(st.ext?"📌 Відняв від кошторису":"✅ Документи сформовано"); billView(s,add[0].id,add) }
+    toast(st.doc==="inv"?"✅ Рахунок сформовано":st.ext?"📌 Відняв від кошторису":"✅ Документи сформовано"); billView(s,add[0].id,add) }
   draw() }
 
 function billView(s,id,list){ const all=s.bills||[], d=all.find(x=>x.id===id); if(!d){ closeSheet(); return }
-  const sib=(list||[]).filter(x=>x.id!==id), act=d.kind==="act", f=fopOf(d);
-  const asDoc={...d,view:{inv:"full",act:"full"}};
-  openSheet(`<h2>${act?"📋":"📦"} ${esc(billTitle(d))}</h2><div class="m" style="color:var(--muted)">${dLong(d.date)} · ${esc(f.short||f.name||"")} → ${esc(cliOf(d).name||"")}${d.ext?" · виставлено раніше":""}</div>
+  const sib=(list||[]).filter(x=>x.id!==id), act=d.kind==="act", inv=d.kind==="inv", f=fopOf(d);
+  const asDoc={...d,view:{inv:"full",act:"full"}}, invDoc={...asDoc,date:d.invDate||d.date};
+  openSheet(`<h2>${billIco(d)} ${esc(billTitle(d))}</h2><div class="m" style="color:var(--muted)">${dLong(d.date)} · ${esc(f.short||f.name||"")} → ${esc(cliOf(d).name||"")}${d.ext?" · виставлено раніше":""}</div>
     <div style="margin:8px 0">${(d.items||[]).map(i=>`<div class="hist" style="display:flex;gap:8px"><div style="flex:1">${esc(i.name)} <span style="color:var(--muted)">· ${+i.qty} ${esc(i.unit==="посл."?"послуга":i.unit)}</span></div><b>${money(i.qty*i.price)}</b></div>`).join("")}</div>
     <div class="sum" style="font-size:16px">Всього: <b>${money(d.total)}</b></div>
-    <button class="btn" id="vShare" style="width:100%;margin:6px 0">📤 Надіслати замовнику — ${d.invNo?"рахунок і ":""}${act?"акт":"видаткова"} (PDF)</button>
-    <div class="actions" style="flex-wrap:wrap;margin-top:0">${d.invNo?`<button class="btn ghost sm" id="vInv">🖨 Рахунок</button>`:""}<button class="btn ghost sm" id="vDoc">🖨 ${act?"Акт":"Видаткова"}</button></div>
+    <button class="btn" id="vShare" style="width:100%;margin:6px 0">📤 Надіслати замовнику — ${inv?"рахунок":(d.invNo?"рахунок і ":"")+(act?"акт":"видаткова")} (PDF)</button>
+    ${inv&&S.canWrite?`<button class="btn ghost" id="vToAct" style="width:100%;margin:0 0 6px">📋 Зробити акт за цим рахунком</button>`:""}
+    <div class="actions" style="flex-wrap:wrap;margin-top:0">${d.invNo&&!inv?`<button class="btn ghost sm" id="vInv">🖨 Рахунок</button>`:""}<button class="btn ghost sm" id="vDoc">🖨 ${inv?"Рахунок":act?"Акт":"Видаткова"}</button></div>
     ${sib.length?`<div class="actions">${sib.map(x=>`<button class="btn ghost" data-vsib="${esc(x.id)}">${x.kind==="nakl"?"📦":"📋"} ${esc(billTitle(x))} →</button>`).join("")}</div>`:""}
     <div class="m" style="color:var(--muted);font-size:12.5px;margin-top:6px">У вікні друку виберіть «Зберегти як PDF».</div>
     <div class="actions">${S.canWrite?`<button class="btn ghost" id="vPay">💵 Записати оплату</button><button class="btn ghost" id="vDel" style="color:#ef4444">🗑 Видалити</button>`:""}<button class="btn ghost" data-close>Закрити</button></div>`);
-  const html=()=>act?actHTML(asDoc):nakHTML(d), title=()=>`${billTitle(d)} ${s.name}`;
-  $("#vInv")?.addEventListener("click",()=>printDoc(invoiceHTML(asDoc),"Рахунок "+d.invNo));
+  const html=()=>inv?invoiceHTML(invDoc):act?actHTML(asDoc):nakHTML(d), title=()=>inv?`Рахунок ${d.invNo} ${s.name}`:`${billTitle(d)} ${s.name}`;
+  $("#vInv")?.addEventListener("click",()=>printDoc(invoiceHTML(invDoc),"Рахунок "+d.invNo));
   $("#vDoc").onclick=()=>printDoc(html(),title());
-  $("#vShare").onclick=()=>sharePdf((d.invNo?invoiceHTML(asDoc)+`<div style="page-break-before:always"></div>`:"")+html(),title(),`${d.invNo?"Рахунок № "+d.invNo+" і ":""}${billTitle(d)} · ${s.name}`);
+  $("#vShare").onclick=()=>sharePdf(inv?html():(d.invNo?invoiceHTML(invDoc)+`<div style="page-break-before:always"></div>`:"")+html(),title(),inv?`Рахунок № ${d.invNo} · ${s.name}`:`${d.invNo?"Рахунок № "+d.invNo+" і ":""}${billTitle(d)} · ${s.name}`);
+  $("#vToAct")?.addEventListener("click",()=>{ const fp=S.fops.get(d.fop);
+    openSheet(`<h2>📋 Акт за рахунком № ${esc(d.invNo)}</h2><div class="m" style="color:var(--muted);margin-bottom:8px">Ті самі пункти на ${money(d.total)}. Після цього вони віднімуться від кошторису як виставлені.</div>
+      <div class="row"><div class="field"><label>Акт №</label><input id="taNo" value="${esc(billNext(fp,"act"))}"></div><div class="field"><label>Дата акта</label><input type="date" id="taDate" value="${todayISO()}"></div></div>
+      <div class="actions"><button class="btn ghost" id="taNo2">Скасувати</button><button class="btn" id="taGo">✅ Зробити акт</button></div>`);
+    $("#taNo2").onclick=()=>sheetBack();
+    $("#taGo").onclick=async()=>{ const no=$("#taNo").value.trim(), dt=$("#taDate").value||todayISO(); if(!no){ toast("Вкажіть № акта"); return }
+      const nd={...d,kind:"act",actNo:no,invDate:d.date,date:dt}, bills=(s.bills||[]).map(x=>x.id===d.id?nd:x), u={}; if(fp&&billNum(no)>=(+fp.actNext||1)) u.actNext=billNum(no)+1;
+      if(await write(async db=>{ await db.doc("sites/"+s.id).update({bills}); if(fp&&Object.keys(u).length) await db.doc("fops/"+fp.id).update(u) })){ s.bills=bills; if(fp) Object.assign(fp,u); toast("✅ Акт зроблено"); billView(s,d.id,[nd]) } } });
   document.querySelectorAll("[data-vsib]").forEach(b=>b.onclick=()=>billView(s,b.dataset.vsib,list));
   $("#vPay")?.addEventListener("click",()=>finForm(null,{type:"in",site:s.id,owner:f.owner||myOwner()||owners()[0]?.id,amount:d.total,note:`Оплата рах. № ${d.invNo||""} (${billTitle(d)})`}));
   $("#vDel")?.addEventListener("click",async()=>{ if(!confirm(`Видалити ${billTitle(d)}? Пункти знову стануть невиставленими.`)) return; const bills=(s.bills||[]).filter(x=>x.id!==d.id);
@@ -7019,7 +7056,7 @@ function loadSiteDocs(s){
     box.innerHTML=`${S.canWrite?`<div class="actions" style="margin:0 0 8px;flex-wrap:wrap"><button class="btn ghost sm" id="sdKp">📄 КП</button>${s.approved?.items?.length?`<button class="btn ghost sm" id="sdAdd">➕ Додаткові роботи</button><button class="btn ghost sm" id="sdBill">📑 Рахунок і акт →</button><button class="btn ghost sm" id="sdDoc">🧾 Інший рахунок</button>`:`<button class="btn ghost sm" id="sdSm">📋 Акт за звітами</button><button class="btn ghost sm" id="sdDoc">🧾 Рахунок / акт</button>`}<button class="btn ghost sm" id="sdUp">📎 Додати готовий</button></div>`:""}
       ${apWarn}${off.length||docs.length||bls.length||cts.length?`<div class="list">${cur.map(o=>oRow(o)).join("")}
         ${docs.map(d=>row("🧾","Рах. № "+esc(d.invNo||"")+(d.actNo?" · Акт № "+esc(d.actNo):""),fmtDay(d.date)+" · "+esc(cliOf(d).name||""),money(docTotal(d)),`data-sdoc="${d.id}"`,`data-xdoc="${d.id}"`)).join("")}
-        ${bls.map(b=>`<div class="card" data-sbill="${esc(b.id)}" style="cursor:pointer"><div class="main"><div class="t">${b.kind==="nakl"?"📦":"📋"} ${esc(billTitle(b))}${b.invNo?" · рах. "+esc(b.invNo):""}</div><div class="m">${fmtDay(b.date)} · за кошторисом${b.ext?" · виставлено раніше":""}</div></div><span class="amt">${money(b.total||0)}</span></div>`).join("")}
+        ${bls.map(b=>`<div class="card" data-sbill="${esc(b.id)}" style="cursor:pointer"><div class="main"><div class="t">${billIco(b)} ${esc(billTitle(b))}${b.invNo&&b.kind!=="inv"?" · рах. "+esc(b.invNo):""}</div><div class="m">${fmtDay(b.date)} · за кошторисом${b.ext?" · виставлено раніше":""}</div></div><span class="amt">${money(b.total||0)}</span></div>`).join("")}
         ${cts.map(c=>`<div class="card" data-sct="${c.id}" style="cursor:pointer"><div class="main"><div class="t">📝 Договір № ${esc(c.no||"")}${c.orig?" 📎":""}</div><div class="m">${fmtDay(c.date)} · ${esc((S.clients.get(c.client)||{}).name||"—")}</div></div><span class="amt">${money(ctTotal(c))}</span></div>`).join("")}</div>`
         :`<div class="empty">Документів ще немає. Кошториси, акти, рахунки й договори цього об'єкта з'являться тут.</div>`}
       ${old.length?`<details style="margin-top:8px"><summary class="m" style="cursor:pointer;padding:6px 0">🗄 Попередні редакції й непогоджені кошториси (${old.length})</summary><div class="list" style="opacity:.6">${old.map(o=>oRow(o)).join("")}</div></details>`:""}`;
