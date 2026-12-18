@@ -49,7 +49,7 @@ def calc(vh):
     zvv=pv*O['zvv_pct']/100; adm=pv*O['adm_pct']/100; prib=pv*O['profit_pct']/100; riz=pv*O.get('risk_pct',0)/100
     bez=pv+zvv+adm+prib+riz; vat=bez*0.2 if vatp else 0
     S={k:round(v,2) for k,v in dict(pryami=pv,zp=T['zp'],mash=T['mash'],mash_zp=T['mash_zp'],mat=T['mat'],zvv=zvv,adm=adm,prybutok=prib,ryzyky=riz,bez_pdv=bez,pdv=vat,razom=bez+vat).items()}
-    return {'name':vh.get('name',''),'date':P['date'],'params':{'ZP_3_8':P['labor']['monthly_wage'],'hours':P['labor']['hours_per_month'],'kmat':round(kmat,4),'vat_payer':vatp},'rows':rows,'sum':S,'missing':miss}
+    return {'name':vh.get('name',''),'date':P['date'],'params':{'ZP_3_8':P['labor']['monthly_wage'],'hours':P['labor']['hours_per_month'],'kmat':round(kmat,4),'vat_payer':vatp,'transport_pct':Mp['transport_pct'],'zsv_pct':Mp['zsv_pct']},'rows':rows,'sum':S,'missing':miss}
 if __name__=='__main__':
     r=calc(json.load(open(sys.argv[1])))
     if len(sys.argv)>2: json.dump(r,open(sys.argv[2],'w'),ensure_ascii=False,indent=1)
