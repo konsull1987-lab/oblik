@@ -8,3 +8,8 @@
 
 Оновлення: `python3 tools/build_mashgod.py tsiny/params.json tsiny/rknem.json tsiny/mashgod.json`, розрахунок: `NORMY=. python3 tools/kosht.py tsiny/proba.json`.
 Довідкові (у дужках) машини рахуються лише енергоносіями в матеріалах (РЕКНр, Загальні вказівки п.2.8).
+
+## Форми КБ-2в і КБ-3
+`python3 tools/kb_forms.py tsiny/proba_rezultat.json meta.json vyhid.xlsx` — Excel з аркушами КБ-2в (додаток 36), КБ-3 (додаток 37), «Ресурси» (обґрунтування кожної позиції) і «Параметри» (ЗВВ, адмін, прибуток, ризики, ПДВ — формулами).
+ПДВ задається для кожного кошторису: `"vat_payer": true` у вхідному файлі kosht.py (тоді матеріали без ПДВ, +20 % у кінці).
+Техніка орендована: ціни оренди за маш.год вписуються в `params.json → machines.rent`.
