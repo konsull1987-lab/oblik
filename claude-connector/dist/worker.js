@@ -6620,8 +6620,8 @@ var NORMY_TOOLS = [
 
 // src/tools.ts
 var CLIENT_FIELDS = ["name", "short", "edrpou", "ipn", "address", "signerTitle", "signerName", "repText", "iban", "bank", "phone", "email", "note"];
-var SPLIT = /* @__PURE__ */ new Set(["fin", "sites", "tasks", "docs", "contracts", "photos", "offers", "kpdrafts", "files", "del", "log"]);
-var READABLE = /* @__PURE__ */ new Set(["tools", "people", "tasks", "sites", "fin", "firmdocs", "docs", "contracts", "clients", "fops", "tenders", "moves", "partners", "inbox", "offers", "photos"]);
+var SPLIT = /* @__PURE__ */ new Set(["fin", "sites", "tasks", "docs", "contracts", "photos", "offers", "kpdrafts", "files", "del", "log", "kbacts"]);
+var READABLE = /* @__PURE__ */ new Set(["tools", "people", "tasks", "sites", "fin", "firmdocs", "docs", "contracts", "clients", "fops", "tenders", "moves", "partners", "inbox", "offers", "photos", "kbacts"]);
 function bases(c, base) {
   if (base === "duo") {
     if (!c.props.duo) throw new Error("\u041D\u0435\u043C\u0430\u0454 \u0434\u043E\u0441\u0442\u0443\u043F\u0443 \u0434\u043E \u043E\u0431\u0449\u0430\u043A\u0443 \u043D\u0430 \u0434\u0432\u043E\u0445.");
@@ -7800,13 +7800,13 @@ var EXTRA = [
     description: '\u0417\u043C\u0456\u043D\u0438\u0442\u0438 \u043F\u043E\u043B\u044F \u0431\u0443\u0434\u044C-\u044F\u043A\u043E\u0433\u043E \u0456\u043D\u0448\u043E\u0433\u043E \u0437\u0430\u043F\u0438\u0441\u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0443, \u0434\u043B\u044F \u044F\u043A\u043E\u0433\u043E \u043D\u0435\u043C\u0430\u0454 \u043E\u043A\u0440\u0435\u043C\u043E\u0457 \u0434\u0456\u0457 (\u043A\u043B\u0456\u0454\u043D\u0442\u0438, \u0424\u041E\u041F\u0438, \u0442\u0435\u043D\u0434\u0435\u0440\u0438, \u041A\u041F, \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u0438, \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u0438, \u043F\u043E\u0432\u0456\u0434\u043E\u043C\u043B\u0435\u043D\u043D\u044F \u0432\u0456\u0434 \u043F\u0440\u0430\u0446\u0456\u0432\u043D\u0438\u043A\u0456\u0432 \u2014 \u043D\u0430\u043F\u0440. inbox status: "done", \u0456\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442). \u0424\u0456\u043D\u0430\u043D\u0441\u0438, \u0441\u043F\u0440\u0430\u0432\u0438, \u043B\u044E\u0434\u0435\u0439 \u0456 \u043F\u0430\u0440\u0442\u043D\u0435\u0440\u0456\u0432 \u043C\u0456\u043D\u044F\u0439\u0442\u0435 \u043E\u043A\u0440\u0435\u043C\u0438\u043C\u0438 \u0434\u0456\u044F\u043C\u0438. \u0421\u043F\u0435\u0440\u0448\u0443 \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0439\u0442\u0435 \u0437\u0430\u043F\u0438\u0441 \u0447\u0435\u0440\u0435\u0437 oblik_query \u0456 \u0441\u043A\u0430\u0436\u0456\u0442\u044C \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0443, \u0449\u043E \u0437\u043C\u0456\u043D\u0438\u0442\u044C\u0441\u044F.',
     write: true,
     inputSchema: { type: "object", required: ["collection", "id", "fields"], properties: {
-      collection: { type: "string", enum: ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts"] },
+      collection: { type: "string", enum: ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts", "kbacts"] },
       id: { type: "string" },
       fields: { type: "object" },
       base: baseProp
     } },
     run: async (a, c) => {
-      const ok2 = ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts"];
+      const ok2 = ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts", "kbacts"];
       if (!ok2.includes(a.collection)) throw new Error("\u0426\u044F \u043A\u043E\u043B\u0435\u043A\u0446\u0456\u044F \u0437\u043C\u0456\u043D\u044E\u0454\u0442\u044C\u0441\u044F \u043E\u043A\u0440\u0435\u043C\u043E\u044E \u0434\u0456\u0454\u044E \u0430\u0431\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430");
       const b = one(c, a.base);
       const cur = await c.fs.get(col(c, a.collection, b), a.id);
@@ -8093,7 +8093,92 @@ var PRICE_TOOLS = [
     }
   }
 ];
-var TOOLS = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS, ...NORMY_TOOLS];
+var KB_SUMS = ["bez_pdv", "budivelni", "inshi", "pdv", "razom"];
+var kbNum = (x) => Math.round((+x || 0) * 100) / 100;
+async function kbList(c, b, site2) {
+  const L = (await c.fs.query(col(c, "kbacts", b), [["site", "EQUAL", site2]], 500)).filter((x) => !x.cancelled);
+  return L.sort((x, y) => String(x.period || "").localeCompare(String(y.period || "")) || String(x.date || "").localeCompare(String(y.date || "")));
+}
+var KB_TOOLS = [
+  {
+    name: "oblik_kb_acts",
+    description: "\u0406\u0441\u0442\u043E\u0440\u0456\u044F \u0430\u043A\u0442\u0456\u0432 \u041A\u0411-2\u0432 (\u0434\u043E\u0432\u0456\u0434\u043E\u043A \u041A\u0411-3) \u043E\u0431'\u0454\u043A\u0442\u0430: \u043D\u043E\u043C\u0435\u0440\u0438, \u043F\u0435\u0440\u0456\u043E\u0434\u0438, \u0441\u0443\u043C\u0438 \u0456 \u043D\u0430\u043A\u043E\u043F\u0438\u0447\u0435\u043D\u0456 \u0441\u0443\u043C\u0438 \u0437 \u043F\u043E\u0447\u0430\u0442\u043A\u0443 \u0431\u0443\u0434\u0456\u0432\u043D\u0438\u0446\u0442\u0432\u0430 \u0442\u0430 \u0437 \u043F\u043E\u0447\u0430\u0442\u043A\u0443 \u0440\u043E\u043A\u0443 \u2014 \u0434\u043B\u044F \u043A\u043E\u043B\u043E\u043D\u043E\u043A 1 \u0456 2 \u0434\u043E\u0432\u0456\u0434\u043A\u0438 \u041A\u0411-3 \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u0430\u043A\u0442\u0430. \u041B\u0438\u0448\u0435 \u0447\u0438\u0442\u0430\u043D\u043D\u044F. \u0421\u043A\u0430\u0441\u043E\u0432\u0430\u043D\u0456 \u0430\u043A\u0442\u0438 (cancelled) \u043D\u0435 \u0432\u0440\u0430\u0445\u043E\u0432\u0443\u044E\u0442\u044C\u0441\u044F.",
+    inputSchema: { type: "object", required: ["site_id"], properties: {
+      site_id: { type: "string" },
+      base: baseProp,
+      period: { type: "string", description: "\u0437\u0432\u0456\u0442\u043D\u0438\u0439 \u043C\u0456\u0441\u044F\u0446\u044C \u043D\u043E\u0432\u043E\u0433\u043E \u0430\u043A\u0442\u0430 YYYY-MM: \u043D\u0430\u043A\u043E\u043F\u0438\u0447\u0435\u043D\u043D\u044F \u0440\u0430\u0445\u0443\u044E\u0442\u044C\u0441\u044F \u0437 \u0430\u043A\u0442\u0456\u0432 \u0434\u043E \u043D\u044C\u043E\u0433\u043E" }
+    } },
+    run: async (a, c) => {
+      const b = one(c, a.base);
+      const site2 = await needSite(c, b, a.site_id);
+      const L = await kbList(c, b, a.site_id);
+      const per = String(a.period || "");
+      if (per && !/^\d{4}-\d{2}$/.test(per)) throw new Error("period: YYYY-MM");
+      const before = per ? L.filter((x) => String(x.period) < per) : L;
+      const sum = (arr) => Object.fromEntries(KB_SUMS.map((k) => [k, kbNum(arr.reduce((s, x) => s + (+x.sum?.[k] || 0), 0))]));
+      const yr = per ? per.slice(0, 4) : String((/* @__PURE__ */ new Date()).getFullYear());
+      const nums = L.map((x) => parseInt(String(x.no), 10)).filter((n) => n > 0);
+      return {
+        site: { id: a.site_id, name: site2.name },
+        acts: L.map((x) => ({ id: x.id, no: x.no, period: x.period, date: x.date, kp_id: x.kp_id || void 0, sum: x.sum, note: x.note || void 0 })),
+        prev: { start: sum(before), year: sum(before.filter((x) => String(x.period).startsWith(yr))) },
+        next_no: String((nums.length ? Math.max(...nums) : 0) + 1),
+        note: "\u0421\u0443\u043C\u0438 \u0432 \u0433\u0440\u0438\u0432\u043D\u044F\u0445. \u0423 \u041A\u0411-3 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 1 = prev.start + \u0446\u0435\u0439 \u0430\u043A\u0442, \u043A\u043E\u043B\u043E\u043D\u043A\u0430 2 = prev.year + \u0446\u0435\u0439 \u0430\u043A\u0442."
+      };
+    }
+  },
+  {
+    name: "oblik_kb_act_save",
+    description: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u0438 \u043F\u0456\u0434\u043F\u0438\u0441\u0430\u043D\u0438\u0439 (\u0430\u0431\u043E \u0433\u043E\u0442\u043E\u0432\u0438\u0439 \u0434\u043E \u043F\u0456\u0434\u043F\u0438\u0441\u0443) \u0430\u043A\u0442 \u041A\u0411-2\u0432 \u0432 \u0456\u0441\u0442\u043E\u0440\u0456\u044E \u043E\u0431'\u0454\u043A\u0442\u0430, \u0449\u043E\u0431 \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u0430 \u0434\u043E\u0432\u0456\u0434\u043A\u0430 \u041A\u0411-3 \u043C\u0430\u043B\u0430 \u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u0456 \u043D\u0430\u043A\u043E\u043F\u0438\u0447\u0435\u043D\u0456 \u0441\u0443\u043C\u0438. \u041B\u0438\u0448\u0435 \u043F\u0456\u0441\u043B\u044F \u0442\u043E\u0433\u043E, \u044F\u043A \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0443 \u043F\u043E\u043A\u0430\u0437\u0430\u043D\u043E \u043D\u043E\u043C\u0435\u0440, \u043F\u0435\u0440\u0456\u043E\u0434, \u0441\u0443\u043C\u0438 \u0456 \u0432\u0456\u043D \u0441\u043A\u0430\u0437\u0430\u0432 \xAB\u0442\u0430\u043A\xBB. \u0421\u0443\u043C\u0438 \u0432 \u0433\u0440\u0438\u0432\u043D\u044F\u0445: bez_pdv \u2014 \u0432\u0441\u044C\u043E\u0433\u043E \u0431\u0435\u0437 \u041F\u0414\u0412, budivelni \u2014 \u0431\u0443\u0434\u0456\u0432\u0435\u043B\u044C\u043D\u0456 \u0440\u043E\u0431\u043E\u0442\u0438, inshi \u2014 \u0456\u043D\u0448\u0456 \u0432\u0438\u0442\u0440\u0430\u0442\u0438, pdv, razom \u2014 \u0437 \u041F\u0414\u0412. \u0412\u0438\u0434\u0430\u043B\u044F\u0442\u0438 \u043D\u0435 \u043C\u043E\u0436\u043D\u0430; \u043F\u043E\u043C\u0438\u043B\u043A\u043E\u0432\u0438\u0439 \u0430\u043A\u0442 \u043F\u043E\u0437\u043D\u0430\u0447\u0430\u0454\u0442\u044C\u0441\u044F cancelled: true \u0447\u0435\u0440\u0435\u0437 oblik_update_record (kbacts).",
+    write: true,
+    inputSchema: { type: "object", required: ["site_id", "no", "period", "sum"], properties: {
+      site_id: { type: "string" },
+      base: baseProp,
+      no: { type: "string" },
+      period: { type: "string", description: "YYYY-MM" },
+      date: { type: "string", description: "\u0434\u0430\u0442\u0430 \u0430\u043A\u0442\u0430 YYYY-MM-DD" },
+      kp_id: { type: "string" },
+      contract_id: { type: "string" },
+      sum: { type: "object", properties: { bez_pdv: { type: "number" }, budivelni: { type: "number" }, inshi: { type: "number" }, pdv: { type: "number" }, razom: { type: "number" } }, required: ["bez_pdv", "razom"] },
+      rows: { type: "array", description: "\u043F\u043E\u0437\u0438\u0446\u0456\u0457 \u0430\u043A\u0442\u0430: [{zb, c, n, unit, q, s}] (\u043D\u0435\u043E\u0431\u043E\u0432'\u044F\u0437\u043A\u043E\u0432\u043E)", items: { type: "object" } },
+      note: { type: "string" }
+    } },
+    run: async (a, c) => {
+      const b = one(c, a.base);
+      await needSite(c, b, a.site_id);
+      const per = String(a.period || "");
+      if (!/^\d{4}-\d{2}$/.test(per)) throw new Error("period: YYYY-MM");
+      const date = a.date ? String(a.date) : todayKyiv();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("date: YYYY-MM-DD");
+      const no = String(a.no || "").trim().slice(0, 30);
+      if (!no) throw new Error("\u0412\u043A\u0430\u0436\u0456\u0442\u044C \u043D\u043E\u043C\u0435\u0440 \u0430\u043A\u0442\u0430");
+      const s = Object.fromEntries(KB_SUMS.map((k) => [k, kbNum(a.sum?.[k])]));
+      if (KB_SUMS.some((k) => s[k] < 0)) throw new Error("\u0421\u0443\u043C\u0438 \u043D\u0435 \u043C\u043E\u0436\u0443\u0442\u044C \u0431\u0443\u0442\u0438 \u0432\u0456\u0434'\u0454\u043C\u043D\u0438\u043C\u0438");
+      if (!(s.bez_pdv > 0)) throw new Error("bez_pdv \u043C\u0430\u0454 \u0431\u0443\u0442\u0438 \u0431\u0456\u043B\u044C\u0448\u0435 0");
+      if (!a.sum?.budivelni && !a.sum?.inshi) s.budivelni = s.bez_pdv;
+      if (Math.abs(s.budivelni + s.inshi - s.bez_pdv) > 1) throw new Error("budivelni + inshi \u043C\u0430\u0454 \u0434\u043E\u0440\u0456\u0432\u043D\u044E\u0432\u0430\u0442\u0438 bez_pdv");
+      if (Math.abs(s.bez_pdv + s.pdv - s.razom) > 1) throw new Error("bez_pdv + pdv \u043C\u0430\u0454 \u0434\u043E\u0440\u0456\u0432\u043D\u044E\u0432\u0430\u0442\u0438 razom");
+      const L = await kbList(c, b, a.site_id);
+      if (L.some((x) => String(x.no) === no)) throw new Error(`\u0410\u043A\u0442 \u2116 ${no} \u043D\u0430 \u0446\u044C\u043E\u043C\u0443 \u043E\u0431'\u0454\u043A\u0442\u0456 \u0432\u0436\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E`);
+      const rows = Array.isArray(a.rows) ? a.rows.slice(0, 500).map((r) => ({
+        zb: String(r.zb || "").slice(0, 20),
+        c: String(r.c || "").slice(0, 30),
+        n: String(r.n || "").slice(0, 200),
+        unit: String(r.unit || "").slice(0, 40),
+        q: +r.q || 0,
+        s: kbNum(r.s)
+      })) : [];
+      const now = Date.now();
+      const d = { site: a.site_id, no, period: per, date, sum: s, rows, createdAt: now, updatedAt: now, by: "claude", viaClaude: true };
+      if (a.kp_id) d.kp_id = String(a.kp_id);
+      if (a.contract_id) d.contract_id = String(a.contract_id);
+      if (a.note) d.note = String(a.note).slice(0, 500);
+      const id = await addDoc(c, b, "kbacts", d);
+      return { ok: true, id, no, period: per, sum: s };
+    }
+  }
+];
+var TOOLS = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS, ...NORMY_TOOLS, ...KB_TOOLS];
 
 // src/mcp.ts
 var PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];

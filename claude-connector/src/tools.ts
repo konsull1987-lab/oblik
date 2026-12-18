@@ -13,9 +13,9 @@ interface Ctx { fs: Fs; props: Props; env: ToolEnv }
 
 // колекції, які в застосунку мають окрему копію в общаку на двох
 const CLIENT_FIELDS = ["name", "short", "edrpou", "ipn", "address", "signerTitle", "signerName", "repText", "iban", "bank", "phone", "email", "note"];
-const SPLIT = new Set(["fin", "sites", "tasks", "docs", "contracts", "photos", "offers", "kpdrafts", "files", "del", "log"]);
+const SPLIT = new Set(["fin", "sites", "tasks", "docs", "contracts", "photos", "offers", "kpdrafts", "files", "del", "log", "kbacts"]);
 // що дозволено читати загальним запитом
-const READABLE = new Set(["tools", "people", "tasks", "sites", "fin", "firmdocs", "docs", "contracts", "clients", "fops", "tenders", "moves", "partners", "inbox", "offers", "photos"]);
+const READABLE = new Set(["tools", "people", "tasks", "sites", "fin", "firmdocs", "docs", "contracts", "clients", "fops", "tenders", "moves", "partners", "inbox", "offers", "photos", "kbacts"]);
 
 function bases(c: Ctx, base?: string): Base[] {
   if (base === "duo") { if (!c.props.duo) throw new Error("Немає доступу до общаку на двох."); return ["duo"]; }
@@ -715,10 +715,10 @@ const EXTRA: Tool[] = [
     name: "oblik_update_record",
     description: "Змінити поля будь-якого іншого запису застосунку, для якого немає окремої дії (клієнти, ФОПи, тендери, КП, документи, договори, повідомлення від працівників — напр. inbox status: \"done\", інструмент). Фінанси, справи, людей і партнерів міняйте окремими діями. Спершу прочитайте запис через oblik_query і скажіть користувачу, що зміниться.",
     write: true,
-    inputSchema: { type: "object", required: ["collection", "id", "fields"], properties: { collection: { type: "string", enum: ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts"] },
+    inputSchema: { type: "object", required: ["collection", "id", "fields"], properties: { collection: { type: "string", enum: ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts", "kbacts"] },
       id: { type: "string" }, fields: { type: "object" }, base: baseProp } },
     run: async (a, c) => {
-      const ok = ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts"];
+      const ok = ["clients", "fops", "tenders", "offers", "docs", "contracts", "firmdocs", "inbox", "tools", "sites", "kpdrafts", "kbacts"];
       if (!ok.includes(a.collection)) throw new Error("Ця колекція змінюється окремою дією або недоступна");
       const b = one(c, a.base); const cur = await c.fs.get(col(c, a.collection, b), a.id); if (!cur) throw new Error("Запис не знайдено в базі " + b);
       const fields = a.fields && typeof a.fields === "object" ? a.fields : {};
@@ -933,4 +933,60 @@ const PRICE_TOOLS: Tool[] = [
   },
 ];
 
-export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS, ...(NORMY_TOOLS as Tool[])];
+
+// ================== Акти КБ-2в / довідки КБ-3: історія для накопичувальних сум ==================
+const KB_SUMS = ["bez_pdv", "budivelni", "inshi", "pdv", "razom"] as const;
+const kbNum = (x: any) => Math.round((+x || 0) * 100) / 100;
+async function kbList(c: Ctx, b: Base, site: string) {
+  const L = (await c.fs.query(col(c, "kbacts", b), [["site", "EQUAL", site]], 500)).filter((x: any) => !x.cancelled);
+  return L.sort((x: any, y: any) => String(x.period || "").localeCompare(String(y.period || "")) || String(x.date || "").localeCompare(String(y.date || "")));
+}
+const KB_TOOLS: Tool[] = [
+  {
+    name: "oblik_kb_acts",
+    description: "Історія актів КБ-2в (довідок КБ-3) об'єкта: номери, періоди, суми і накопичені суми з початку будівництва та з початку року — для колонок 1 і 2 довідки КБ-3 наступного акта. Лише читання. Скасовані акти (cancelled) не враховуються.",
+    inputSchema: { type: "object", required: ["site_id"], properties: { site_id: { type: "string" }, base: baseProp,
+      period: { type: "string", description: "звітний місяць нового акта YYYY-MM: накопичення рахуються з актів до нього" } } },
+    run: async (a, c) => {
+      const b = one(c, a.base); const site = await needSite(c, b, a.site_id); const L = await kbList(c, b, a.site_id);
+      const per = String(a.period || ""); if (per && !/^\d{4}-\d{2}$/.test(per)) throw new Error("period: YYYY-MM");
+      const before = per ? L.filter((x: any) => String(x.period) < per) : L;
+      const sum = (arr: any[]) => Object.fromEntries(KB_SUMS.map(k => [k, kbNum(arr.reduce((s, x) => s + (+x.sum?.[k] || 0), 0))]));
+      const yr = per ? per.slice(0, 4) : String(new Date().getFullYear());
+      const nums = L.map((x: any) => parseInt(String(x.no), 10)).filter(n => n > 0);
+      return { site: { id: a.site_id, name: site.name }, acts: L.map((x: any) => ({ id: x.id, no: x.no, period: x.period, date: x.date, kp_id: x.kp_id || undefined, sum: x.sum, note: x.note || undefined })),
+        prev: { start: sum(before), year: sum(before.filter((x: any) => String(x.period).startsWith(yr))) }, next_no: String((nums.length ? Math.max(...nums) : 0) + 1),
+        note: "Суми в гривнях. У КБ-3 колонка 1 = prev.start + цей акт, колонка 2 = prev.year + цей акт." };
+    },
+  },
+  {
+    name: "oblik_kb_act_save",
+    description: "Записати підписаний (або готовий до підпису) акт КБ-2в в історію об'єкта, щоб наступна довідка КБ-3 мала правильні накопичені суми. Лише після того, як користувачу показано номер, період, суми і він сказав «так». Суми в гривнях: bez_pdv — всього без ПДВ, budivelni — будівельні роботи, inshi — інші витрати, pdv, razom — з ПДВ. Видаляти не можна; помилковий акт позначається cancelled: true через oblik_update_record (kbacts).",
+    write: true,
+    inputSchema: { type: "object", required: ["site_id", "no", "period", "sum"], properties: { site_id: { type: "string" }, base: baseProp, no: { type: "string" },
+      period: { type: "string", description: "YYYY-MM" }, date: { type: "string", description: "дата акта YYYY-MM-DD" }, kp_id: { type: "string" }, contract_id: { type: "string" },
+      sum: { type: "object", properties: { bez_pdv: { type: "number" }, budivelni: { type: "number" }, inshi: { type: "number" }, pdv: { type: "number" }, razom: { type: "number" } }, required: ["bez_pdv", "razom"] },
+      rows: { type: "array", description: "позиції акта: [{zb, c, n, unit, q, s}] (необов'язково)", items: { type: "object" } }, note: { type: "string" } } },
+    run: async (a, c) => {
+      const b = one(c, a.base); await needSite(c, b, a.site_id);
+      const per = String(a.period || ""); if (!/^\d{4}-\d{2}$/.test(per)) throw new Error("period: YYYY-MM");
+      const date = a.date ? String(a.date) : todayKyiv(); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("date: YYYY-MM-DD");
+      const no = String(a.no || "").trim().slice(0, 30); if (!no) throw new Error("Вкажіть номер акта");
+      const s: any = Object.fromEntries(KB_SUMS.map(k => [k, kbNum(a.sum?.[k])]));
+      if (KB_SUMS.some(k => s[k] < 0)) throw new Error("Суми не можуть бути від'ємними");
+      if (!(s.bez_pdv > 0)) throw new Error("bez_pdv має бути більше 0");
+      if (!a.sum?.budivelni && !a.sum?.inshi) s.budivelni = s.bez_pdv;
+      if (Math.abs(s.budivelni + s.inshi - s.bez_pdv) > 1) throw new Error("budivelni + inshi має дорівнювати bez_pdv");
+      if (Math.abs(s.bez_pdv + s.pdv - s.razom) > 1) throw new Error("bez_pdv + pdv має дорівнювати razom");
+      const L = await kbList(c, b, a.site_id); if (L.some((x: any) => String(x.no) === no)) throw new Error(`Акт № ${no} на цьому об'єкті вже записано`);
+      const rows = Array.isArray(a.rows) ? a.rows.slice(0, 500).map((r: any) => ({ zb: String(r.zb || "").slice(0, 20), c: String(r.c || "").slice(0, 30), n: String(r.n || "").slice(0, 200),
+        unit: String(r.unit || "").slice(0, 40), q: +r.q || 0, s: kbNum(r.s) })) : [];
+      const now = Date.now();
+      const d: any = { site: a.site_id, no, period: per, date, sum: s, rows, createdAt: now, updatedAt: now, by: "claude", viaClaude: true };
+      if (a.kp_id) d.kp_id = String(a.kp_id); if (a.contract_id) d.contract_id = String(a.contract_id); if (a.note) d.note = String(a.note).slice(0, 500);
+      const id = await addDoc(c, b, "kbacts", d); return { ok: true, id, no, period: per, sum: s };
+    },
+  },
+];
+
+export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS, ...(NORMY_TOOLS as Tool[]), ...KB_TOOLS];

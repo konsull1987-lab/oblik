@@ -117,7 +117,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 41, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 43, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -490,6 +490,24 @@ db.meta = { price: { seedVer: 7, updatedAt: 1765000000000, items: [
     assert(!kd.err && kd.data.sum.mat === 0 && kd.data.rows[0].k === 0.8, "демонтаж: К 0,8, без матеріалів");
   }
   assert(fsLog() === q0, "норми не звертаються до бази «Обліку»");
+}
+// Акти КБ-2в: історія і накопичення для КБ-3
+{
+  const e0 = await tool(L.token, "oblik_kb_acts", { site_id: "s1" }); assert(!e0.err && e0.data.acts.length === 0 && e0.data.next_no === "1" && e0.data.prev.start.bez_pdv === 0, "акти: порожня історія, наступний № 1");
+  const sv = await tool(L.token, "oblik_kb_act_save", { site_id: "s1", no: "1", period: "2026-11", date: "2026-11-30", sum: { bez_pdv: 100000, pdv: 20000, razom: 120000 } });
+  assert(!sv.err && db.kbacts[sv.data.id].sum.budivelni === 100000 && db.kbacts[sv.data.id].by === "claude", "акт № 1 записано (будівельні = без ПДВ)");
+  assert((await tool(L.token, "oblik_kb_act_save", { site_id: "s1", no: "1", period: "2026-12", sum: { bez_pdv: 5, razom: 5 } })).err, "повтор номера — відмова");
+  assert((await tool(L.token, "oblik_kb_act_save", { site_id: "s1", no: "2", period: "2026-12", sum: { bez_pdv: 100, pdv: 20, razom: 150 } })).err, "неузгоджені суми — відмова");
+  assert((await tool(L.token, "oblik_kb_act_save", { site_id: "s1", no: "2", period: "12.2026", sum: { bez_pdv: 100, razom: 100 } })).err, "період не YYYY-MM — відмова");
+  const s2 = await tool(L.token, "oblik_kb_act_save", { site_id: "s1", no: "2", period: "2027-01", sum: { bez_pdv: 50000, budivelni: 45000, inshi: 5000, razom: 50000 }, rows: [{ zb: "РЕКНб-15", c: "15-36-2", n: "Штукатурення", unit: "100 м2", q: 1.5, s: 41000 }] });
+  assert(!s2.err, "акт № 2 з позиціями");
+  const l3 = await tool(L.token, "oblik_kb_acts", { site_id: "s1", period: "2027-02" });
+  assert(!l3.err && l3.data.prev.start.bez_pdv === 150000 && l3.data.prev.year.bez_pdv === 50000 && l3.data.prev.start.pdv === 20000 && l3.data.next_no === "3", "накопичено: з початку 150 000, з початку 2027 року 50 000");
+  await tool(L.token, "oblik_update_record", { collection: "kbacts", id: s2.data.id, fields: { cancelled: true } });
+  const l4 = await tool(L.token, "oblik_kb_acts", { site_id: "s1" }); assert(l4.data.prev.start.bez_pdv === 100000 && l4.data.acts.length === 1, "скасований акт не рахується");
+  const sd = await tool(L.token, "oblik_kb_act_save", { site_id: "ds1", base: "duo", no: "1", period: "2026-12", sum: { bez_pdv: 10, razom: 10 } });
+  assert(!sd.err && db.duo_kbacts?.[sd.data.id] && !db.kbacts[sd.data.id], "акт общаку — у duo_kbacts");
+  assert((await tool(D.token, "oblik_kb_acts", { site_id: "ds1", base: "duo" })).err, "Дмитро акти общаку не бачить");
 }
 // Чужий акаунт і чужий застосунок
 googleUser = { email: "stranger@x.com", email_verified: true }; const S = await login(); assert(S.status === 403, "чужий акаунт Google — відмова");
