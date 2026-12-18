@@ -488,6 +488,11 @@ db.meta = { price: { seedVer: 7, updatedAt: 1765000000000, items: [
     assert((await tool(L.token, "oblik_koshtorys", { items: [{ zb: "РЕКНб-15", c: "15-36-2", q: 1, k: ["Г1.1", "Г1.2"] }] })).err, "два основні коефіцієнти — відмова");
     const kd = await tool(L.token, "oblik_koshtorys", { items: [{ zb: "РЕКНб-15", c: "15-36-2", q: 1, demontazh: "zb" }] });
     assert(!kd.err && kd.data.sum.mat === 0 && kd.data.rows[0].k === 0.8, "демонтаж: К 0,8, без матеріалів");
+    // РЕКНму: монтаж устаткування (електроустановки)
+    const fm = await tool(L.token, "oblik_normy_find", { query: "вимикач автоматичн стіні", zb: "РЕКНму-8", limit: 5 });
+    assert(!fm.err && fm.data.items.some(x => x.zb === "РЕКНм-8" && x.c === "8-526-1"), "пошук у РЕКНм-8 (назва «РЕКНму-8» теж приймається)");
+    const km = await tool(L.token, "oblik_koshtorys", { items: [{ zb: "РЕКНм-8", c: "8-575-1", q: 10 }, { zb: "РЕКНб-46", c: "46-31-1", q: 0.5 }] });
+    assert(!km.err && Math.abs(km.data.sum.bez_pdv - 8779.4) < 0.05 && km.data.missing.length === 0, "кошторис з РЕКНм-8 збігається з kosht.py (8779,40)");
   }
   assert(fsLog() === q0, "норми не звертаються до бази «Обліку»");
 }
