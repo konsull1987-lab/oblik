@@ -383,12 +383,17 @@ async function write(fn){
   if(!S.db){toast("Немає з'єднання з базою");return false}
   try{ const p=Promise.resolve(fn(routed(S.db)));
     const off=navigator.onLine===false, r=await Promise.race([p.then(()=>"ok"),new Promise(res=>setTimeout(()=>res("wait"),off?1200:6000))]);
-    if(r==="wait"){ p.then(()=>toast("✅ Дані відправлено на сервер")).catch(e=>toast("Не збереглось на сервері: "+String(e?.code||e?.message||e).slice(0,60)));
+    if(r==="wait"){
+      // база на телефоні могла зависнути (iPhone після фону) — тоді запис не збережеться ніде, і форму не закриваємо
+      if(window.__fbProbe&&!(await window.__fbProbe())&&!(await window.__fbProbe())){ p.then(()=>toast("✅ Дані все ж відправлено на сервер")).catch(()=>{});
+        toast("❌ Не збереглося: база на телефоні зависла.\nПерезапустіть застосунок і внесіть запис ще раз.",8000); window.__fbHeal?.("write"); return false }
+      p.then(()=>toast("✅ Дані відправлено на сервер")).catch(e=>toast("Не збереглось на сервері: "+String(e?.code||e?.message||e).slice(0,60)));
       setTimeout(()=>toast(off?"📴 Немає інтернету — збережено на телефоні, відправиться, щойно з'явиться зв'язок":"⏳ Повільний інтернет — дані відправляться автоматично"),400) }
     return true }
   catch(e){
     if(e?.code==="permission-denied"){toast("У вас немає прав на зміни");}
     else if(e?.code==="resource-exhausted") toast("Перевищено ліміт бази на сьогодні");
+    else if(window.__fbBad?.(e)){ toast("❌ Не збереглося: база на телефоні зависла.\nПерезапустіть застосунок і внесіть запис ще раз.",8000); window.__fbHeal?.("write") }
     else toast("Помилка збереження, спробуйте ще раз");
     return false;
   }
@@ -6111,7 +6116,7 @@ function syncPayload(Bk,delCol){
 
 // ---------- Меню: резервна копія, вихід ----------
 const COLS=["people","sites","tools","moves","fin","fops","clients","docs","contracts"];
-const APP_V="v354"; // ⚠️ збільшувати разом з версією в sw.js
+const APP_V="v355"; // ⚠️ збільшувати разом з версією в sw.js
 function openMenu(){
   const empty=!S.tools.size&&!S.fin.size&&S.sites.size<3;
   openSheet(`<h2>Меню</h2>
@@ -7192,12 +7197,30 @@ import * as CFG from "./firebase-config.js";
 const {firebaseConfig, ALLOWED}=CFG;
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, query, orderBy, limit, where, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, getDoc, getDocs, getCountFromServer, Timestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, query, orderBy, limit, where, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, getDoc, getDocFromCache, getDocs, getCountFromServer, Timestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, reauthenticateWithPopup} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const app=initializeApp(firebaseConfig);
 if(CFG.RECAPTCHA_KEY){ try{ initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(CFG.RECAPTCHA_KEY),isTokenAutoRefreshEnabled:true}) }catch(e){console.warn(e)} }
 let fs; try{ fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})}) }catch(e){ fs=initializeFirestore(app,{}) }
+// 🩺 Чи жива база на телефоні. На iPhone після фону Safari інколи рве зв'язок з IndexedDB — Firestore «зависає»:
+// записи не зберігаються, а помилки немає. Пробне читання з кешу: жива база відповідає миттєво (навіть «немає в кеші»), мертва — мовчить або падає.
+const FS_BAD=/indexed ?db|indexed database|asyncqueue is already failed|internal assertion failed/i;
+window.__fbBad=e=>FS_BAD.test(String(e?.message||e?.reason?.message||e?.reason||e||""));
+window.__fbProbe=async(ms=4000)=>{ try{ const r=await Promise.race([getDocFromCache(doc(fs,"x","__probe")).then(()=>"ok",e=>window.__fbBad(e)?"dead":"ok"),new Promise(ok=>setTimeout(()=>ok("dead"),ms))]); return r==="ok" }catch(e){ return !window.__fbBad(e) } };
+const fsBusy=()=>{ const m=document.getElementById("modal"), ae=document.activeElement; return !!m?.firstElementChild||!!ae?.matches?.("input,textarea,select") };
+const fsReload=()=>{ try{ sessionStorage.setItem("oblikHealAt",String(Date.now())) }catch(_){} location.reload() };
+// reason "bg" — після повернення з фону: якщо нічого не відкрито, тихо перезапускаємо (не частіше ніж раз на 2 хв); інакше — червона плашка з кнопкою
+window.__fbHeal=reason=>{ let last=0; try{ last=+sessionStorage.getItem("oblikHealAt")||0 }catch(_){}
+  if(reason==="bg"&&!fsBusy()&&Date.now()-last>120e3){ fsReload(); return }
+  if(document.getElementById("fsDead")) return;
+  const d=document.createElement("div"); d.id="fsDead"; d.className="toast"; d.style.cssText="white-space:pre-line;border-radius:14px;max-width:92vw;width:max-content;pointer-events:auto;background:#b91c1c;color:#fff;z-index:4000;text-align:center";
+  d.innerHTML=`❌ База на телефоні зависла — записи зараз не зберігаються.<br><button type="button" class="btn sm" style="margin-top:8px;background:#fff;color:#b91c1c">🔄 Перезапустити застосунок</button>`;
+  d.querySelector("button").onclick=fsReload; document.body.appendChild(d) };
+for(const ev of ["unhandledrejection","error"]) window.addEventListener(ev,e=>{ if(window.__fbBad(e?.reason||e?.error||e?.message)) window.__fbHeal("err") });
+{ let hid=0; const check=async()=>{ await new Promise(r=>setTimeout(r,1500)); if(!(await window.__fbProbe())&&!(await window.__fbProbe())) window.__fbHeal("bg") };
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden"){ hid=Date.now(); return } if(hid&&Date.now()-hid>20e3){ hid=0; check() } });
+  window.addEventListener("pageshow",e=>{ if(e.persisted) check() }); }
 const auth=getAuth(app); auth.languageCode="uk";
 const L=document.getElementById("login"), msg=document.getElementById("loginMsg"), lo2=document.getElementById("logoutBtn2");
 
