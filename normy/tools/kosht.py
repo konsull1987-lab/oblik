@@ -5,7 +5,26 @@ import json,sys,os
 from tsiny_lib import *
 N=os.environ.get('NORMY','/home/claude/oblik/normy')
 P=load_params(f'{N}/tsiny/params.json'); MG=json.load(open(f'{N}/tsiny/mashgod.json'))['m']
-MAT=json.load(open(f'{N}/tsiny/materialy.json'))['m']; R={m['c']:m for m in json.load(open(os.environ.get('RKNEM',f'{N}/tsiny/rknem.json')))['machines']}
+MAT=json.load(open(f'{N}/tsiny/materialy.json'))['m']; KF=json.load(open(f'{N}/tsiny/koef.json'))
+def koef(it):
+    """it['k']: список кодів ('Г1.1','Б1.4', 'Г1.7:в'), it['demontazh']: metal|zb|derevo|vnutr|zovn, it['remont']: true -> К 1,15.
+    Повертає (k_праця_і_машини, примітка, без_матеріалів)"""
+    k=1.0; notes=[]; main=0
+    for code in it.get('k',[]):
+        c,_,f=code.partition(':'); tab=KF['РЕКНб'] if c.startswith('Г') else KF['РЕКНр']
+        e=tab[c]
+        if f:
+            kk=1+(e['k']-1)*sum(e['chastky'][x] for x in f.split(','))
+        else: kk=e['k']
+        if not e.get('razom'): main+=1
+        k*=kk; notes.append(f"{c} К={kk:g}")
+    if main>1: raise ValueError('Кілька основних коефіцієнтів одночасно не застосовують (Вказівки, прим. до табл. Г1/Б1)')
+    if it.get('remont'): e=KF['remont_po_REKNb']; k*=e['k']; notes.append(f"ремонт за РЕКНб К={e['k']:g}")
+    nomat=False
+    if it.get('demontazh'):
+        e=KF['demontazh'][it['demontazh']]; k*=e['k']; notes.append(f"демонтаж ({e['n']}) К={e['k']:g}"); nomat=True
+    return k,('; '.join(notes)),nomat
+R={m['c']:m for m in json.load(open(os.environ.get('RKNEM',f'{N}/tsiny/rknem.json')))['machines']}
 Mp=P['materials']
 _db={}
 def norm(zb,c):
@@ -22,13 +41,14 @@ def calc(vh):
     rows=[];T={'zp':0,'mash':0,'mash_zp':0,'mat':0}; miss=[]
     for it in vh['items']:
         d,n=norm(it['zb'],it['c']); q=it['q']; g=n.get('r') or P['labor']['base_grade']
-        r=rate(P,g); zp=(n.get('l') or 0)*q*r
+        r=rate(P,g); kk,knote,nomat=koef(it); zp=(n.get('l') or 0)*q*r*kk
         mash=0;mzp=0;mat=0;det=[];lab3=0
         for x in n['x']:
             k,qq=x[0],x[1]; fl=x[2] if len(x)>2 else ''
             nm,u=d['res'][k]; code=k.split('|')[0]
             if qq is None: det.append([code,nm,u,None,None,None,'немає кількості в нормі']); continue
             Q=qq*q
+            if code=='3' or u=='маш.год': Q*=kk
             if code=='3': lab3=Q
             if code in ('1','2','3'): continue
             if u=='маш.год':
@@ -39,10 +59,11 @@ def calc(vh):
                 else:
                     mm=MG[m['c']]; mash+=Q*mm['t']; mzp+=Q*mm['zp']; det.append([code,nm,u,Q,mm['t'],round(Q*mm['t'],2),'маш.год',mm['zp']])
                 continue
+            if nomat: continue
             pm=MAT.get(k)
             if not pm: miss.append(f'{it["c"]}: {nm} ({u})'); det.append([code,nm,u,Q,None,None,'НЕМАЄ ЦІНИ']); continue
             pr=pm['p']*kmat; mat+=Q*pr; det.append([code,nm,u,Q,round(pr,2),round(Q*pr,2),pm['q']])
-        rows.append({'zb':it['zb'],'c':it['c'],'n':n['n'],'q':q,'lab_h':round((n.get('l') or 0)*q,2),'lab3_h':round(lab3,2),'unit':(d['groups'].get(n['g'],{}).get('v') or '').replace('мЗ','м3'),'grade':g,'rate':round(r,2),
+        rows.append({'zb':it['zb'],'c':it['c'],'n':n['n'],'q':q,'lab_h':round((n.get('l') or 0)*q*kk,2),'k':round(kk,4),'k_note':knote,'lab3_h':round(lab3,2),'unit':(d['groups'].get(n['g'],{}).get('v') or '').replace('мЗ','м3'),'grade':g,'rate':round(r,2),
                      'zp':round(zp,2),'mash':round(mash,2),'mash_zp':round(mzp,2),'mat':round(mat,2),'pr':round(zp+mash+mat,2),'det':det})
         T['zp']+=zp;T['mash']+=mash;T['mash_zp']+=mzp;T['mat']+=mat
     O=P['overheads']; pv=T['zp']+T['mash']+T['mat']

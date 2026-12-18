@@ -125,7 +125,7 @@ if "akt" in FORMS:
     pos_rows = []
     for pn, x in enumerate(r['rows'], 1):
         a, b = row, row + 1
-        ws.cell(a, 1, pn); ws.cell(a, 2, x['n']); ws.cell(a, 3, f"{x['zb']} {x['c']}"); ws.cell(a, 4, x['unit']); ws.cell(a, 5, x['q'])
+        ws.cell(a, 1, pn); ws.cell(a, 2, x['n'] + (f" [{x['k_note']}]" if x.get('k_note') else '')); ws.cell(a, 3, f"{x['zb']} {x['c']}"); ws.cell(a, 4, x['unit']); ws.cell(a, 5, x['q'])
         ws.cell(a, 6, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a})/E{a},2)")
         ws.cell(a, 7, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"ЗП\")/E{a},2)")
         ws.cell(a, 8, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"маш\")/E{a},2)")
@@ -275,7 +275,7 @@ if "kosht" in FORMS:
     row = h0 + 4; first = row; prow = []
     for pn, x in enumerate(r['rows'], 1):
         a, b = row, row + 1
-        lk.cell(a, 1, pn); lk.cell(a, 2, f"{x['zb']} {x['c']}"); lk.cell(a, 3, x['n']); lk.cell(a, 4, x['unit']); lk.cell(a, 5, x['q'])
+        lk.cell(a, 1, pn); lk.cell(a, 2, f"{x['zb']} {x['c']}"); lk.cell(a, 3, x['n'] + (f" [{x['k_note']}]" if x.get('k_note') else '')); lk.cell(a, 4, x['unit']); lk.cell(a, 5, x['q'])
         lk.cell(a, 6, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a})/E{a},2)")
         lk.cell(b, 6, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"ЗП\")/E{a},2)")
         lk.cell(a, 7, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"маш\")/E{a},2)")
