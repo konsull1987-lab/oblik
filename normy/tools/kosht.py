@@ -40,6 +40,11 @@ def calc(vh):
     kmat=(1+Mp['transport_pct']/100)*(1+Mp['zsv_pct']/100)/(1.2 if (vatp and Mp['prices_include_vat']) else 1)
     rows=[];T={'zp':0,'mash':0,'mash_zp':0,'mat':0}; miss=[]
     for it in vh['items']:
+        if it.get('mat'):  # матеріал без норми — окрема позиція за ціною постачальника/КП
+            q=float(it['q']); pr=float(it['p'])*kmat
+            rows.append({'zb':'','c':it.get('obg','Ціна постачальника'),'n':it['mat'],'q':q,'unit':it.get('unit',''),'lab_h':0,'lab3_h':0,'grade':0,'rate':0,'k':1,'k_note':'',
+                         'zp':0,'mash':0,'mash_zp':0,'mat':round(q*pr,2),'pr':round(q*pr,2),'det':[['мат',it['mat'],it.get('unit',''),q,round(pr,2),round(q*pr,2),'ціна КП/постачальника']]})
+            T['mat']+=q*pr; continue
         d,n=norm(it['zb'],it['c']); q=it['q']; g=n.get('r') or P['labor']['base_grade']
         r=rate(P,g); kk,knote,nomat=koef(it); zp=(n.get('l') or 0)*q*r*kk
         mash=0;mzp=0;mat=0;det=[];lab3=0

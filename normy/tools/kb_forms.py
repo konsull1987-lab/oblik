@@ -55,8 +55,9 @@ for j, h in enumerate(hd, 1):
     c = rs.cell(1, j, h); c.font = fb; c.alignment = CW; c.border = B
 rr = 2
 for pn, x in enumerate(r['rows'], 1):
-    rs.cell(rr, 1, pn); rs.cell(rr, 2, '1'); rs.cell(rr, 3, f"Затрати праці робітників-будівельників (розряд {x['grade']})"); rs.cell(rr, 4, 'люд.год')
-    rs.cell(rr, 5, x['lab_h']); rs.cell(rr, 6, x['rate']); rs.cell(rr, 7, f'=ROUND(E{rr}*F{rr},2)'); rs.cell(rr, 8, 'ЗП'); rr += 1
+    if x.get('grade'):
+        rs.cell(rr, 1, pn); rs.cell(rr, 2, '1'); rs.cell(rr, 3, f"Затрати праці робітників-будівельників (розряд {x['grade']})"); rs.cell(rr, 4, 'люд.год')
+        rs.cell(rr, 5, x['lab_h']); rs.cell(rr, 6, x['rate']); rs.cell(rr, 7, f'=ROUND(E{rr}*F{rr},2)'); rs.cell(rr, 8, 'ЗП'); rr += 1
     for code, nm, u, Q, price, s, note, *zpm in x['det']:
         if Q is None or price is None:
             rs.cell(rr, 1, pn); rs.cell(rr, 2, code); rs.cell(rr, 3, nm); rs.cell(rr, 4, u); rs.cell(rr, 10, note); rr += 1; continue
@@ -125,7 +126,7 @@ if "akt" in FORMS:
     pos_rows = []
     for pn, x in enumerate(r['rows'], 1):
         a, b = row, row + 1
-        ws.cell(a, 1, pn); ws.cell(a, 2, x['n'] + (f" [{x['k_note']}]" if x.get('k_note') else '')); ws.cell(a, 3, f"{x['zb']} {x['c']}"); ws.cell(a, 4, x['unit']); ws.cell(a, 5, x['q'])
+        ws.cell(a, 1, pn); ws.cell(a, 2, x['n'] + (f" [{x['k_note']}]" if x.get('k_note') else '')); ws.cell(a, 3, f"{x['zb']} {x['c']}".strip()); ws.cell(a, 4, x['unit']); ws.cell(a, 5, x['q'])
         ws.cell(a, 6, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a})/E{a},2)")
         ws.cell(a, 7, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"ЗП\")/E{a},2)")
         ws.cell(a, 8, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"маш\")/E{a},2)")
@@ -216,6 +217,10 @@ if "akt" in FORMS:
              ('Всього вартість устаткування, меблів, інвентарю з ПДВ', '=0', True)]
     row = t0 + 3; m0 = row
     pc = meta.get('prev_cum', [0] * len(lines)); py = meta.get('prev_year', [0] * len(lines))
+    if meta.get('kb_prev'):  # результат oblik_kb_acts → prev (грн) → тис. грн за рядками КБ-3
+        _o = ['bez_pdv', 'budivelni', 'inshi', 'pdv', 'razom']
+        pc = [round((meta['kb_prev'].get('start', {}).get(x, 0) or 0) / 1000, 3) for x in _o] + [0] * 4
+        py = [round((meta['kb_prev'].get('year', {}).get(x, 0) or 0) / 1000, 3) for x in _o] + [0] * 4
     for i_, (name, fm, bold) in enumerate(lines):
         k3.cell(row, 1, name); k3.cell(row, 4, fm)
         k3.cell(row, 2, f'=D{row}+{pc[i_] if i_ < len(pc) else 0}'); k3.cell(row, 3, f'=D{row}+{py[i_] if i_ < len(py) else 0}')
@@ -275,7 +280,7 @@ if "kosht" in FORMS:
     row = h0 + 4; first = row; prow = []
     for pn, x in enumerate(r['rows'], 1):
         a, b = row, row + 1
-        lk.cell(a, 1, pn); lk.cell(a, 2, f"{x['zb']} {x['c']}"); lk.cell(a, 3, x['n'] + (f" [{x['k_note']}]" if x.get('k_note') else '')); lk.cell(a, 4, x['unit']); lk.cell(a, 5, x['q'])
+        lk.cell(a, 1, pn); lk.cell(a, 2, f"{x['zb']} {x['c']}".strip()); lk.cell(a, 3, x['n'] + (f" [{x['k_note']}]" if x.get('k_note') else '')); lk.cell(a, 4, x['unit']); lk.cell(a, 5, x['q'])
         lk.cell(a, 6, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a})/E{a},2)")
         lk.cell(b, 6, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"ЗП\")/E{a},2)")
         lk.cell(a, 7, f"=ROUND(SUMIFS({R('G')},{R('A')},A{a},{R('H')},\"маш\")/E{a},2)")
@@ -319,7 +324,7 @@ if "kosht" in FORMS:
     lk.cell(10, 5, 'Кошторисна вартість'); lk.cell(10, 8, f'=H{lAll}/1000'); lk.cell(10, 9, 'тис. грн')
     lk.cell(11, 5, 'Кошторисна трудомісткість'); lk.cell(11, 8, f'=H{lTr}/1000'); lk.cell(11, 9, 'тис. люд.год')
     lk.cell(12, 5, 'Кошторисна заробітна плата'); lk.cell(12, 8, f'=H{lZPk}/1000'); lk.cell(12, 9, 'тис. грн')
-    grade = sum(x['grade'] * x['lab_h'] for x in r['rows']) / max(1e-9, sum(x['lab_h'] for x in r['rows']))
+    grade = sum(x['grade'] * x['lab_h'] for x in r['rows']) / max(1e-9, sum(x['lab_h'] for x in r['rows'] if x.get('grade')))
     lk.cell(13, 5, 'Середній розряд робіт'); lk.cell(13, 8, round(grade, 1)); lk.cell(13, 9, 'розряд')
     for rr_ in (10, 11, 12, 13):
         for j in (5, 8, 9): lk.cell(rr_, j).font = f

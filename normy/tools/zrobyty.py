@@ -14,4 +14,6 @@ print(p.stdout[-3000:], p.stderr[-2000:])
 subprocess.run([sys.executable, f'{T}/kb_forms.py', rj, mj, out] + (flags or ['--forms=kosht,akt']), check=True)
 r = json.load(open(rj))
 print('РАЗОМ без ПДВ:', r['sum']['bez_pdv'], '| з ПДВ:', r['sum']['razom'])
+S = r['sum']; bud = S['bez_pdv']  # інші витрати (розділ V) поки не заповнюються автоматично
+print('Для oblik_kb_act_save: sum =', json.dumps({'bez_pdv': S['bez_pdv'], 'budivelni': bud, 'inshi': 0, 'pdv': S['pdv'], 'razom': S['razom']}))
 if r['missing']: print('БЕЗ ЦІНИ (додати в tsiny/materialy.json або вказати ціну):', *r['missing'], sep='\n  ')

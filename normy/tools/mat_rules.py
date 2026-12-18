@@ -137,6 +137,29 @@ def rule(name, unit):
     if n.startswith('піна монтаж'):
         it = C('Піна монтажна професійна 65 л'); return out(it['price'] / 65 if u == 'л' else it['price'] / 0.85, 'л' if u == 'л' else 'шт', f"{it['name']}, балон {it['price']}", 'вихід 65 л' if u == 'л' else '1 балон', 'аналог')
 
+    if 'заповнення швів' in n and ('облицюв' in n or 'плитк' in n) or n.startswith('затирк'):
+        it = C('Затирка для швів цементна (мішок 2 кг)'); return out(it['price'] / 2, 'кг', f"{it['name']}, {it['price']}", '/2 кг', 'точно')
+    if n.startswith('клей казеїн') or n.startswith('клей казеін') or ('клей' in n and 'гіпсокартон' in n):
+        it = C('Клей для гіпсокартону (Перлфікс)'); return out(it['price'] / 30, 'кг', f"{it['name']}, мішок {it['price']}", 'мішок 30 кг; замість казеїнового клею')
+    if n.startswith('стрічки армувальні') or n.startswith('стрічка армувальна'):
+        it = C('Серпянка 90 м'); return out(it['price'] / 90, 'м', f"{it['name']}, {it['price']}", '/90 м')
+    if n.startswith('т-профілі') or n.startswith('профілі т') or n.startswith('профіль т'):
+        return out(25, 'м', 'Підвісна система Армстронг (м²) 140', 'профіль ≈ 25 грн/м (ринок)', 'орієнтовно')
+    if n.startswith('кутик металевий пристінний') or n.startswith('кутник пристінний'):
+        it = C('Кутник пристінний Армстронг 3 м'); return out(it['price'] / 3, 'м', f"{it['name']}, {it['price']}", '/3 м', 'точно')
+    if n.startswith('тяга підвісу') or n.startswith('тяги підвісу'):
+        it = C('Тяга для підвісу 1000 мм'); return out(it['price'], 'шт', f"{it['name']}, {it['price']}", '1 шт', 'точно')
+    if n.startswith('підвіси в комплекті') or n.startswith('підвіс'):
+        it = C('Підвіс анкерний (з тягою)'); return out(it['price'], 'шт', f"{it['name']}, {it['price']}", '1 шт')
+    if n.startswith('плити стельові') or n.startswith('плита стельова'):
+        it = C('Стеля Армстронг (плита)'); return out(it['price'] / 0.36, 'м2', f"{it['name']}, шт {it['price']}", 'плита 0,6×0,6 = 0,36 м²', 'точно')
+    if n.startswith('профілі металеві') or n.startswith('профіль металевий') or n.startswith('профілі сталеві оцинк'):
+        if '28/27' in n or 'ud' in n or 'напрям' in n: it = C('Профіль UD-27 3 м 0,45 мм'); L = 3
+        else: it = C('Профіль CD-60 3 м 0,4 мм'); L = 3
+        return out(it['price'] / L, 'м', f"{it['name']}, {it['price']}", f'/{L} м', 'точно')
+    if n.startswith('плінтуси') or n.startswith('плінтус'):
+        it = C("Плінтус дерев'яний 45 мм (м.п.)") if ('дерев' in n or 'пл-' in n) else C('Плінтус ПВХ')
+        return out(it['price'], 'м', f"{it['name']}, м.п. {it['price']}", 'за 1 м')
     # --- друга хвиля: часті допоміжні матеріали ---
     if n.startswith('круги') and 'абразив' in n: return out(45, 'шт', '—', 'круг 180 мм, ринок', 'орієнтовно')
     if n.startswith('тканина мішкова') or n.startswith('рядно') or n.startswith('мішковина'): return out(40, 'м2', '—', 'ринок', 'орієнтовно')
@@ -185,7 +208,7 @@ def rule(name, unit):
 
 def to_unit(p, base, unit):
     k, u = mult(unit)
-    if u == base: return p * k
+    if u == base or {u, base} <= {'м', 'п.м', 'м.п.'}: return p * k
     conv = {('кг', 'т'): 1000, ('т', 'кг'): .001, ('кг', 'л'): 1, ('л', 'кг'): 1}
     if (base, u) in conv: return p * conv[(base, u)] * k
     if base == 'шт' and u == 'шт': return p * k
