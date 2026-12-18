@@ -61,6 +61,7 @@ def calc(vh):
                 continue
             if nomat: continue
             pm=MAT.get(k)
+            if k in vh.get('ciny',{}): pm={'p':float(vh['ciny'][k]),'q':'ціна з вхідного файлу'}
             if not pm: miss.append(f'{it["c"]}: {nm} ({u})'); det.append([code,nm,u,Q,None,None,'НЕМАЄ ЦІНИ']); continue
             pr=pm['p']*kmat; mat+=Q*pr; det.append([code,nm,u,Q,round(pr,2),round(Q*pr,2),pm['q']])
         rows.append({'zb':it['zb'],'c':it['c'],'n':n['n'],'q':q,'lab_h':round((n.get('l') or 0)*q*kk,2),'k':round(kk,4),'k_note':knote,'lab3_h':round(lab3,2),'unit':(d['groups'].get(n['g'],{}).get('v') or '').replace('мЗ','м3'),'grade':g,'rate':round(r,2),
