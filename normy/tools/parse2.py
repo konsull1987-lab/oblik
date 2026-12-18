@@ -249,6 +249,9 @@ def phrases(line, min_gap=2):
     return out
 
 
+MODE_M = False
+
+
 def parse(txt, prefix, kind):
     lines = txt.split("\n")
     P = re.escape(prefix)
@@ -528,6 +531,10 @@ def parse(txt, prefix, kind):
                 if st["skip"] == "gname":
                     groups[g]["name"] += " " + s
                     continue
+                if st["skip"] == "sklad" and MODE_M and re.match(r"[А-ЯІЇЄҐ]", s) \
+                        and groups[g]["sklad"].rstrip().endswith((".", ";")) \
+                        and not re.search(r"(^|\s)\d{1,2}\.\s*$", groups[g]["sklad"]):
+                    st["skip"] = None  # РЕКНму: після складу робіт іде шапка норм
                 if st["skip"] == "sklad":
                     groups[g]["sklad"] += " " + s
                     continue
@@ -686,6 +693,10 @@ def parse(txt, prefix, kind):
         else:
             gn = g.get("name", "")
             name = (gn + ": " + raw) if raw else gn
+        if MODE_M:
+            for r in nr["res"]:
+                if r["c"] == "27":
+                    r["c"] = "1"
         labor = next((r["q"] for r in nr["res"] if r["c"] == "1"), None)
         out.append({
             "code": code,
@@ -710,7 +721,9 @@ def parse(txt, prefix, kind):
 
 if __name__ == "__main__":
     txt = open(sys.argv[1], encoding="utf-8").read()
-    kind = "B" if "--kind" in sys.argv and sys.argv[sys.argv.index("--kind") + 1] == "B" else "A"
+    _k = sys.argv[sys.argv.index("--kind") + 1] if "--kind" in sys.argv else "A"
+    kind = "B" if _k == "B" else "A"
+    MODE_M = _k == "M"  # РЕКНму: формат A, праця монтажників має код 27
     data = parse(txt, sys.argv[2], kind)
     json.dump(data, open(sys.argv[3], "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print("груп:", len(data["groups"]), "норм:", len(data["norms"]),

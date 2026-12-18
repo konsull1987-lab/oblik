@@ -37,7 +37,10 @@ def mach_cost(P,m):
     tot=sum(c.values()); zp=c['zp_mash']
     return {'total':round(tot,2),'zp':round(zp,2),'parts':{k:round(v,2) for k,v in c.items()}}
 
+# Старі шифри машин у РЕКНму, яких немає в РКНЕМ під цим шифром, → шифр РКНЕМ з тією ж назвою
+MCODE_ALIAS = {'200-0063': '233-0330', '270-0129': '233-0325'}
 def norm_mcode(c):
+    if c in MCODE_ALIAS: return MCODE_ALIAS[c]
     a,_,b=c.partition('-')
     if b.isdigit(): return f"{a}-{int(b):04d}"
     return c

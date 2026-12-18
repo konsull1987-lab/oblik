@@ -7,7 +7,7 @@ mkdir -p out hdr db
 for f in src/*.pdf; do
   b=$(basename "$f" .pdf); n=${b#?_}; [ "$n" = vk ] && continue
   [ -s "src/$b.txt" ] || pdftotext -layout "$f" "src/$b.txt"
-  k=A; case $b in r_*) k=B;; esac
+  k=A; case $b in r_*) k=B;; m_*) k=M;; esac
   python3 "$T/parse2.py" "src/$b.txt" $((10#$n)) "out/$b.json" --kind $k > "out/$b.log"
   if [ $k = B ] && [ ! -s "hdr/$b.json" ]; then
     python3 "$T/header_names_pdf.py" "$f" $((10#$n)) "hdr/$b.json" > /dev/null

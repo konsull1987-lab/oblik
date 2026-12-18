@@ -13,7 +13,7 @@ import sys
 import pdfplumber
 
 VAL = re.compile(r"^\(?\d+(?:[,.]\d+)?\)?$|^П$|^[–—-]$")
-RES = re.compile(r"^(\d{1,4}-\d{2,6}(?:-[\dУ]+)?|[123])$")
+RES = re.compile(r"^(\d{1,4}-\d{2,6}(?:-[\dУ]+)?|[123]|27)$")
 
 
 def norm_val(v):
@@ -81,6 +81,8 @@ def check(base, k, rnd, stats, bad):
                 pv = norm_val(vals[0]["text"])
                 if rc == "2":
                     continue
+                if rc == "27":  # РЕКНму: праця монтажників
+                    rc = "1"
                 if rc in ("142-10-2", "142-010-2"):
                     rc = "142-0010-2"
                 if rc in parsed:

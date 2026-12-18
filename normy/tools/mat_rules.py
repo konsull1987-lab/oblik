@@ -202,6 +202,45 @@ def rule(name, unit):
         ds = {21: 'Труба кругла сталева Ø 21 (1/2")', 27: 'Труба кругла сталева Ø 27 (3/4")', 32: 'Труба кругла сталева Ø 32', 57: 'Труба кругла сталева Ø 57', 76: 'Труба кругла сталева Ø 76'}
         dd = int(d.group(1)) if d else 32; k_ = min(ds, key=lambda x: abs(x - dd)); it = C(ds[k_])
         return out(it['price'], 'м', f"{it['name']}, м.п. {it['price']}", f'найближчий діаметр Ø{k_}', 'аналог' if abs(k_ - dd) > 5 else 'точно')
+    # --- електромонтажні витратні (РЕКНму): ринкові оцінки, грудень 2026 ---
+    E = lambda p, base, why='ринок, електромонтажні витратні': out(p, base, '—', why, 'орієнтовно')
+    if n.startswith('витрата електроенергії') or n.startswith('електроенергія'): return out(9, unit.split()[-1] if unit else 'кВт.год', '—', 'тариф для підприємств, як у params.json', 'орієнтовно')
+    if n.startswith('ацетон'): return E(120, 'кг')
+    if n.startswith('бірка') or 'прикінцевлювач' in n: return E(1.5, 'шт')
+    if n.startswith('перемичка заземлю'): return E(40, 'шт', 'провід ПВ-3 0,3 м + 2 наконечники')
+    if n.startswith('наконечник') and 'прапор' not in n: return E(10, 'шт')
+    if n.startswith('гільз') and ('поліетилен' in n or 'пвх' in n): return E(0.5, 'шт')
+    if n.startswith('гільз'): return E(8, 'шт')
+    if n.startswith('кільця нумерац') or n.startswith('кільця поліетилен'): return E(0.5, 'шт')
+    if n.startswith('вазелін'): return E(150, 'кг')
+    if n.startswith('лак'): return E(300 if 'електроізол' in n else 250, 'кг')
+    if n.startswith('припо') or n.startswith('припій'): return E(1300, 'кг', 'ПОС-61, ринок')
+    if n.startswith('каніфоль'): return E(400, 'кг')
+    if n.startswith('патрони') and ('пістолет' in n or 'д або к' in n or 'д-' in n): return E(4, 'шт', 'патрон монтажний')
+    if n.startswith('кнопка к2') or n.startswith('кнопка монтаж'): return E(3, 'шт')
+    if n.startswith('стрічка монтажна'): return E(20, 'м', 'перфострічка монтажна')
+    if n.startswith('стрічка кіперна') or n.startswith('стрічка тафтяна') or n.startswith('стрічка бавовня'): return E(6, 'м')
+    if n.startswith('нитки'): return E(400, 'кг')
+    if n.startswith('бязь') or n.startswith('міткаль') or n.startswith('батист'): return E(60, 'м2' if 'м2' in u else 'м')
+    if n.startswith('плакат'): return E(40, 'шт')
+    if n.startswith('паста «гои»') or n.startswith('паста гои'): return E(600, 'кг')
+    if n.startswith('гас'): return E(75, 'кг')
+    if n.startswith('парафін'): return E(120, 'кг')
+    if n.startswith('стеарин'): return E(150, 'кг')
+    if n.startswith('спирт'): return E(150, 'кг')
+    if n.startswith('аргон'): return E(120, 'м3')
+    if n.startswith('пропан-бутан'): return E(45, 'кг')
+    if n.startswith('скобк') or n.startswith('скоби для провод'): return E(1, 'шт')
+    if (n.startswith('проводи мідні') or n.startswith('дріт мідний')) and u in ('т', 'кг'): return E(600, 'кг', 'мідь, ринок')
+    if n.startswith('пресшпан') or n.startswith('папір лакован') or n.startswith('папір кабельн'): return E(200, 'кг')
+    if n.startswith('гума листова'): return E(150, 'кг')
+    if n.startswith('труби полівінілхлорид') and u in ('т', 'кг'): return E(150, 'кг')
+    if n.startswith('фарба маркувальн'): return E(300, 'кг')
+    if n.startswith('емаль') and u in ('т', 'кг'): return E(250, 'кг')
+    if n.startswith('розчинник') and u in ('т', 'кг'): return E(100, 'кг')
+    if (n.startswith('сталь штабова') or n.startswith('сталь кутова') or n.startswith('сталь кругла') or n.startswith('металеві прокладки')) and u in ('т', 'кг'):
+        return out(STEEL_KG, 'кг', '—', 'середня ціна прокату з каталогу кутників, грн/кг', 'аналог')
+    if n.startswith('металеві конструкції') and u in ('т', 'кг'): return E(60, 'кг', 'прокат + виготовлення')
     if n.startswith('дрань'): return out(1.5, 'шт', '—', 'ринок', 'орієнтовно')
     if n.startswith('папір обгорт') or n.startswith('папір'): return out(60, 'кг', '—', 'ринок', 'орієнтовно')
     return None
@@ -230,7 +269,9 @@ def main():
         tot += occ[k]
         if k in keep: cov += occ[k]; stat['ручні'] += 1; continue
         r = rule(nm, u)
-        if not r: continue
+        if not r:
+            if k in MAT['m']: newm[k] = MAT['m'][k]  # назва могла змінитися через інший збірник — лишаємо стару ціну
+            continue
         p, base, item, conv, q = r
         pu = to_unit(p, base, u)
         if pu is None: stat['не та одиниця'] += 1; continue
