@@ -3,6 +3,7 @@
 import { Fs } from "./firestore";
 import { tgApi, makeLink, ensureWebhook, isDuoPerson, isExt } from "./telegram";
 import { searchContacts } from "./contacts";
+import { NORMY_TOOLS } from "./normy";
 
 export interface Props { email: string; name?: string; duo: boolean; gRefresh?: string; gScopes?: string }
 export interface ToolEnv { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; OWNER_UID?: string; TELEGRAM_BOT_TOKEN?: string; DUO_EMAILS?: string; OAUTH_KV?: KVNamespace; ORIGIN?: string }
@@ -932,4 +933,4 @@ const PRICE_TOOLS: Tool[] = [
   },
 ];
 
-export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS];
+export const TOOLS: Tool[] = [...BASE_TOOLS, ...EXTRA, ...TG_TOOLS, ...CONTACT_TOOLS, ...PRICE_TOOLS, ...(NORMY_TOOLS as Tool[])];

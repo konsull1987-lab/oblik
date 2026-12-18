@@ -1,5 +1,6 @@
 // Перевірка на тестових даних. Запуск: npm run build, далі в окремій папці:
 //   sed 's#from "cloudflare:workers"#from "./cfstub.mjs"#' dist/worker.js > worker.mjs; echo 'export class WorkerEntrypoint {}' > cfstub.mjs; node test.mjs
+//   Розрахунки норм: NORMY_DIR=<шлях до normy/ з гілки main> node test.mjs
 import worker from "./worker.mjs";
 import { generateKeyPairSync, createHash, randomBytes } from "node:crypto";
 const ORIGIN = "https://oblik-claude.test.workers.dev";
@@ -61,7 +62,11 @@ globalThis.fetch = async (input, init = {}) => {
     if (method === "setWebhook") { tgHook = b.url; tgHookSecret = b.secret_token; tgAllowed = b.allowed_updates || []; return J({ ok: true, result: true }); }
     if (method === "sendMessage") { if (b.chat_id === "999") return J({ ok: false, description: "Forbidden: bot was blocked by the user" }, 403); return J({ ok: true, result: { message_id: 77 } }); }
     return J({ ok: false, description: "unknown" }, 400); }
-  if (u.host === "firestore.googleapis.com") {
+  if (u.host === "raw.githubusercontent.com") { // база норм: локальна копія normy/ з гілки main (NORMY_DIR)
+    const fsm = await import("node:fs"); const p = decodeURIComponent(u.pathname.replace("/konsull1987-lab/oblik/main/normy/", "")); const dir = process.env.NORMY_DIR; log.push("normy:" + p);
+    if (!dir || !fsm.existsSync(dir + "/" + p)) return new Response("404: Not Found", { status: 404 });
+    return new Response(fsm.readFileSync(dir + "/" + p, "utf8"), { status: 200 }); }
+  if (u.host === "firestore.googleapis.com") { stats.fsCalls = (stats.fsCalls || 0) + 1;
     if (req.headers.get("Authorization") !== "Bearer fstok") return J({}, 401);
     const path = decodeURIComponent(u.pathname).split("/documents")[1] || "";
     if (u.pathname.endsWith(":commit")) { for (const w of JSON.parse(body).writes) { const nm = (w.delete || w.update.name).split("/documents/")[1].split("/"), [c, id] = nm;
@@ -112,7 +117,7 @@ let rid = 0; const mcp = (tok, method, params) => call("/mcp", { method: "POST",
 const tool = async (tok, name, args) => { const r = await mcp(tok, "tools/call", { name, arguments: args }); return { err: r.result?.isError, text: r.result?.content?.[0]?.text, data: r.result?.structuredContent }; };
 const init = await mcp(L.token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 assert(init.result?.serverInfo?.name === "oblik", "initialize");
-const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 38, "дій: " + tl.result.tools.length);
+const tl = await mcp(L.token, "tools/list", {}); assert(tl.result.tools.length === 41, "дій: " + tl.result.tools.length);
 const day = await tool(L.token, "oblik_my_day", { date: "2026-12-11" });
 assert(!day.err && day.data.tasks.some(t => t.title === "Купити цемент" && t.site === "Посад") && day.data.tasks.some(t => t.title === "старе") && day.data.tasks.some(t => t.base === "duo"), "мій день Андрія: справи, прострочене, общак");
 assert(!day.data.tasks.some(t => t.title === "приватне чуже"), "чужі приватні справи сховано");
@@ -454,6 +459,37 @@ db.meta = { price: { seedVer: 7, updatedAt: 1765000000000, items: [
   await hook({ update_id: 3, edited_message: { message_id: 5, chat: { id: 111, type: "private" }, from: { id: 111, is_bot: false }, text: "мій день", edit_date: 2 } });
   assert(sends("111").length === s1n && Object.keys(db.duo_owner_msgs || {}).length === om, "виправлений текст не обробляється вдруге");
   assert(!(await tool(L.token, "oblik_edit_site", { site_id: "s1", clear_place: true })).err && db.sites.s1.geo === null, "місце можна прибрати");
+}
+// Кошторисні норми (дані — normy/ з гілки main; без NORMY_DIR перевіряється лише список і повідомлення про помилку)
+{
+  const lst = (await mcp(L.token, "tools/list", {})).result.tools;
+  const nt = lst.filter(t => ["oblik_normy_find", "oblik_norma", "oblik_koshtorys"].includes(t.name));
+  assert(nt.length === 3 && nt.every(t => t.annotations.readOnlyHint), "норми: три команди, лише читання");
+  const fsLog = () => stats.fsCalls || 0; const q0 = fsLog();
+  if (!process.env.NORMY_DIR) {
+    const e = await tool(L.token, "oblik_normy_find", { query: "штукатур" }); assert(e.err && /База норм недоступна/.test(e.text), "норми без бази — зрозуміла помилка");
+    console.log("ℹ️ NORMY_DIR не задано — розрахунки норм пропущено");
+  } else {
+    const f = await tool(L.token, "oblik_normy_find", { query: "штукатур цементно-вапн стін вручну", limit: 5 });
+    assert(!f.err && f.data.items.some(x => x.zb === "РЕКНб-15" && x.c === "15-36-2"), "пошук норми 15-36-2");
+    const f2 = await tool(L.token, "oblik_normy_find", { query: "фарбув", zb: "рекнр-12", limit: 3 });
+    assert(!f2.err && f2.data.items.length && f2.data.items.every(x => x.zb === "РЕКНр-12"), "пошук у збірнику РЕКНр-12");
+    assert((await tool(L.token, "oblik_normy_find", { query: "x", zb: "ABC" })).err, "невідомий збірник — відмова");
+    const n = await tool(L.token, "oblik_norma", { zb: "РЕКНб-11", c: "11-38-1" });
+    assert(!n.err && /ламінат/.test(n.data.n) && n.data.resursy.length > 3 && n.data.pryami_na_odynyciu > 0 && n.data.sklad_robit, "склад норми 11-38-1 з цінами");
+    assert((await tool(L.token, "oblik_norma", { zb: "РЕКНб-11", c: "11-999-9" })).err, "немає такої норми — відмова");
+    const items = [{ zb: "РЕКНб-15", c: "15-36-2", q: 1.5 }, { zb: "РЕКНб-11", c: "11-38-1", q: 0.45 }];
+    const k = await tool(L.token, "oblik_koshtorys", { items }); const S = k.data?.sum || {};
+    assert(!k.err && Math.abs(S.pryami - (S.zp + S.mash + S.mat)) < 0.05 && Math.abs(S.bez_pdv - S.pryami * 1.28) < 0.1 && S.pdv === 0 && !k.data.rows[0].det, "кошторис: прямі = ЗП+машини+матеріали, нарахування 28 %, без ПДВ");
+    const kv = await tool(L.token, "oblik_koshtorys", { items, vat_payer: true });
+    assert(!kv.err && kv.data.sum.mat < S.mat && Math.abs(kv.data.sum.pdv - kv.data.sum.bez_pdv * 0.2) < 0.05, "платник ПДВ: матеріали без ПДВ, +20 % у кінці");
+    const kk = await tool(L.token, "oblik_koshtorys", { items: [{ zb: "РЕКНб-15", c: "15-36-2", q: 1.5, k: ["Г1.2"] }], details: true });
+    assert(!kk.err && Math.abs(kk.data.rows[0].zp - k.data.rows[0].zp * 1.3) < 0.05 && kk.data.rows[0].det.length > 0, "коефіцієнт Г1.2 = 1,3 до ЗП; розклад ресурсів");
+    assert((await tool(L.token, "oblik_koshtorys", { items: [{ zb: "РЕКНб-15", c: "15-36-2", q: 1, k: ["Г1.1", "Г1.2"] }] })).err, "два основні коефіцієнти — відмова");
+    const kd = await tool(L.token, "oblik_koshtorys", { items: [{ zb: "РЕКНб-15", c: "15-36-2", q: 1, demontazh: "zb" }] });
+    assert(!kd.err && kd.data.sum.mat === 0 && kd.data.rows[0].k === 0.8, "демонтаж: К 0,8, без матеріалів");
+  }
+  assert(fsLog() === q0, "норми не звертаються до бази «Обліку»");
 }
 // Чужий акаунт і чужий застосунок
 googleUser = { email: "stranger@x.com", email_verified: true }; const S = await login(); assert(S.status === 403, "чужий акаунт Google — відмова");
